@@ -1,0 +1,54 @@
+services:
+  auth:
+    build:
+      context: ./backend
+      dockerfile: auth/Dockerfile
+    environment: &backend-env
+      PORT: 8080
+      DATABASE_URL: postgres://${POSTGRES_USER:-nurse}:${POSTGRES_PASSWORD:-nurse}@postgres:5432/${POSTGRES_DB:-nurse_training}?sslmode=disable
+    ports:
+      - "8001:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  cms:
+    build:
+      context: ./backend
+      dockerfile: cms/Dockerfile
+    environment: *backend-env
+    ports:
+      - "8002:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  courses:
+    build:
+      context: ./backend
+      dockerfile: courses/Dockerfile
+    environment: *backend-env
+    ports:
+      - "8003:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-nurse}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-nurse}
+      POSTGRES_DB: ${POSTGRES_DB:-nurse_training}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  postgres-data:
