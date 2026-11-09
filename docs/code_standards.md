@@ -229,10 +229,78 @@ Each service has a multi-stage `Dockerfile` built with `backend/` as the build c
 
 ## API documentation (Bruno)
 
-- Every endpoint has a matching request in the Bruno collection under `bruno/Nurse-Training-App/<service>/`.
-- The folder structure mirrors the URL structure (e.g. `courses/modules/cases/`).
-- Requests are named after what they return: `all <resources>` for lists, `:id` for single items.
-- Requests use `auth: inherit` so authentication is configured once at the collection/folder level.
+Every endpoint has a matching request in the Bruno collection at `bruno/Nurse-Training-App/`. The `cms` collection is the reference for these conventions.
+
+### Structure
+
+```
+bruno/Nurse-Training-App/
+├── environments/dev.yml        # Base URLs per service
+└── <service>/
+    ├── folder.yml
+    └── <resource_folder>/      # One folder per resource, plural snake_case
+        ├── folder.yml
+        ├── Get<Resources>.yml
+        ├── Get<Resource>.yml
+        ├── Post<Resource>.yml
+        ├── Update<Resource>.yml
+        └── Delete<Resource>.yml
+```
+
+- Each service has its own top-level folder, and each resource gets one folder inside it, named in plural `snake_case` (`companies`, `company_departments`).
+- Every folder has a `folder.yml` whose `name` matches the directory name and which sets `request.auth: inherit`:
+
+```yaml
+info:
+  name: company_departments
+  type: folder
+  seq: 1
+
+request:
+  auth: inherit
+```
+
+### Requests
+
+Each request file is named `<Action><Resource>.yml` in PascalCase. The display `name` is the same words separated by spaces. Files are ordered with `seq`:
+
+| `seq` | File                   | `name`              | Method   | URL                              |
+| ----- | ---------------------- | ------------------- | -------- | -------------------------------- |
+| 1     | `Get<Resources>.yml`   | `Get <Resources>`   | `GET`    | `{{<service>_base_url}}/<resources>`     |
+| 2     | `Get<Resource>.yml`    | `Get <Resource>`    | `GET`    | `{{<service>_base_url}}/<resources>/:id` |
+| 3     | `Post<Resource>.yml`   | `Post <Resource>`   | `POST`   | `{{<service>_base_url}}/<resources>`     |
+| 4     | `Update<Resource>.yml` | `Update <Resource>` | `PUT`    | `{{<service>_base_url}}/<resources>/:id` |
+| 5     | `Delete<Resource>.yml` | `Delete <Resource>` | `DELETE` | `{{<service>_base_url}}/<resources>/:id` |
+
+Only add the requests for endpoints that exist. A read-only resource has just the two `Get` requests.
+
+- **Base URL:** always start from the service's environment variable (`{{cms_base_url}}`, `{{courses_base_url}}`, `{{auth_base_url}}`) as defined in `environments/dev.yml`. Never hard-code `localhost` URLs. Quote the URL, since it starts with `{{`.
+- **Path parameters:** use Bruno's `:param` syntax and declare every parameter under `params` with `type: path`, so it can be filled in from the Params tab. Use `:id` for a resource's own ID. For nested resources or composite keys, use the route's camelCase parameter names (`:moduleId`, `:caseId`, `:userId/:departmentId`).
+- **Auth:** requests use `auth: inherit`; authentication is configured once at the collection or folder level.
+- **Settings:** keep Bruno's default `settings` block.
+
+```yaml
+info:
+  name: Get Case
+  type: http
+  seq: 2
+
+http:
+  method: GET
+  url: "{{cms_base_url}}/cases/:id"
+  params:
+    - name: id
+      value: ""
+      type: path
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+```
 
 ## Checklist: adding a new resource
 

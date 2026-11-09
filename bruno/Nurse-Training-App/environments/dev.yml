@@ -7,5 +7,5 @@ variables:
     value: http://localhost:8002/cms
     description: ""
   - name: courses_base_url
-    value: http://localhost:8003/modules
+    value: http://localhost:8003
     description: ""
