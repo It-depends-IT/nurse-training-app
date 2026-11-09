@@ -1,7 +1,9 @@
 package main
 
 import (
+	"backend/cms/routes"
 	"context"
+	"log"
 	"net/http"
 	"os"
 	"os/signal"
@@ -42,6 +44,14 @@ func main() {
 	r := gin.Default()
 	r.GET("/ping", pingHandler)
 	r.GET("/demo", demoHandler(db))
+
+	// Register routes
+	routes.UserRoutes(r, db)
+
+	// Run
+	if err := r.Run(":8080"); err != nil {
+		log.Fatalf("Failed to start server: %v", err)
+	}
 
 	if err := server.Run(ctx, ":"+cfg.Port, r, logger); err != nil {
 		logger.Error("server error", "error", err)
