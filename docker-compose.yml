@@ -3,9 +3,11 @@ services:
     build:
       context: ./backend
       dockerfile: db-manager/Dockerfile
-    environment: &backend-env
-      PORT: 8080
-      DATABASE_URL: postgres://${POSTGRES_USER:-nurse}:${POSTGRES_PASSWORD:-nurse}@postgres:5432/${POSTGRES_DB:-nurse_training}?sslmode=disable
+    environment:
+      <<: &backend-env
+        PORT: 8080
+        DATABASE_URL: postgres://${POSTGRES_USER:-nurse}:${POSTGRES_PASSWORD:-nurse}@postgres:5432/${POSTGRES_DB:-nurse_training}?sslmode=disable
+      SEED_DATABASE: ${SEED_DATABASE:-false}
     restart: "no"
     depends_on:
       postgres:
