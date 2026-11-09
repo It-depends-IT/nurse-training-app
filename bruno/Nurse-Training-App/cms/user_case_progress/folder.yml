@@ -1,0 +1,7 @@
+info:
+  name: user_case_progress
+  type: folder
+  seq: 1
+
+request:
+  auth: inherit

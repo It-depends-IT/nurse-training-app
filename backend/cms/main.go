@@ -2,20 +2,16 @@ package main
 
 import (
 	"backend/cms/routes"
-	"context"
-	"log"
-	"net/http"
-	"os"
-	"os/signal"
-	"syscall"
-	"time"
-
-	"github.com/gin-gonic/gin"
-	"gorm.io/gorm"
-
 	"backend/shared/config"
 	"backend/shared/database"
 	"backend/shared/logging"
+	"context"
+	"log"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"github.com/gin-gonic/gin"
 )
 
 const serviceName = "cms"
@@ -41,34 +37,22 @@ func main() {
 	logger.Info("database connection established")
 
 	r := gin.Default()
-	r.GET("/ping", pingHandler)
-	r.GET("/demo", demoHandler(db))
 
-	// Register routes
-	routes.UserRoutes(r, db)
+	cms := r.Group("/cms")
 
-	// Run
-	if err := r.Run(":8080"); err != nil {
+	routes.UserRoutes(cms, db)
+	routes.TheoryRoutes(cms, db)
+	routes.CaseRoutes(cms, db)
+	routes.CompanyDepartmentRoutes(cms, db)
+	routes.CompanyRoutes(cms, db)
+	routes.ModuleRoutes(cms, db)
+	routes.OptionRoutes(cms, db)
+	routes.QuestionRoutes(cms, db)
+	routes.TermRoutes(cms, db)
+	routes.UserCaseProgressRoutes(cms, db)
+	routes.UserDepartmentRoutes(cms, db)
+
+	if err := r.Run(":" + cfg.Port); err != nil {
 		log.Fatalf("Failed to start server: %v", err)
-	}
-}
-
-func pingHandler(c *gin.Context) {
-	c.JSON(http.StatusOK, gin.H{"message": "pong"})
-}
-
-func demoHandler(db *gorm.DB) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		var dbTime time.Time
-		if err := db.WithContext(c.Request.Context()).Raw("SELECT now()").Row().Scan(&dbTime); err != nil {
-			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "database unavailable"})
-			return
-		}
-
-		c.JSON(http.StatusOK, gin.H{
-			"service":  serviceName,
-			"message":  "Hello from the " + serviceName + " service",
-			"database": gin.H{"time": dbTime},
-		})
 	}
 }

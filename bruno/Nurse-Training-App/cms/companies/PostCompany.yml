@@ -1,0 +1,16 @@
+info:
+  name: Post Company
+  type: http
+  seq: 3
+
+http:
+  method: POST
+  url: "{{cms_base_url}}/companies"
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

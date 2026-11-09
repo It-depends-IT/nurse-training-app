@@ -1,0 +1,16 @@
+info:
+  name: Get User Case Progress by ID
+  type: http
+  seq: 2
+
+http:
+  method: GET
+  url: "{{cms_base_url}}/user-case-progress/:userId/:caseId"
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

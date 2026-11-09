@@ -1,0 +1,20 @@
+info:
+  name: Update Theory
+  type: http
+  seq: 4
+
+http:
+  method: PUT
+  url: "{{cms_base_url}}/theories/:id"
+  params:
+    - name: id
+      value: ""
+      type: path
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
