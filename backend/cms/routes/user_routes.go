@@ -18,4 +18,7 @@ func UserRoutes(r *gin.RouterGroup, db *gorm.DB) {
 
 	users.GET("/", userController.GetUsers)
 	users.GET("/:id", userController.GetUser)
+	users.POST("/", userController.PostUser)
+	users.PUT("/:id", userController.UpdateUser)
+	users.DELETE("/:id", userController.DeleteUser)
 }
