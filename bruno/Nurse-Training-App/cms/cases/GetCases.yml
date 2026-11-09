@@ -5,7 +5,7 @@ info:
 
 http:
   method: GET
-  url: https://localhost:8080/cms/cases
+  url: "{{cms_base_url}}/cases"
   auth: inherit
 
 settings:

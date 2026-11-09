@@ -5,7 +5,7 @@ info:
 
 http:
   method: POST
-  url: https://localhost:8080/cms/theories
+  url: "{{cms_base_url}}/theories"
   auth: inherit
 
 settings:

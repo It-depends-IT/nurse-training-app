@@ -5,7 +5,11 @@ info:
 
 http:
   method: GET
-  url: https://localhost:8080/cms/theories/:id
+  url: "{{cms_base_url}}/theories/:id"
+  params:
+    - name: id
+      value: ""
+      type: path
   auth: inherit
 
 settings:
