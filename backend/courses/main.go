@@ -1,20 +1,16 @@
 package main
 
 import (
-	"context"
-	"net/http"
-	"os"
-	"os/signal"
-	"syscall"
-	"time"
-
-	"github.com/gin-gonic/gin"
-	"gorm.io/gorm"
-
 	"backend/shared/config"
 	"backend/shared/database"
 	"backend/shared/logging"
-	"backend/shared/server"
+	"context"
+	"log"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"github.com/gin-gonic/gin"
 )
 
 const serviceName = "courses"
@@ -40,30 +36,7 @@ func main() {
 	logger.Info("database connection established")
 
 	r := gin.Default()
-	r.GET("/ping", pingHandler)
-	r.GET("/demo", demoHandler(db))
-
-	if err := server.Run(ctx, ":"+cfg.Port, r, logger); err != nil {
-		logger.Error("server error", "error", err)
-	}
-}
-
-func pingHandler(c *gin.Context) {
-	c.JSON(http.StatusOK, gin.H{"message": "pong"})
-}
-
-func demoHandler(db *gorm.DB) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		var dbTime time.Time
-		if err := db.WithContext(c.Request.Context()).Raw("SELECT now()").Row().Scan(&dbTime); err != nil {
-			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "database unavailable"})
-			return
-		}
-
-		c.JSON(http.StatusOK, gin.H{
-			"service":  serviceName,
-			"message":  "Hello from the " + serviceName + " service",
-			"database": gin.H{"time": dbTime},
-		})
+	if err := r.Run(":8080"); err != nil {
+		log.Fatalf("Failed to start server: %v", err)
 	}
 }

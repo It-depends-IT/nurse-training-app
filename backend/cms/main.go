@@ -16,7 +16,6 @@ import (
 	"backend/shared/config"
 	"backend/shared/database"
 	"backend/shared/logging"
-	"backend/shared/server"
 )
 
 const serviceName = "cms"
@@ -51,10 +50,6 @@ func main() {
 	// Run
 	if err := r.Run(":8080"); err != nil {
 		log.Fatalf("Failed to start server: %v", err)
-	}
-
-	if err := server.Run(ctx, ":"+cfg.Port, r, logger); err != nil {
-		logger.Error("server error", "error", err)
 	}
 }
 
