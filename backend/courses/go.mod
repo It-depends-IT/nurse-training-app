@@ -5,6 +5,7 @@ go 1.26.0
 require (
 	backend/shared v0.0.0
 	github.com/gin-gonic/gin v1.12.0
+	github.com/google/uuid v1.6.0
 	gorm.io/gorm v1.31.2
 )
 
