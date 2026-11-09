@@ -1,0 +1,16 @@
+info:
+  name: Update User Case Progress
+  type: http
+  seq: 4
+
+http:
+  method: PUT
+  url: "{{cms_base_url}}/user-case-progress/:user_id/:case_id"
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
