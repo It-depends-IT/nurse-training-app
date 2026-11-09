@@ -48,6 +48,10 @@ func main() {
 		})
 	})
 
+	r.GET("GET /demo", func(c *gin.Context) {
+		demoHandler(db)
+	})
+
 	if err := r.Run(); err != nil {
 		log.Fatalf("failed to run server: %v", err)
 	}
