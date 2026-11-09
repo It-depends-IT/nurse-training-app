@@ -1,0 +1,18 @@
+package enums
+
+type QuestionType string
+
+const (
+	QuestionTypeMultipleChoice QuestionType = "MULTIPLE_CHOICE"
+	QuestionTypeImage          QuestionType = "IMAGE"
+	QuestionTypeTrueFalse      QuestionType = "TRUE_FALSE"
+)
+
+var QuestionTypeEnum = Enum{
+	Name: "question_type",
+	Values: []string{
+		string(QuestionTypeMultipleChoice),
+		string(QuestionTypeImage),
+		string(QuestionTypeTrueFalse),
+	},
+}

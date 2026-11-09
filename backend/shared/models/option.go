@@ -1,0 +1,19 @@
+package models
+
+import "github.com/google/uuid"
+
+type Option struct {
+	UUID             uuid.UUID  `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"uuid"`
+	QuestionUUID     uuid.UUID  `gorm:"type:uuid;not null" json:"question_uuid"`
+	NextQuestionUUID *uuid.UUID `gorm:"type:uuid" json:"next_question_uuid"`
+	EndsCase         bool       `gorm:"not null;default:false" json:"ends_case"`
+	Text             *string    `gorm:"type:text" json:"text"`
+	ImageUUID        *uuid.UUID `gorm:"type:uuid" json:"image_uuid"`
+	SortIndex        int32      `gorm:"type:integer;not null" json:"sort_index"`
+
+	Question     *Question `gorm:"foreignKey:QuestionUUID;references:UUID;constraint:OnDelete:CASCADE" json:"question,omitempty"`
+	NextQuestion *Question `gorm:"foreignKey:NextQuestionUUID;references:UUID;constraint:OnDelete:SET NULL" json:"next_question,omitempty"`
+	Image        *Asset    `gorm:"foreignKey:ImageUUID;references:UUID;constraint:OnDelete:SET NULL" json:"image,omitempty"`
+}
+
+func (Option) TableName() string { return "options" }

@@ -1,0 +1,21 @@
+package models
+
+import (
+	"time"
+
+	"github.com/google/uuid"
+)
+
+type Asset struct {
+	UUID       uuid.UUID  `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"uuid"`
+	Collection *string    `gorm:"type:varchar(255)" json:"collection"`
+	Filename   *string    `gorm:"type:varchar(255)" json:"filename"`
+	Path       *string    `gorm:"type:varchar(255)" json:"path"`
+	Mimetype   *string    `gorm:"type:varchar(255)" json:"mimetype"`
+	Size       *int32     `gorm:"type:integer" json:"size"`
+	Model      *string    `gorm:"type:varchar(255)" json:"model"`
+	ModelID    *uuid.UUID `gorm:"column:model_id;type:uuid" json:"model_id"`
+	Created    time.Time  `gorm:"type:timestamp;not null;default:now()" json:"created"`
+}
+
+func (Asset) TableName() string { return "assets" }

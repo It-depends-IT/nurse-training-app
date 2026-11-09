@@ -1,0 +1,115 @@
+package main
+
+import (
+	"fmt"
+	"log/slog"
+	"sort"
+	"strings"
+
+	"gorm.io/gorm"
+
+	"backend/shared/models/enums"
+)
+
+// migrate runs the migration in three phases:
+//  1. create the enum types (and add any new enum values).
+//  2. create/alter the tables without foreign keys.
+//  3. add missing foreign key constraints.
+//
+// Splitting tables and constraints allows circular references between tables.
+func migrate(db *gorm.DB, enumTypes []enums.Enum, values []any, logger *slog.Logger) error {
+	if err := migrateEnums(db, enumTypes, logger); err != nil {
+		return fmt.Errorf("enums: %w", err)
+	}
+
+	if err := migrateTables(db, values); err != nil {
+		return fmt.Errorf("tables: %w", err)
+	}
+
+	if err := migrateConstraints(db, values, logger); err != nil {
+		return fmt.Errorf("constraints: %w", err)
+	}
+
+	return nil
+}
+
+func migrateEnums(db *gorm.DB, enumTypes []enums.Enum, logger *slog.Logger) error {
+	for _, enum := range enumTypes {
+		var exists bool
+		if err := db.Raw(
+			"SELECT EXISTS (SELECT 1 FROM pg_type t JOIN pg_namespace n ON n.oid = t.typnamespace WHERE t.typname = ? AND n.nspname = current_schema())",
+			enum.Name,
+		).Scan(&exists).Error; err != nil {
+			return fmt.Errorf("check %s: %w", enum.Name, err)
+		}
+
+		if !exists {
+			literals := make([]string, len(enum.Values))
+			for i, value := range enum.Values {
+				literals[i] = quoteLiteral(value)
+			}
+
+			sql := fmt.Sprintf("CREATE TYPE %s AS ENUM (%s)", db.Statement.Quote(enum.Name), strings.Join(literals, ", "))
+			if err := db.Exec(sql).Error; err != nil {
+				return fmt.Errorf("create %s: %w", enum.Name, err)
+			}
+			logger.Info("created enum", "enum", enum.Name)
+			continue
+		}
+
+		for _, value := range enum.Values {
+			sql := fmt.Sprintf("ALTER TYPE %s ADD VALUE IF NOT EXISTS %s", db.Statement.Quote(enum.Name), quoteLiteral(value))
+			if err := db.Exec(sql).Error; err != nil {
+				return fmt.Errorf("add value %s to %s: %w", value, enum.Name, err)
+			}
+		}
+	}
+
+	return nil
+}
+
+func quoteLiteral(value string) string {
+	return "'" + strings.ReplaceAll(value, "'", "''") + "'"
+}
+
+func migrateTables(db *gorm.DB, values []any) error {
+	previous := db.Config.DisableForeignKeyConstraintWhenMigrating
+	db.Config.DisableForeignKeyConstraintWhenMigrating = true
+	defer func() { db.Config.DisableForeignKeyConstraintWhenMigrating = previous }()
+
+	return db.AutoMigrate(values...)
+}
+
+func migrateConstraints(db *gorm.DB, values []any, logger *slog.Logger) error {
+	migrator := db.Migrator()
+
+	for _, value := range values {
+		stmt := &gorm.Statement{DB: db}
+		if err := stmt.Parse(value); err != nil {
+			return fmt.Errorf("parse %T: %w", value, err)
+		}
+
+		names := make([]string, 0, len(stmt.Schema.Relationships.Relations))
+		for _, rel := range stmt.Schema.Relationships.Relations {
+			if rel.Field.IgnoreMigration {
+				continue
+			}
+			if c := rel.ParseConstraint(); c != nil && c.Schema == stmt.Schema {
+				names = append(names, c.Name)
+			}
+		}
+		sort.Strings(names)
+
+		for _, name := range names {
+			if migrator.HasConstraint(value, name) {
+				continue
+			}
+			if err := migrator.CreateConstraint(value, name); err != nil {
+				return fmt.Errorf("create %s on %s: %w", name, stmt.Schema.Table, err)
+			}
+			logger.Info("created constraint", "table", stmt.Schema.Table, "constraint", name)
+		}
+	}
+
+	return nil
+}
