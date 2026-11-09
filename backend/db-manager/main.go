@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"log/slog"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 
 	"backend/shared/config"
@@ -42,4 +44,27 @@ func main() {
 	}
 
 	logger.Info("migration completed")
+
+	if !seedEnabled(logger) {
+		return
+	}
+
+	if err := seed(db.WithContext(ctx), logger); err != nil {
+		logger.Error("seeding failed", "error", err)
+		database.Close(db)
+		os.Exit(1)
+	}
+}
+
+func seedEnabled(logger *slog.Logger) bool {
+	raw := os.Getenv("SEED_DATABASE")
+	if raw == "" {
+		return false
+	}
+	enabled, err := strconv.ParseBool(raw)
+	if err != nil {
+		logger.Warn("invalid SEED_DATABASE value, skipping seed", "value", raw)
+		return false
+	}
+	return enabled
 }
