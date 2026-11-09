@@ -2,19 +2,20 @@ package main
 
 import (
 	"context"
+	"log"
 	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
 
+	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
 	"backend/shared/config"
 	"backend/shared/database"
 	"backend/shared/httpx"
 	"backend/shared/logging"
-	"backend/shared/server"
 )
 
 const serviceName = "auth"
@@ -39,11 +40,16 @@ func main() {
 	defer database.Close(db)
 	logger.Info("database connection established")
 
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /demo", demoHandler(db))
+	r := gin.Default()
 
-	if err := server.Run(ctx, ":"+cfg.Port, mux, logger); err != nil {
-		logger.Error("server error", "error", err)
+	r.GET("/ping", func(c *gin.Context) {
+		c.JSON(http.StatusOK, gin.H{
+			"message": "pong",
+		})
+	})
+
+	if err := r.Run(); err != nil {
+		log.Fatalf("failed to run server: %v", err)
 	}
 }
 
