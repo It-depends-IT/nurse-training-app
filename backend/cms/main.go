@@ -43,6 +43,14 @@ func main() {
 	routes.UserRoutes(cms, db)
 	routes.TheoryRoutes(cms, db)
 	routes.CaseRoutes(cms, db)
+	routes.CompanyDepartmentRoutes(cms, db)
+	routes.CompanyRoutes(cms, db)
+	routes.ModuleRoutes(cms, db)
+	routes.OptionRoutes(cms, db)
+	routes.QuestionRoutes(cms, db)
+	routes.TermRoutes(cms, db)
+	routes.UserCaseProgressRoutes(cms, db)
+	routes.UserDepartmentRoutes(cms, db)
 
 	if err := r.Run(":" + cfg.Port); err != nil {
 		log.Fatalf("Failed to start server: %v", err)
