@@ -23,12 +23,12 @@ func (s *CaseService) GetCase(id string) (any, error) {
 	return s.Repo.GetCase(id)
 }
 
-func (s *CaseService) CreateCase(case_model *models.Case) error {
-	return s.Repo.CreateCase(case_model)
+func (s *CaseService) CreateCase(caseModel *models.Case) error {
+	return s.Repo.CreateCase(caseModel)
 }
 
-func (s *CaseService) UpdateCase(case_model *models.Case) error {
-	return s.Repo.UpdateCase(case_model)
+func (s *CaseService) UpdateCase(caseModel *models.Case) error {
+	return s.Repo.UpdateCase(caseModel)
 }
 
 func (s *CaseService) DeleteCase(id string) error {

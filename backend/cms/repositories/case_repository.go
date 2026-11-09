@@ -25,19 +25,19 @@ func (repo *CaseRepository) GetCases() ([]models.Case, error) {
 }
 
 func (repo *CaseRepository) GetCase(id string) (models.Case, error) {
-	var case_model models.Case
+	var caseModel models.Case
 
-	err := repo.DB.First(&case_model, id).Error
+	err := repo.DB.First(&caseModel, id).Error
 
-	return case_model, err
+	return caseModel, err
 }
 
-func (repo *CaseRepository) CreateCase(case_model *models.Case) error {
-	return repo.DB.Create(case_model).Error
+func (repo *CaseRepository) CreateCase(caseModel *models.Case) error {
+	return repo.DB.Create(caseModel).Error
 }
 
-func (repo *CaseRepository) UpdateCase(case_model *models.Case) error {
-	return repo.DB.Save(case_model).Error
+func (repo *CaseRepository) UpdateCase(caseModel *models.Case) error {
+	return repo.DB.Save(caseModel).Error
 }
 
 func (repo *CaseRepository) DeleteCase(id string) error {
