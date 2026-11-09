@@ -31,3 +31,15 @@ func (repo *UserRepository) GetUser(id string) (models.User, error) {
 
 	return user, err
 }
+
+func (repo *UserRepository) CreateUser(user *models.User) error {
+	return repo.DB.Create(user).Error
+}
+
+func (repo *UserRepository) UpdateUser(user *models.User) error {
+	return repo.DB.Save(user).Error
+}
+
+func (repo *UserRepository) DeleteUser(id string) error {
+	return repo.DB.Delete(&models.User{}, id).Error
+}

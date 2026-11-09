@@ -2,6 +2,7 @@ package services
 
 import (
 	"backend/cms/repositories"
+	"backend/shared/models"
 )
 
 type UserService struct {
@@ -14,10 +15,22 @@ func NewUserService(repo *repositories.UserRepository) *UserService {
 	}
 }
 
-func (s *UserService) GetUsers() (interface{}, error) {
+func (s *UserService) GetUsers() (any, error) {
 	return s.Repo.GetUsers()
 }
 
-func (s *UserService) GetUser(id string) (interface{}, error) {
+func (s *UserService) GetUser(id string) (any, error) {
 	return s.Repo.GetUser(id)
+}
+
+func (s *UserService) CreateUser(user *models.User) error {
+	return s.Repo.CreateUser(user)
+}
+
+func (s *UserService) UpdateUser(user *models.User) error {
+	return s.Repo.UpdateUser(user)
+}
+
+func (s *UserService) DeleteUser(id string) error {
+	return s.Repo.DeleteUser(id)
 }

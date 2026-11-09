@@ -1,0 +1,16 @@
+info:
+  name: Delete User Department
+  type: http
+  seq: 4
+
+http:
+  method: DELETE
+  url: "{{cms_base_url}}/user-departments/:userId/:departmentId"
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
