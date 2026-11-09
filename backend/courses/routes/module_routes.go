@@ -20,5 +20,5 @@ func ModuleRoutes(r *gin.Engine, db *gorm.DB) {
 
 	modules.GET("/", moduleController.GetModules)
 
-	modules.GET("/:id", moduleController.GetModule)
+	modules.GET("/:moduleId", moduleController.GetModule)
 }

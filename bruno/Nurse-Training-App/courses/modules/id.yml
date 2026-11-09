@@ -5,7 +5,7 @@ info:
 
 http:
   method: GET
-  url: http://localhost:8003/modules/1
+  url: http://localhost:8003/modules/199b9193-d3ad-4a2c-be15-a4794c1f3232
   auth: inherit
 
 settings:

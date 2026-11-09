@@ -38,6 +38,7 @@ func main() {
 
 	r := gin.Default()
 	routes.ModuleRoutes(r, db)
+	routes.CaseRoutes(r, db)
 
 	if err := r.Run(":" + cfg.Port); err != nil {
 		log.Fatalf("Failed to start server: %v", err)

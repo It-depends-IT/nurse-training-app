@@ -34,7 +34,7 @@ func (ctrl *ModuleController) GetModules(c *gin.Context) {
 }
 
 func (ctrl *ModuleController) GetModule(c *gin.Context) {
-	id, err := uuid.Parse(c.Param("id"))
+	id, err := uuid.Parse(c.Param("moduleId"))
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{
 			"error": "Invalid module id",
