@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"log"
 	"net/http"
 	"os"
 	"os/signal"
@@ -14,8 +13,8 @@ import (
 
 	"backend/shared/config"
 	"backend/shared/database"
-	"backend/shared/httpx"
 	"backend/shared/logging"
+	"backend/shared/server"
 )
 
 const serviceName = "auth"
@@ -41,34 +40,30 @@ func main() {
 	logger.Info("database connection established")
 
 	r := gin.Default()
+	r.GET("/ping", pingHandler)
+	r.GET("/demo", demoHandler(db))
 
-	r.GET("/ping", func(c *gin.Context) {
-		c.JSON(http.StatusOK, gin.H{
-			"message": "pong",
-		})
-	})
-
-	r.GET("GET /demo", func(c *gin.Context) {
-		demoHandler(db)
-	})
-
-	if err := r.Run(); err != nil {
-		log.Fatalf("failed to run server: %v", err)
+	if err := server.Run(ctx, ":"+cfg.Port, r, logger); err != nil {
+		logger.Error("server error", "error", err)
 	}
 }
 
-func demoHandler(db *gorm.DB) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
+func pingHandler(c *gin.Context) {
+	c.JSON(http.StatusOK, gin.H{"message": "pong"})
+}
+
+func demoHandler(db *gorm.DB) gin.HandlerFunc {
+	return func(c *gin.Context) {
 		var dbTime time.Time
-		if err := db.WithContext(r.Context()).Raw("SELECT now()").Row().Scan(&dbTime); err != nil {
-			httpx.WriteJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "database unavailable"})
+		if err := db.WithContext(c.Request.Context()).Raw("SELECT now()").Row().Scan(&dbTime); err != nil {
+			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "database unavailable"})
 			return
 		}
 
-		httpx.WriteJSON(w, http.StatusOK, map[string]any{
+		c.JSON(http.StatusOK, gin.H{
 			"service":  serviceName,
 			"message":  "Hello from the " + serviceName + " service",
-			"database": map[string]any{"time": dbTime},
+			"database": gin.H{"time": dbTime},
 		})
 	}
 }
