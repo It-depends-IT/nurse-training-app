@@ -1,11 +1,11 @@
 package controllers
 
 import (
-	"backend/cms/services"
-	"backend/shared/models"
-	"net/http"
+		"backend/cms/services"
+		"backend/shared/models"
+		"net/http"
 
-	"github.com/gin-gonic/gin"
+		"github.com/gin-gonic/gin"
 )
 
 type UserDepartmentController struct {
@@ -32,8 +32,8 @@ func (ctrl *UserDepartmentController) GetUserDepartments(c *gin.Context) {
 }
 
 func (ctrl *UserDepartmentController) GetUserDepartmentByID(c *gin.Context) {
-	userID := c.Param("user_id")
-	departmentID := c.Param("department_id")
+	userID := c.Param("userId")
+	departmentID := c.Param("departmentId")
 
 	department, err := ctrl.Service.GetUserDepartmentByID(userID, departmentID)
 
@@ -84,8 +84,8 @@ func (ctrl *UserDepartmentController) UpdateUserDepartment(c *gin.Context) {
 }
 
 func (ctrl *UserDepartmentController) DeleteUserDepartment(c *gin.Context) {
-	userID := c.Param("user_id")
-	departmentID := c.Param("department_id")
+	userID := c.Param("userId")
+	departmentID := c.Param("departmentId")
 
 	err := ctrl.Service.DeleteUserDepartment(userID, departmentID)
 

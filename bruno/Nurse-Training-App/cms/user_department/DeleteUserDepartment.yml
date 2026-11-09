@@ -1,11 +1,11 @@
 info:
   name: Delete User Department
   type: http
-  seq: 5
+  seq: 4
 
 http:
   method: DELETE
-  url: "{{cms_base_url}}/user-departments/:user_id/:department_id"
+  url: "{{cms_base_url}}/user-departments/:userId/:departmentId"
   auth: inherit
 
 settings:

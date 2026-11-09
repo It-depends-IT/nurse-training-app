@@ -1,11 +1,11 @@
 info:
   name: Update User Department
   type: http
-  seq: 4
+  seq: 3
 
 http:
   method: PUT
-  url: "{{cms_base_url}}/user-departments/:user_id/:department_id"
+  url: "{{cms_base_url}}/user-departments/:userId/:departmentId"
   auth: inherit
 
 settings:

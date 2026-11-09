@@ -1,11 +1,11 @@
 package controllers
 
 import (
-	"backend/cms/services"
-	"backend/shared/models"
-	"net/http"
+		"backend/cms/services"
+		"backend/shared/models"
+		"net/http"
 
-	"github.com/gin-gonic/gin"
+		"github.com/gin-gonic/gin"
 )
 
 type UserCaseProgressController struct {
@@ -32,8 +32,8 @@ func (ctrl *UserCaseProgressController) GetUserCaseProgress(c *gin.Context) {
 }
 
 func (ctrl *UserCaseProgressController) GetUserCaseProgressByID(c *gin.Context) {
-	userID := c.Param("user_id")
-	caseID := c.Param("case_id")
+	userID := c.Param("userId")
+	caseID := c.Param("caseId")
 
 	progress, err := ctrl.Service.GetUserCaseProgressByID(userID, caseID)
 
@@ -84,8 +84,8 @@ func (ctrl *UserCaseProgressController) UpdateUserCaseProgress(c *gin.Context) {
 }
 
 func (ctrl *UserCaseProgressController) DeleteUserCaseProgress(c *gin.Context) {
-	userID := c.Param("user_id")
-	caseID := c.Param("case_id")
+	userID := c.Param("userId")
+	caseID := c.Param("caseId")
 
 	err := ctrl.Service.DeleteUserCaseProgress(userID, caseID)
 

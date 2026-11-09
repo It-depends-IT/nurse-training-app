@@ -17,8 +17,8 @@ func UserCaseProgressRoutes(r *gin.RouterGroup, db *gorm.DB) {
 	progress := r.Group("/user-case-progress")
 
 	progress.GET("/", ctrl.GetUserCaseProgress)
-	progress.GET("/:user_id/:case_id", ctrl.GetUserCaseProgressByID)
+	progress.GET("/:userId/:caseId", ctrl.GetUserCaseProgressByID)
 	progress.POST("/", ctrl.PostUserCaseProgress)
-	progress.PUT("/:user_id/:case_id", ctrl.UpdateUserCaseProgress)
-	progress.DELETE("/:user_id/:case_id", ctrl.DeleteUserCaseProgress)
+	progress.PUT("/:userId/:caseId", ctrl.UpdateUserCaseProgress)
+	progress.DELETE("/:userId/:caseId", ctrl.DeleteUserCaseProgress)
 }

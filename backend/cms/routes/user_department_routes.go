@@ -17,8 +17,8 @@ func UserDepartmentRoutes(r *gin.RouterGroup, db *gorm.DB) {
 	departments := r.Group("/user-departments")
 
 	departments.GET("/", ctrl.GetUserDepartments)
-	departments.GET("/:user_id/:department_id", ctrl.GetUserDepartmentByID)
+	departments.GET("/:userId/:departmentId", ctrl.GetUserDepartmentByID)
 	departments.POST("/", ctrl.PostUserDepartment)
-	departments.PUT("/:user_id/:department_id", ctrl.UpdateUserDepartment)
-	departments.DELETE("/:user_id/:department_id", ctrl.DeleteUserDepartment)
+	departments.PUT("/:userId/:departmentId", ctrl.UpdateUserDepartment)
+	departments.DELETE("/:userId/:departmentId", ctrl.DeleteUserDepartment)
 }
