@@ -3,10 +3,25 @@ package controllers
 import (
 	"backend/cms/services"
 	"backend/shared/models"
-	"net/http"
+	"context"
 
-	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 )
+
+type TermInput struct {
+	CaseUUID    uuid.UUID `json:"case_uuid"`
+	Term        *string   `json:"term,omitempty" nullable:"true" maxLength:"255"`
+	Description *string   `json:"description,omitempty" nullable:"true"`
+}
+
+func (in TermInput) model(id uuid.UUID) models.Term {
+	return models.Term{
+		UUID:        id,
+		CaseUUID:    in.CaseUUID,
+		Term:        in.Term,
+		Description: in.Description,
+	}
+}
 
 type TermController struct {
 	Service *services.TermService
@@ -18,77 +33,48 @@ func NewTermController(service *services.TermService) *TermController {
 	}
 }
 
-func (ctrl *TermController) GetTerms(c *gin.Context) {
+func (ctrl *TermController) GetTerms(ctx context.Context, _ *struct{}) (*Output[[]models.Term], error) {
 	terms, err := ctrl.Service.GetTerms()
-
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"error": "Failed to retrieve terms",
-		})
-		return
+		return nil, dbError(err, "term")
 	}
 
-	c.JSON(http.StatusOK, terms)
+	return output(terms), nil
 }
 
-func (ctrl *TermController) GetTerm(c *gin.Context) {
-	term, err := ctrl.Service.GetTerm(c.Param("id"))
-
+func (ctrl *TermController) GetTerm(ctx context.Context, in *IDInput) (*Output[models.Term], error) {
+	term, err := ctrl.Service.GetTerm(in.ID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"error": "Failed to retrieve term",
-		})
-		return
+		return nil, dbError(err, "term")
 	}
 
-	c.JSON(http.StatusOK, term)
+	return output(term), nil
 }
 
-func (ctrl *TermController) PostTerm(c *gin.Context) {
-	var term models.Term
-
-	if err := c.ShouldBindJSON(&term); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{
-			"error": "Failed to create term",
-		})
-		return
-	}
+func (ctrl *TermController) PostTerm(ctx context.Context, in *BodyInput[TermInput]) (*Output[models.Term], error) {
+	term := in.Body.model(uuid.Nil)
 
 	if err := ctrl.Service.CreateTerm(&term); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{})
-		return
+		return nil, dbError(err, "term")
 	}
 
-	c.JSON(http.StatusOK, term)
+	return output(term), nil
 }
 
-func (ctrl *TermController) UpdateTerm(c *gin.Context) {
-	var term models.Term
-
-	if err := c.ShouldBindJSON(&term); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{})
-		return
-	}
+func (ctrl *TermController) UpdateTerm(ctx context.Context, in *IDBodyInput[TermInput]) (*Output[models.Term], error) {
+	term := in.Body.model(in.ID)
 
 	if err := ctrl.Service.UpdateTerm(&term); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"error": "Failed to update term",
-		})
-		return
+		return nil, dbError(err, "term")
 	}
 
-	c.JSON(http.StatusOK, term)
+	return ctrl.GetTerm(ctx, &IDInput{ID: in.ID})
 }
 
-func (ctrl *TermController) DeleteTerm(c *gin.Context) {
-	err := ctrl.Service.DeleteTerm(c.Param("id"))
-
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"error": "Failed to delete term",
-		})
-		return
+func (ctrl *TermController) DeleteTerm(ctx context.Context, in *IDInput) (*struct{}, error) {
+	if err := ctrl.Service.DeleteTerm(in.ID); err != nil {
+		return nil, dbError(err, "term")
 	}
 
-	c.JSON(http.StatusOK, "term deleted")
+	return nil, nil
 }

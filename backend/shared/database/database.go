@@ -12,6 +12,7 @@ import (
 
 func Connect(ctx context.Context, url string, logger *slog.Logger) (*gorm.DB, error) {
 	db, err := gorm.Open(postgres.Open(url), &gorm.Config{
+		TranslateError: true,
 		Logger: gormlogger.NewSlogLogger(logger, gormlogger.Config{
 			SlowThreshold:             200 * time.Millisecond,
 			LogLevel:                  gormlogger.Warn,

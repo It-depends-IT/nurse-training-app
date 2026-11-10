@@ -16,3 +16,5 @@ var QuestionTypeEnum = Enum{
 		string(QuestionTypeTrueFalse),
 	},
 }
+
+func (QuestionType) EnumValues() []string { return QuestionTypeEnum.Values }
