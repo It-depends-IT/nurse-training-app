@@ -69,6 +69,7 @@ type Aggregator struct {
 	mu        sync.Mutex
 	fetchedAt time.Time
 	spec      []byte
+	services  map[string][]byte
 	routes    map[string]*upstream
 	lastGood  map[string]map[string]any
 }
@@ -88,6 +89,22 @@ func (a *Aggregator) Spec(ctx context.Context) []byte {
 	defer a.mu.Unlock()
 	a.refreshLocked(ctx)
 	return a.spec
+}
+
+func (a *Aggregator) Names() []string {
+	names := make([]string, len(a.upstreams))
+	for i, up := range a.upstreams {
+		names[i] = up.Name
+	}
+	return names
+}
+
+func (a *Aggregator) ServiceSpec(ctx context.Context, name string) ([]byte, bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.refreshLocked(ctx)
+	spec, ok := a.services[name]
+	return spec, ok
 }
 
 func (a *Aggregator) Route(ctx context.Context, path string) *upstream {
@@ -117,19 +134,29 @@ func (a *Aggregator) refreshLocked(ctx context.Context) {
 
 	var sources []source
 	var unavailable []string
+	services := map[string][]byte{}
 	for i, up := range a.upstreams {
 		doc := docs[i]
 		if errs[i] != nil {
 			a.logger.Warn("failed to fetch upstream spec", "upstream", up.Name, "url", up.SpecURL, "error", errs[i])
 			doc = a.lastGood[up.Name]
-			if doc == nil {
-				unavailable = append(unavailable, up.Name)
-				continue
-			}
 		} else {
 			a.lastGood[up.Name] = doc
 		}
-		sources = append(sources, source{Name: up.Name, Doc: doc})
+
+		if doc == nil {
+			unavailable = append(unavailable, up.Name)
+			doc = unavailableDoc(up.Name)
+		} else {
+			sources = append(sources, source{Name: up.Name, Doc: doc})
+		}
+
+		spec, err := json.Marshal(serviceDoc(doc))
+		if err != nil {
+			a.logger.Error("failed to encode upstream spec", "upstream", up.Name, "error", err)
+			continue
+		}
+		services[up.Name] = spec
 	}
 
 	description := "Combined API of all Nurse Training App services. Requests made from this page are proxied to the owning service."
@@ -164,7 +191,25 @@ func (a *Aggregator) refreshLocked(ctx context.Context) {
 		routes[prefix] = byName[name]
 	}
 
-	a.spec, a.routes, a.fetchedAt = spec, routes, time.Now()
+	a.spec, a.services, a.routes, a.fetchedAt = spec, services, routes, time.Now()
+}
+
+func serviceDoc(doc map[string]any) map[string]any {
+	out := copyMap(doc)
+	delete(out, "servers")
+	return out
+}
+
+func unavailableDoc(name string) map[string]any {
+	return map[string]any{
+		"openapi": "3.0.3",
+		"info": map[string]any{
+			"title":       name,
+			"description": "**This service is currently unavailable.** Its API description could not be fetched.",
+			"version":     "unknown",
+		},
+		"paths": map[string]any{},
+	}
 }
 
 func (a *Aggregator) fetch(ctx context.Context, specURL string) (map[string]any, error) {

@@ -19,25 +19,35 @@ var swaggerUIPage = template.Must(template.New("swagger-ui").Parse(`<!doctype ht
 <body>
 	<div id="swagger-ui"></div>
 	<script src="https://cdn.jsdelivr.net/npm/swagger-ui-dist@{{.Version}}/swagger-ui-bundle.js"></script>
+	<script src="https://cdn.jsdelivr.net/npm/swagger-ui-dist@{{.Version}}/swagger-ui-standalone-preset.js"></script>
 	<script>
 		window.ui = SwaggerUIBundle({
-			url: {{.SpecURL}},
+			urls: {{.Definitions}},
+			"urls.primaryName": {{.Primary}},
 			dom_id: "#swagger-ui",
 			deepLinking: true,
+			presets: [SwaggerUIBundle.presets.apis, SwaggerUIStandalonePreset],
+			plugins: [SwaggerUIBundle.plugins.DownloadUrl],
+			layout: "StandaloneLayout",
 		});
 	</script>
 </body>
 </html>
 `))
 
-// swaggerUI serves a Swagger UI page that renders the document at specURL.
-func swaggerUI(title, specURL string) gin.HandlerFunc {
+type definition struct {
+	Name string `json:"name"`
+	URL  string `json:"url"`
+}
+
+func swaggerUI(title string, definitions []definition) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		c.Header("Content-Type", "text/html; charset=utf-8")
-		_ = swaggerUIPage.Execute(c.Writer, map[string]string{
-			"Title":   title,
-			"Version": swaggerUIVersion,
-			"SpecURL": specURL,
+		_ = swaggerUIPage.Execute(c.Writer, map[string]any{
+			"Title":       title,
+			"Version":     swaggerUIVersion,
+			"Definitions": definitions,
+			"Primary":     definitions[0].Name,
 		})
 	}
 }
