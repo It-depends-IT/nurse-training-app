@@ -2,13 +2,16 @@ package controllers
 
 import (
 	"backend/courses/services"
-	"errors"
-	"net/http"
+	"backend/shared/models"
+	"context"
 
-	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
-	"gorm.io/gorm"
 )
+
+type CaseIDInput struct {
+	ModuleID uuid.UUID `path:"moduleId" doc:"Module UUID"`
+	CaseID   uuid.UUID `path:"caseId" doc:"Case UUID"`
+}
 
 type CaseController struct {
 	Service *services.CaseService
@@ -20,59 +23,20 @@ func NewCaseController(service *services.CaseService) *CaseController {
 	}
 }
 
-func (ctrl *CaseController) GetCases(c *gin.Context) {
-	moduleId, err := uuid.Parse(c.Param("moduleId"))
+func (ctrl *CaseController) GetCases(ctx context.Context, in *ModuleIDInput) (*Output[[]models.Case], error) {
+	cases, err := ctrl.Service.GetCases(in.ModuleID)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{
-			"error": "Invalid module id",
-		})
-		return
+		return nil, dbError(err, "case")
 	}
 
-	cases, err := ctrl.Service.GetCases(moduleId)
-
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"error": "Failed to retrieve cases",
-		})
-		return
-	}
-
-	c.JSON(http.StatusOK, cases)
+	return output(cases), nil
 }
 
-func (ctrl *CaseController) GetCase(c *gin.Context) {
-	moduleId, err := uuid.Parse(c.Param("moduleId"))
+func (ctrl *CaseController) GetCase(ctx context.Context, in *CaseIDInput) (*Output[models.Case], error) {
+	foundCase, err := ctrl.Service.GetCase(in.ModuleID, in.CaseID)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{
-			"error": "Invalid module id",
-		})
-		return
+		return nil, dbError(err, "case")
 	}
 
-	caseId, err := uuid.Parse(c.Param("caseId"))
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{
-			"error": "Invalid case id",
-		})
-		return
-	}
-
-	foundCase, err := ctrl.Service.GetCase(moduleId, caseId)
-
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		c.JSON(http.StatusNotFound, gin.H{
-			"error": "Case not found",
-		})
-		return
-	}
-
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"error": "Failed to retrieve case",
-		})
-		return
-	}
-
-	c.JSON(http.StatusOK, foundCase)
+	return output(foundCase), nil
 }

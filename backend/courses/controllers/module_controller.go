@@ -2,13 +2,15 @@ package controllers
 
 import (
 	"backend/courses/services"
-	"errors"
-	"net/http"
+	"backend/shared/models"
+	"context"
 
-	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
-	"gorm.io/gorm"
 )
+
+type ModuleIDInput struct {
+	ModuleID uuid.UUID `path:"moduleId" doc:"Module UUID"`
+}
 
 type ModuleController struct {
 	Service *services.ModuleService
@@ -20,43 +22,20 @@ func NewModuleController(service *services.ModuleService) *ModuleController {
 	}
 }
 
-func (ctrl *ModuleController) GetModules(c *gin.Context) {
+func (ctrl *ModuleController) GetModules(ctx context.Context, _ *struct{}) (*Output[[]models.Module], error) {
 	modules, err := ctrl.Service.GetModules()
-
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"error": "Failed to retrieve modules",
-		})
-		return
+		return nil, dbError(err, "module")
 	}
 
-	c.JSON(http.StatusOK, modules)
+	return output(modules), nil
 }
 
-func (ctrl *ModuleController) GetModule(c *gin.Context) {
-	id, err := uuid.Parse(c.Param("moduleId"))
+func (ctrl *ModuleController) GetModule(ctx context.Context, in *ModuleIDInput) (*Output[models.Module], error) {
+	module, err := ctrl.Service.GetModule(in.ModuleID)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{
-			"error": "Invalid module id",
-		})
-		return
+		return nil, dbError(err, "module")
 	}
 
-	module, err := ctrl.Service.GetModule(id)
-
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		c.JSON(http.StatusNotFound, gin.H{
-			"error": "Module not found",
-		})
-		return
-	}
-
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"error": "Failed to retrieve module",
-		})
-		return
-	}
-
-	c.JSON(http.StatusOK, module)
+	return output(module), nil
 }

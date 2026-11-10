@@ -4,21 +4,32 @@ import (
 	"backend/courses/controllers"
 	"backend/courses/repositories"
 	"backend/courses/services"
+	"net/http"
 
-	"github.com/gin-gonic/gin"
+	"github.com/danielgtaylor/huma/v2"
 	"gorm.io/gorm"
 )
 
-func ModuleRoutes(r *gin.Engine, db *gorm.DB) {
+func ModuleRoutes(api huma.API, db *gorm.DB) {
 	moduleRepo := repositories.NewModuleRepository(db)
-
 	moduleService := services.NewModuleService(moduleRepo)
-
 	moduleController := controllers.NewModuleController(moduleService)
 
-	modules := r.Group("/modules")
+	modules := huma.NewGroup(api, "/modules")
+	modules.UseSimpleModifier(huma.OperationTags("Modules"))
 
-	modules.GET("/", moduleController.GetModules)
+	huma.Register(modules, huma.Operation{
+		OperationID: "GetModules",
+		Method:      http.MethodGet,
+		Path:        "",
+		Summary:     "List modules",
+	}, moduleController.GetModules)
 
-	modules.GET("/:moduleId", moduleController.GetModule)
+	huma.Register(modules, huma.Operation{
+		OperationID: "GetModule",
+		Method:      http.MethodGet,
+		Path:        "/{moduleId}",
+		Summary:     "Get a module",
+		Errors:      []int{http.StatusNotFound},
+	}, moduleController.GetModule)
 }

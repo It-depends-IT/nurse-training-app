@@ -18,7 +18,7 @@ func NewModuleRepository(db *gorm.DB) *ModuleRepository {
 }
 
 func (repo *ModuleRepository) GetModules() ([]models.Module, error) {
-	var modules []models.Module
+	modules := []models.Module{}
 
 	err := repo.DB.Find(&modules).Error
 

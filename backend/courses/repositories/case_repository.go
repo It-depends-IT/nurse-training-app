@@ -18,7 +18,7 @@ func NewCaseRepository(db *gorm.DB) *CaseRepository {
 }
 
 func (repo *CaseRepository) GetCases(moduleId uuid.UUID) ([]models.Case, error) {
-	var cases []models.Case
+	cases := []models.Case{}
 
 	err := repo.DB.Where("module_uuid = ?", moduleId).Find(&cases).Error
 

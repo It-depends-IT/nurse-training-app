@@ -12,7 +12,7 @@ import (
 
 const (
 	serviceName      = "docs"
-	defaultUpstreams = "CMS=http://localhost:8002/cms/openapi-3.0.json"
+	defaultUpstreams = "CMS=http://localhost:8002/cms/openapi-3.0.json,Courses=http://localhost:8003/courses/openapi-3.0.json"
 	cacheTTL         = 10 * time.Second
 )
 

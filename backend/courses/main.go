@@ -4,6 +4,7 @@ import (
 	"backend/courses/routes"
 	"backend/shared/config"
 	"backend/shared/database"
+	"backend/shared/httpapi"
 	"backend/shared/logging"
 	"context"
 	"log"
@@ -11,7 +12,10 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/danielgtaylor/huma/v2/adapters/humagin"
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 )
 
 const serviceName = "courses"
@@ -36,11 +40,21 @@ func main() {
 	defer database.Close(db)
 	logger.Info("database connection established")
 
-	r := gin.Default()
-	routes.ModuleRoutes(r, db)
-	routes.CaseRoutes(r, db)
+	r := newRouter(db)
 
 	if err := r.Run(":" + cfg.Port); err != nil {
 		log.Fatalf("Failed to start server: %v", err)
 	}
+}
+
+func newRouter(db *gorm.DB) *gin.Engine {
+	r := gin.Default()
+
+	api := humagin.New(r, httpapi.Config("Courses API", "0.1.0", "Course content API for trainees", "/courses"))
+	courses := huma.NewGroup(api, "/courses")
+
+	routes.ModuleRoutes(courses, db)
+	routes.CaseRoutes(courses, db)
+
+	return r
 }
