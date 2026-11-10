@@ -12,8 +12,10 @@ import (
 
 const (
 	serviceName      = "docs"
-	defaultUpstreams = "CMS=http://localhost:8002/cms/openapi-3.0.json,Courses=http://localhost:8003/courses/openapi-3.0.json"
-	cacheTTL         = 10 * time.Second
+	defaultUpstreams = "CMS=http://localhost:8002/cms/openapi-3.0.json," +
+		"Courses=http://localhost:8003/courses/openapi-3.0.json," +
+		"Auth=http://localhost:8001/auth/openapi-3.0.json"
+	cacheTTL = 10 * time.Second
 )
 
 func main() {
@@ -45,9 +47,22 @@ func newRouter(agg *Aggregator) *gin.Engine {
 	r := gin.Default()
 
 	r.GET("/", func(c *gin.Context) { c.Redirect(http.StatusFound, "/docs") })
-	r.GET("/docs", swaggerUI("Nurse Training App API", "/docs/openapi.json"))
+	definitions := []definition{{Name: "All services", URL: "/docs/openapi.json"}}
+	for _, name := range agg.Names() {
+		definitions = append(definitions, definition{Name: name, URL: "/docs/" + name + "/openapi.json"})
+	}
+
+	r.GET("/docs", swaggerUI("Nurse Training App API", definitions))
 	r.GET("/docs/openapi.json", func(c *gin.Context) {
 		c.Data(http.StatusOK, "application/json", agg.Spec(c.Request.Context()))
+	})
+	r.GET("/docs/:service/openapi.json", func(c *gin.Context) {
+		spec, ok := agg.ServiceSpec(c.Request.Context(), c.Param("service"))
+		if !ok {
+			c.JSON(http.StatusNotFound, gin.H{"error": "unknown service"})
+			return
+		}
+		c.Data(http.StatusOK, "application/json", spec)
 	})
 
 	r.NoRoute(func(c *gin.Context) {

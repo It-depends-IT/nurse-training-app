@@ -52,10 +52,11 @@ services:
       dockerfile: docs/Dockerfile
     environment:
       PORT: 8080
-      DOCS_UPSTREAMS: CMS=http://cms:8080/cms/openapi-3.0.json,Courses=http://courses:8080/courses/openapi-3.0.json
+      DOCS_UPSTREAMS: CMS=http://cms:8080/cms/openapi-3.0.json,Courses=http://courses:8080/courses/openapi-3.0.json,Auth=http://auth:8080/auth/openapi-3.0.json
     ports:
       - "8000:8080"
     depends_on:
+      - auth
       - cms
       - courses
 
