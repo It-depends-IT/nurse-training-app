@@ -4,6 +4,7 @@ import (
 	"backend/cms/routes"
 	"backend/shared/config"
 	"backend/shared/database"
+	"backend/shared/httpapi"
 	"backend/shared/logging"
 	"context"
 	"log"
@@ -11,7 +12,10 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/danielgtaylor/huma/v2/adapters/humagin"
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 )
 
 const serviceName = "cms"
@@ -36,9 +40,18 @@ func main() {
 	defer database.Close(db)
 	logger.Info("database connection established")
 
+	r := newRouter(db)
+
+	if err := r.Run(":" + cfg.Port); err != nil {
+		log.Fatalf("Failed to start server: %v", err)
+	}
+}
+
+func newRouter(db *gorm.DB) *gin.Engine {
 	r := gin.Default()
 
-	cms := r.Group("/cms")
+	api := humagin.New(r, httpapi.Config("CMS API", "0.1.0", "Content management API", "/cms"))
+	cms := huma.NewGroup(api, "/cms")
 
 	routes.UserRoutes(cms, db)
 	routes.TheoryRoutes(cms, db)
@@ -52,7 +65,5 @@ func main() {
 	routes.UserCaseProgressRoutes(cms, db)
 	routes.UserDepartmentRoutes(cms, db)
 
-	if err := r.Run(":" + cfg.Port); err != nil {
-		log.Fatalf("Failed to start server: %v", err)
-	}
+	return r
 }

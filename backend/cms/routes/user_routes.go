@@ -4,21 +4,58 @@ import (
 	"backend/cms/controllers"
 	"backend/cms/repositories"
 	"backend/cms/services"
+	"net/http"
 
-	"github.com/gin-gonic/gin"
+	"github.com/danielgtaylor/huma/v2"
 	"gorm.io/gorm"
 )
 
-func UserRoutes(r *gin.RouterGroup, db *gorm.DB) {
+func UserRoutes(api huma.API, db *gorm.DB) {
 	userRepo := repositories.NewUserRepository(db)
 	userService := services.NewUserService(userRepo)
 	userController := controllers.NewUserController(userService)
 
-	users := r.Group("/users")
+	users := huma.NewGroup(api, "/users")
+	users.UseSimpleModifier(huma.OperationTags("Users"))
 
-	users.GET("/", userController.GetUsers)
-	users.GET("/:id", userController.GetUser)
-	users.POST("/", userController.PostUser)
-	users.PUT("/:id", userController.UpdateUser)
-	users.DELETE("/:id", userController.DeleteUser)
+	huma.Register(users, huma.Operation{
+		OperationID: "GetUsers",
+		Method:      http.MethodGet,
+		Path:        "",
+		Summary:     "List users",
+	}, userController.GetUsers)
+
+	huma.Register(users, huma.Operation{
+		OperationID: "GetUser",
+		Method:      http.MethodGet,
+		Path:        "/{id}",
+		Summary:     "Get an user",
+		Errors:      []int{http.StatusNotFound},
+	}, userController.GetUser)
+
+	huma.Register(users, huma.Operation{
+		OperationID:   "PostUser",
+		Method:        http.MethodPost,
+		Path:          "",
+		Summary:       "Create an user",
+		DefaultStatus: http.StatusCreated,
+		Errors:        []int{http.StatusConflict},
+	}, userController.PostUser)
+
+	huma.Register(users, huma.Operation{
+		OperationID: "UpdateUser",
+		Method:      http.MethodPut,
+		Path:        "/{id}",
+		Summary:     "Replace an user",
+		Errors:      []int{http.StatusNotFound, http.StatusConflict},
+	}, userController.UpdateUser)
+
+	huma.Register(users, huma.Operation{
+		OperationID:   "DeleteUser",
+		Method:        http.MethodDelete,
+		Path:          "/{id}",
+		Summary:       "Delete an user",
+		DefaultStatus: http.StatusNoContent,
+		Errors:        []int{http.StatusNotFound},
+	}, userController.DeleteUser)
 }

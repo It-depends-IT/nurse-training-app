@@ -4,21 +4,58 @@ import (
 	"backend/cms/controllers"
 	"backend/cms/repositories"
 	"backend/cms/services"
+	"net/http"
 
-	"github.com/gin-gonic/gin"
+	"github.com/danielgtaylor/huma/v2"
 	"gorm.io/gorm"
 )
 
-func OptionRoutes(r *gin.RouterGroup, db *gorm.DB) {
+func OptionRoutes(api huma.API, db *gorm.DB) {
 	optionRepo := repositories.NewOptionRepository(db)
 	optionService := services.NewOptionService(optionRepo)
 	optionController := controllers.NewOptionController(optionService)
 
-	options := r.Group("/options")
+	options := huma.NewGroup(api, "/options")
+	options.UseSimpleModifier(huma.OperationTags("Options"))
 
-	options.GET("/", optionController.GetOptions)
-	options.GET("/:id", optionController.GetOption)
-	options.POST("/", optionController.PostOption)
-	options.PUT("/:id", optionController.UpdateOption)
-	options.DELETE("/:id", optionController.DeleteOption)
+	huma.Register(options, huma.Operation{
+		OperationID: "GetOptions",
+		Method:      http.MethodGet,
+		Path:        "",
+		Summary:     "List options",
+	}, optionController.GetOptions)
+
+	huma.Register(options, huma.Operation{
+		OperationID: "GetOption",
+		Method:      http.MethodGet,
+		Path:        "/{id}",
+		Summary:     "Get an option",
+		Errors:      []int{http.StatusNotFound},
+	}, optionController.GetOption)
+
+	huma.Register(options, huma.Operation{
+		OperationID:   "PostOption",
+		Method:        http.MethodPost,
+		Path:          "",
+		Summary:       "Create an option",
+		DefaultStatus: http.StatusCreated,
+		Errors:        []int{http.StatusConflict},
+	}, optionController.PostOption)
+
+	huma.Register(options, huma.Operation{
+		OperationID: "UpdateOption",
+		Method:      http.MethodPut,
+		Path:        "/{id}",
+		Summary:     "Replace an option",
+		Errors:      []int{http.StatusNotFound, http.StatusConflict},
+	}, optionController.UpdateOption)
+
+	huma.Register(options, huma.Operation{
+		OperationID:   "DeleteOption",
+		Method:        http.MethodDelete,
+		Path:          "/{id}",
+		Summary:       "Delete an option",
+		DefaultStatus: http.StatusNoContent,
+		Errors:        []int{http.StatusNotFound},
+	}, optionController.DeleteOption)
 }

@@ -3,10 +3,28 @@ package controllers
 import (
 	"backend/cms/services"
 	"backend/shared/models"
-	"net/http"
+	"backend/shared/models/enums"
+	"context"
 
-	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 )
+
+type QuestionInput struct {
+	CaseUUID       uuid.UUID            `json:"case_uuid"`
+	Description    *string              `json:"description,omitempty" nullable:"true"`
+	Type           enums.QuestionType   `json:"type"`
+	OptionSortType enums.OptionSortType `json:"option_sort_type"`
+}
+
+func (in QuestionInput) model(id uuid.UUID) models.Question {
+	return models.Question{
+		UUID:           id,
+		CaseUUID:       in.CaseUUID,
+		Description:    in.Description,
+		Type:           in.Type,
+		OptionSortType: in.OptionSortType,
+	}
+}
 
 type QuestionController struct {
 	Service *services.QuestionService
@@ -18,77 +36,48 @@ func NewQuestionController(service *services.QuestionService) *QuestionControlle
 	}
 }
 
-func (ctrl *QuestionController) GetQuestions(c *gin.Context) {
+func (ctrl *QuestionController) GetQuestions(ctx context.Context, _ *struct{}) (*Output[[]models.Question], error) {
 	questions, err := ctrl.Service.GetQuestions()
-
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"error": "Failed to retrieve questions",
-		})
-		return
+		return nil, dbError(err, "question")
 	}
 
-	c.JSON(http.StatusOK, questions)
+	return output(questions), nil
 }
 
-func (ctrl *QuestionController) GetQuestion(c *gin.Context) {
-	question, err := ctrl.Service.GetQuestion(c.Param("id"))
-
+func (ctrl *QuestionController) GetQuestion(ctx context.Context, in *IDInput) (*Output[models.Question], error) {
+	question, err := ctrl.Service.GetQuestion(in.ID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"error": "Failed to retrieve question",
-		})
-		return
+		return nil, dbError(err, "question")
 	}
 
-	c.JSON(http.StatusOK, question)
+	return output(question), nil
 }
 
-func (ctrl *QuestionController) PostQuestion(c *gin.Context) {
-	var question models.Question
-
-	if err := c.ShouldBindJSON(&question); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{
-			"error": "Failed to create question",
-		})
-		return
-	}
+func (ctrl *QuestionController) PostQuestion(ctx context.Context, in *BodyInput[QuestionInput]) (*Output[models.Question], error) {
+	question := in.Body.model(uuid.Nil)
 
 	if err := ctrl.Service.CreateQuestion(&question); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{})
-		return
+		return nil, dbError(err, "question")
 	}
 
-	c.JSON(http.StatusOK, question)
+	return output(question), nil
 }
 
-func (ctrl *QuestionController) UpdateQuestion(c *gin.Context) {
-	var question models.Question
-
-	if err := c.ShouldBindJSON(&question); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{})
-		return
-	}
+func (ctrl *QuestionController) UpdateQuestion(ctx context.Context, in *IDBodyInput[QuestionInput]) (*Output[models.Question], error) {
+	question := in.Body.model(in.ID)
 
 	if err := ctrl.Service.UpdateQuestion(&question); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"error": "Failed to update question",
-		})
-		return
+		return nil, dbError(err, "question")
 	}
 
-	c.JSON(http.StatusOK, question)
+	return ctrl.GetQuestion(ctx, &IDInput{ID: in.ID})
 }
 
-func (ctrl *QuestionController) DeleteQuestion(c *gin.Context) {
-	err := ctrl.Service.DeleteQuestion(c.Param("id"))
-
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"error": "Failed to delete question",
-		})
-		return
+func (ctrl *QuestionController) DeleteQuestion(ctx context.Context, in *IDInput) (*struct{}, error) {
+	if err := ctrl.Service.DeleteQuestion(in.ID); err != nil {
+		return nil, dbError(err, "question")
 	}
 
-	c.JSON(http.StatusOK, "question deleted")
+	return nil, nil
 }

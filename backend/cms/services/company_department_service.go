@@ -3,6 +3,8 @@ package services
 import (
 	"backend/cms/repositories"
 	"backend/shared/models"
+
+	"github.com/google/uuid"
 )
 
 type CompanyDepartmentService struct {
@@ -15,11 +17,11 @@ func NewCompanyDepartmentService(repo *repositories.CompanyDepartmentRepository)
 	}
 }
 
-func (s *CompanyDepartmentService) GetCompanyDepartments() (any, error) {
+func (s *CompanyDepartmentService) GetCompanyDepartments() ([]models.CompanyDepartment, error) {
 	return s.Repo.GetCompanyDepartments()
 }
 
-func (s *CompanyDepartmentService) GetCompanyDepartment(id string) (any, error) {
+func (s *CompanyDepartmentService) GetCompanyDepartment(id uuid.UUID) (models.CompanyDepartment, error) {
 	return s.Repo.GetCompanyDepartment(id)
 }
 
@@ -31,6 +33,6 @@ func (s *CompanyDepartmentService) UpdateCompanyDepartment(department *models.Co
 	return s.Repo.UpdateCompanyDepartment(department)
 }
 
-func (s *CompanyDepartmentService) DeleteCompanyDepartment(id string) error {
+func (s *CompanyDepartmentService) DeleteCompanyDepartment(id uuid.UUID) error {
 	return s.Repo.DeleteCompanyDepartment(id)
 }

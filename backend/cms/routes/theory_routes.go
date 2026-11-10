@@ -4,21 +4,58 @@ import (
 	"backend/cms/controllers"
 	"backend/cms/repositories"
 	"backend/cms/services"
+	"net/http"
 
-	"github.com/gin-gonic/gin"
+	"github.com/danielgtaylor/huma/v2"
 	"gorm.io/gorm"
 )
 
-func TheoryRoutes(r *gin.RouterGroup, db *gorm.DB) {
+func TheoryRoutes(api huma.API, db *gorm.DB) {
 	theoryRepo := repositories.NewTheoryRepository(db)
 	theoryService := services.NewTheoryService(theoryRepo)
 	theoryController := controllers.NewTheoryController(theoryService)
 
-	theories := r.Group("/theories")
+	theories := huma.NewGroup(api, "/theories")
+	theories.UseSimpleModifier(huma.OperationTags("Theories"))
 
-	theories.GET("/", theoryController.GetTheories)
-	theories.GET("/:id", theoryController.GetTheory)
-	theories.POST("/", theoryController.PostTheory)
-	theories.PUT("/:id", theoryController.UpdateTheory)
-	theories.DELETE("/:id", theoryController.DeleteTheory)
+	huma.Register(theories, huma.Operation{
+		OperationID: "GetTheories",
+		Method:      http.MethodGet,
+		Path:        "",
+		Summary:     "List theories",
+	}, theoryController.GetTheories)
+
+	huma.Register(theories, huma.Operation{
+		OperationID: "GetTheory",
+		Method:      http.MethodGet,
+		Path:        "/{id}",
+		Summary:     "Get a theory",
+		Errors:      []int{http.StatusNotFound},
+	}, theoryController.GetTheory)
+
+	huma.Register(theories, huma.Operation{
+		OperationID:   "PostTheory",
+		Method:        http.MethodPost,
+		Path:          "",
+		Summary:       "Create a theory",
+		DefaultStatus: http.StatusCreated,
+		Errors:        []int{http.StatusConflict},
+	}, theoryController.PostTheory)
+
+	huma.Register(theories, huma.Operation{
+		OperationID: "UpdateTheory",
+		Method:      http.MethodPut,
+		Path:        "/{id}",
+		Summary:     "Replace a theory",
+		Errors:      []int{http.StatusNotFound, http.StatusConflict},
+	}, theoryController.UpdateTheory)
+
+	huma.Register(theories, huma.Operation{
+		OperationID:   "DeleteTheory",
+		Method:        http.MethodDelete,
+		Path:          "/{id}",
+		Summary:       "Delete a theory",
+		DefaultStatus: http.StatusNoContent,
+		Errors:        []int{http.StatusNotFound},
+	}, theoryController.DeleteTheory)
 }

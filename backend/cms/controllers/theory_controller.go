@@ -3,10 +3,29 @@ package controllers
 import (
 	"backend/cms/services"
 	"backend/shared/models"
-	"net/http"
+	"context"
 
-	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 )
+
+type TheoryInput struct {
+	ModuleUUID         uuid.UUID `json:"module_uuid"`
+	Name               *string   `json:"name,omitempty" nullable:"true" maxLength:"255"`
+	Description        *string   `json:"description,omitempty" nullable:"true"`
+	EstimatedStudyTime *int32    `json:"estimated_study_time,omitempty" nullable:"true" minimum:"0"`
+	SortIndex          int32     `json:"sort_index"`
+}
+
+func (in TheoryInput) model(id uuid.UUID) models.Theory {
+	return models.Theory{
+		UUID:               id,
+		ModuleUUID:         in.ModuleUUID,
+		Name:               in.Name,
+		Description:        in.Description,
+		EstimatedStudyTime: in.EstimatedStudyTime,
+		SortIndex:          in.SortIndex,
+	}
+}
 
 type TheoryController struct {
 	Service *services.TheoryService
@@ -18,77 +37,48 @@ func NewTheoryController(service *services.TheoryService) *TheoryController {
 	}
 }
 
-func (ctrl *TheoryController) GetTheories(c *gin.Context) {
+func (ctrl *TheoryController) GetTheories(ctx context.Context, _ *struct{}) (*Output[[]models.Theory], error) {
 	theories, err := ctrl.Service.GetTheories()
-
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"error": "Failed to retrieve theories",
-		})
-		return
+		return nil, dbError(err, "theory")
 	}
 
-	c.JSON(http.StatusOK, theories)
+	return output(theories), nil
 }
 
-func (ctrl *TheoryController) GetTheory(c *gin.Context) {
-	theory, err := ctrl.Service.GetTheory(c.Param("id"))
-
+func (ctrl *TheoryController) GetTheory(ctx context.Context, in *IDInput) (*Output[models.Theory], error) {
+	theory, err := ctrl.Service.GetTheory(in.ID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"error": "Failed to retrieve theory",
-		})
-		return
+		return nil, dbError(err, "theory")
 	}
 
-	c.JSON(http.StatusOK, theory)
+	return output(theory), nil
 }
 
-func (ctrl *TheoryController) PostTheory(c *gin.Context) {
-	var theory models.Theory
-
-	if err := c.ShouldBindJSON(&theory); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{
-			"error": "Failed to create theory",
-		})
-		return
-	}
+func (ctrl *TheoryController) PostTheory(ctx context.Context, in *BodyInput[TheoryInput]) (*Output[models.Theory], error) {
+	theory := in.Body.model(uuid.Nil)
 
 	if err := ctrl.Service.CreateTheory(&theory); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{})
-		return
+		return nil, dbError(err, "theory")
 	}
 
-	c.JSON(http.StatusOK, theory)
+	return output(theory), nil
 }
 
-func (ctrl *TheoryController) UpdateTheory(c *gin.Context) {
-	var theory models.Theory
-
-	if err := c.ShouldBindJSON(&theory); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{})
-		return
-	}
+func (ctrl *TheoryController) UpdateTheory(ctx context.Context, in *IDBodyInput[TheoryInput]) (*Output[models.Theory], error) {
+	theory := in.Body.model(in.ID)
 
 	if err := ctrl.Service.UpdateTheory(&theory); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"error": "Failed to update theory",
-		})
-		return
+		return nil, dbError(err, "theory")
 	}
 
-	c.JSON(http.StatusOK, theory)
+	return ctrl.GetTheory(ctx, &IDInput{ID: in.ID})
 }
 
-func (ctrl *TheoryController) DeleteTheory(c *gin.Context) {
-	err := ctrl.Service.DeleteTheory(c.Param("id"))
-
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"error": "Failed to delete theory",
-		})
-		return
+func (ctrl *TheoryController) DeleteTheory(ctx context.Context, in *IDInput) (*struct{}, error) {
+	if err := ctrl.Service.DeleteTheory(in.ID); err != nil {
+		return nil, dbError(err, "theory")
 	}
 
-	c.JSON(http.StatusOK, "theory deleted")
+	return nil, nil
 }

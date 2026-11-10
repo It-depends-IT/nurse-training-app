@@ -3,6 +3,8 @@ package services
 import (
 	"backend/cms/repositories"
 	"backend/shared/models"
+
+	"github.com/google/uuid"
 )
 
 type QuestionService struct {
@@ -15,11 +17,11 @@ func NewQuestionService(repo *repositories.QuestionRepository) *QuestionService 
 	}
 }
 
-func (s *QuestionService) GetQuestions() (any, error) {
+func (s *QuestionService) GetQuestions() ([]models.Question, error) {
 	return s.Repo.GetQuestions()
 }
 
-func (s *QuestionService) GetQuestion(id string) (any, error) {
+func (s *QuestionService) GetQuestion(id uuid.UUID) (models.Question, error) {
 	return s.Repo.GetQuestion(id)
 }
 
@@ -31,6 +33,6 @@ func (s *QuestionService) UpdateQuestion(question *models.Question) error {
 	return s.Repo.UpdateQuestion(question)
 }
 
-func (s *QuestionService) DeleteQuestion(id string) error {
+func (s *QuestionService) DeleteQuestion(id uuid.UUID) error {
 	return s.Repo.DeleteQuestion(id)
 }

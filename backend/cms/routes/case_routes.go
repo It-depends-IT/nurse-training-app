@@ -4,21 +4,58 @@ import (
 	"backend/cms/controllers"
 	"backend/cms/repositories"
 	"backend/cms/services"
+	"net/http"
 
-	"github.com/gin-gonic/gin"
+	"github.com/danielgtaylor/huma/v2"
 	"gorm.io/gorm"
 )
 
-func CaseRoutes(r *gin.RouterGroup, db *gorm.DB) {
-	caseRepo := repositories.NewCaseRepository(db)
-	caseService := services.NewCaseService(caseRepo)
-	caseController := controllers.NewCaseController(caseService)
+func CaseRoutes(api huma.API, db *gorm.DB) {
+	caseModelRepo := repositories.NewCaseRepository(db)
+	caseModelService := services.NewCaseService(caseModelRepo)
+	caseModelController := controllers.NewCaseController(caseModelService)
 
-	cases := r.Group("/cases")
+	cases := huma.NewGroup(api, "/cases")
+	cases.UseSimpleModifier(huma.OperationTags("Cases"))
 
-	cases.GET("/", caseController.GetCases)
-	cases.GET("/:id", caseController.GetCase)
-	cases.POST("/", caseController.PostCase)
-	cases.PUT("/:id", caseController.UpdateCase)
-	cases.DELETE("/:id", caseController.DeleteCase)
+	huma.Register(cases, huma.Operation{
+		OperationID: "GetCases",
+		Method:      http.MethodGet,
+		Path:        "",
+		Summary:     "List cases",
+	}, caseModelController.GetCases)
+
+	huma.Register(cases, huma.Operation{
+		OperationID: "GetCase",
+		Method:      http.MethodGet,
+		Path:        "/{id}",
+		Summary:     "Get a case",
+		Errors:      []int{http.StatusNotFound},
+	}, caseModelController.GetCase)
+
+	huma.Register(cases, huma.Operation{
+		OperationID:   "PostCase",
+		Method:        http.MethodPost,
+		Path:          "",
+		Summary:       "Create a case",
+		DefaultStatus: http.StatusCreated,
+		Errors:        []int{http.StatusConflict},
+	}, caseModelController.PostCase)
+
+	huma.Register(cases, huma.Operation{
+		OperationID: "UpdateCase",
+		Method:      http.MethodPut,
+		Path:        "/{id}",
+		Summary:     "Replace a case",
+		Errors:      []int{http.StatusNotFound, http.StatusConflict},
+	}, caseModelController.UpdateCase)
+
+	huma.Register(cases, huma.Operation{
+		OperationID:   "DeleteCase",
+		Method:        http.MethodDelete,
+		Path:          "/{id}",
+		Summary:       "Delete a case",
+		DefaultStatus: http.StatusNoContent,
+		Errors:        []int{http.StatusNotFound},
+	}, caseModelController.DeleteCase)
 }

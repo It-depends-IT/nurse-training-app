@@ -3,6 +3,8 @@ package services
 import (
 	"backend/cms/repositories"
 	"backend/shared/models"
+
+	"github.com/google/uuid"
 )
 
 type TermService struct {
@@ -15,11 +17,11 @@ func NewTermService(repo *repositories.TermRepository) *TermService {
 	}
 }
 
-func (s *TermService) GetTerms() (any, error) {
+func (s *TermService) GetTerms() ([]models.Term, error) {
 	return s.Repo.GetTerms()
 }
 
-func (s *TermService) GetTerm(id string) (any, error) {
+func (s *TermService) GetTerm(id uuid.UUID) (models.Term, error) {
 	return s.Repo.GetTerm(id)
 }
 
@@ -31,6 +33,6 @@ func (s *TermService) UpdateTerm(term *models.Term) error {
 	return s.Repo.UpdateTerm(term)
 }
 
-func (s *TermService) DeleteTerm(id string) error {
+func (s *TermService) DeleteTerm(id uuid.UUID) error {
 	return s.Repo.DeleteTerm(id)
 }

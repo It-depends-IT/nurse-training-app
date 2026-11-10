@@ -3,6 +3,8 @@ package services
 import (
 	"backend/cms/repositories"
 	"backend/shared/models"
+
+	"github.com/google/uuid"
 )
 
 type UserCaseProgressService struct {
@@ -15,11 +17,11 @@ func NewUserCaseProgressService(repo *repositories.UserCaseProgressRepository) *
 	}
 }
 
-func (s *UserCaseProgressService) GetUserCaseProgress() (any, error) {
+func (s *UserCaseProgressService) GetUserCaseProgress() ([]models.UserCaseProgress, error) {
 	return s.Repo.GetUserCaseProgress()
 }
 
-func (s *UserCaseProgressService) GetUserCaseProgressByID(userID, caseID string) (any, error) {
+func (s *UserCaseProgressService) GetUserCaseProgressByID(userID, caseID uuid.UUID) (models.UserCaseProgress, error) {
 	return s.Repo.GetUserCaseProgressByID(userID, caseID)
 }
 
@@ -31,6 +33,6 @@ func (s *UserCaseProgressService) UpdateUserCaseProgress(progress *models.UserCa
 	return s.Repo.UpdateUserCaseProgress(progress)
 }
 
-func (s *UserCaseProgressService) DeleteUserCaseProgress(userID, caseID string) error {
+func (s *UserCaseProgressService) DeleteUserCaseProgress(userID, caseID uuid.UUID) error {
 	return s.Repo.DeleteUserCaseProgress(userID, caseID)
 }

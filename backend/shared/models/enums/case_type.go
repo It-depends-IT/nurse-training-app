@@ -14,3 +14,5 @@ var CaseTypeEnum = Enum{
 		string(CaseTypeTest),
 	},
 }
+
+func (CaseType) EnumValues() []string { return CaseTypeEnum.Values }

@@ -3,10 +3,30 @@ package controllers
 import (
 	"backend/cms/services"
 	"backend/shared/models"
-	"net/http"
+	"backend/shared/models/enums"
+	"context"
 
-	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 )
+
+type UserInput struct {
+	NameFirst   *string          `json:"name_first,omitempty" nullable:"true" maxLength:"255"`
+	NameLast    *string          `json:"name_last,omitempty" nullable:"true" maxLength:"255"`
+	Email       string           `json:"email" format:"email" maxLength:"255"`
+	Status      enums.UserStatus `json:"status"`
+	CompanyUUID uuid.UUID        `json:"company_uuid"`
+}
+
+func (in UserInput) model(id uuid.UUID) models.User {
+	return models.User{
+		UUID:        id,
+		NameFirst:   in.NameFirst,
+		NameLast:    in.NameLast,
+		Email:       in.Email,
+		Status:      in.Status,
+		CompanyUUID: in.CompanyUUID,
+	}
+}
 
 type UserController struct {
 	Service *services.UserService
@@ -18,72 +38,48 @@ func NewUserController(service *services.UserService) *UserController {
 	}
 }
 
-func (ctrl *UserController) GetUsers(c *gin.Context) {
+func (ctrl *UserController) GetUsers(ctx context.Context, _ *struct{}) (*Output[[]models.User], error) {
 	users, err := ctrl.Service.GetUsers()
-
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"error": "Failed to retrieve users",
-		})
-		return
+		return nil, dbError(err, "user")
 	}
 
-	c.JSON(http.StatusOK, users)
+	return output(users), nil
 }
 
-func (ctrl *UserController) GetUser(c *gin.Context) {
-	user, err := ctrl.Service.GetUser(c.Param("id"))
-
+func (ctrl *UserController) GetUser(ctx context.Context, in *IDInput) (*Output[models.User], error) {
+	user, err := ctrl.Service.GetUser(in.ID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"error": "Failed to retrieve user",
-		})
-		return
+		return nil, dbError(err, "user")
 	}
 
-	c.JSON(http.StatusOK, user)
+	return output(user), nil
 }
 
-func (ctrl *UserController) PostUser(c *gin.Context) {
-	var user models.User
-
-	if err := c.ShouldBindJSON(&user); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{
-			"error": "Failed to create user",
-		})
-	}
+func (ctrl *UserController) PostUser(ctx context.Context, in *BodyInput[UserInput]) (*Output[models.User], error) {
+	user := in.Body.model(uuid.Nil)
 
 	if err := ctrl.Service.CreateUser(&user); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{})
+		return nil, dbError(err, "user")
 	}
 
-	c.JSON(http.StatusOK, user)
+	return output(user), nil
 }
 
-func (ctrl *UserController) UpdateUser(c *gin.Context) {
-	var user models.User
-
-	if err := c.ShouldBindJSON(&user); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{})
-	}
+func (ctrl *UserController) UpdateUser(ctx context.Context, in *IDBodyInput[UserInput]) (*Output[models.User], error) {
+	user := in.Body.model(in.ID)
 
 	if err := ctrl.Service.UpdateUser(&user); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"error": "Failed to update user",
-		})
+		return nil, dbError(err, "user")
 	}
 
-	c.JSON(http.StatusOK, user)
+	return ctrl.GetUser(ctx, &IDInput{ID: in.ID})
 }
 
-func (ctrl *UserController) DeleteUser(c *gin.Context) {
-	err := ctrl.Service.DeleteUser(c.Param("id"))
-
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"error": "Failed to delete user",
-		})
+func (ctrl *UserController) DeleteUser(ctx context.Context, in *IDInput) (*struct{}, error) {
+	if err := ctrl.Service.DeleteUser(in.ID); err != nil {
+		return nil, dbError(err, "user")
 	}
 
-	c.JSON(http.StatusOK, "user deleted")
+	return nil, nil
 }
