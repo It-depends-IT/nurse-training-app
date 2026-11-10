@@ -3,6 +3,7 @@ package repositories
 import (
 	"backend/shared/models"
 
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
@@ -17,17 +18,17 @@ func NewTheoryRepository(db *gorm.DB) *TheoryRepository {
 }
 
 func (repo *TheoryRepository) GetTheories() ([]models.Theory, error) {
-	var theories []models.Theory
+	theories := []models.Theory{}
 
 	err := repo.DB.Find(&theories).Error
 
 	return theories, err
 }
 
-func (repo *TheoryRepository) GetTheory(id string) (models.Theory, error) {
+func (repo *TheoryRepository) GetTheory(id uuid.UUID) (models.Theory, error) {
 	var theory models.Theory
 
-	err := repo.DB.First(&theory, id).Error
+	err := repo.DB.First(&theory, "uuid = ?", id).Error
 
 	return theory, err
 }
@@ -37,9 +38,9 @@ func (repo *TheoryRepository) CreateTheory(theory *models.Theory) error {
 }
 
 func (repo *TheoryRepository) UpdateTheory(theory *models.Theory) error {
-	return repo.DB.Save(theory).Error
+	return updateAll(repo.DB, theory)
 }
 
-func (repo *TheoryRepository) DeleteTheory(id string) error {
-	return repo.DB.Delete(&models.Theory{}, id).Error
+func (repo *TheoryRepository) DeleteTheory(id uuid.UUID) error {
+	return deleteWhere(repo.DB, &models.Theory{}, "uuid = ?", id)
 }

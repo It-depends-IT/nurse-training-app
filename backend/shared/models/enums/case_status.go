@@ -18,3 +18,5 @@ var CaseStatusEnum = Enum{
 		string(CaseStatusExtended),
 	},
 }
+
+func (CaseStatus) EnumValues() []string { return CaseStatusEnum.Values }

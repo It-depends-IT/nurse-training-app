@@ -3,6 +3,7 @@ package repositories
 import (
 	"backend/shared/models"
 
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
@@ -17,17 +18,17 @@ func NewTermRepository(db *gorm.DB) *TermRepository {
 }
 
 func (repo *TermRepository) GetTerms() ([]models.Term, error) {
-	var terms []models.Term
+	terms := []models.Term{}
 
 	err := repo.DB.Find(&terms).Error
 
 	return terms, err
 }
 
-func (repo *TermRepository) GetTerm(id string) (models.Term, error) {
+func (repo *TermRepository) GetTerm(id uuid.UUID) (models.Term, error) {
 	var term models.Term
 
-	err := repo.DB.First(&term, id).Error
+	err := repo.DB.First(&term, "uuid = ?", id).Error
 
 	return term, err
 }
@@ -37,9 +38,9 @@ func (repo *TermRepository) CreateTerm(term *models.Term) error {
 }
 
 func (repo *TermRepository) UpdateTerm(term *models.Term) error {
-	return repo.DB.Save(term).Error
+	return updateAll(repo.DB, term)
 }
 
-func (repo *TermRepository) DeleteTerm(id string) error {
-	return repo.DB.Delete(&models.Term{}, id).Error
+func (repo *TermRepository) DeleteTerm(id uuid.UUID) error {
+	return deleteWhere(repo.DB, &models.Term{}, "uuid = ?", id)
 }

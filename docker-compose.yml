@@ -46,6 +46,18 @@ services:
       db-manager:
         condition: service_completed_successfully
 
+  docs:
+    build:
+      context: ./backend
+      dockerfile: docs/Dockerfile
+    environment:
+      PORT: 8080
+      DOCS_UPSTREAMS: CMS=http://cms:8080/cms/openapi-3.0.json
+    ports:
+      - "8000:8080"
+    depends_on:
+      - cms
+
   postgres:
     image: postgres:18-alpine
     environment:

@@ -3,6 +3,8 @@ package services
 import (
 	"backend/cms/repositories"
 	"backend/shared/models"
+
+	"github.com/google/uuid"
 )
 
 type TheoryService struct {
@@ -15,11 +17,11 @@ func NewTheoryService(repo *repositories.TheoryRepository) *TheoryService {
 	}
 }
 
-func (s *TheoryService) GetTheories() (any, error) {
+func (s *TheoryService) GetTheories() ([]models.Theory, error) {
 	return s.Repo.GetTheories()
 }
 
-func (s *TheoryService) GetTheory(id string) (any, error) {
+func (s *TheoryService) GetTheory(id uuid.UUID) (models.Theory, error) {
 	return s.Repo.GetTheory(id)
 }
 
@@ -31,6 +33,6 @@ func (s *TheoryService) UpdateTheory(theory *models.Theory) error {
 	return s.Repo.UpdateTheory(theory)
 }
 
-func (s *TheoryService) DeleteTheory(id string) error {
+func (s *TheoryService) DeleteTheory(id uuid.UUID) error {
 	return s.Repo.DeleteTheory(id)
 }

@@ -3,6 +3,8 @@ package services
 import (
 	"backend/cms/repositories"
 	"backend/shared/models"
+
+	"github.com/google/uuid"
 )
 
 type OptionService struct {
@@ -15,11 +17,11 @@ func NewOptionService(repo *repositories.OptionRepository) *OptionService {
 	}
 }
 
-func (s *OptionService) GetOptions() (any, error) {
+func (s *OptionService) GetOptions() ([]models.Option, error) {
 	return s.Repo.GetOptions()
 }
 
-func (s *OptionService) GetOption(id string) (any, error) {
+func (s *OptionService) GetOption(id uuid.UUID) (models.Option, error) {
 	return s.Repo.GetOption(id)
 }
 
@@ -31,6 +33,6 @@ func (s *OptionService) UpdateOption(option *models.Option) error {
 	return s.Repo.UpdateOption(option)
 }
 
-func (s *OptionService) DeleteOption(id string) error {
+func (s *OptionService) DeleteOption(id uuid.UUID) error {
 	return s.Repo.DeleteOption(id)
 }

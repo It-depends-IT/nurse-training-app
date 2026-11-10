@@ -3,6 +3,8 @@ package services
 import (
 	"backend/cms/repositories"
 	"backend/shared/models"
+
+	"github.com/google/uuid"
 )
 
 type CaseService struct {
@@ -15,11 +17,11 @@ func NewCaseService(repo *repositories.CaseRepository) *CaseService {
 	}
 }
 
-func (s *CaseService) GetCases() (any, error) {
+func (s *CaseService) GetCases() ([]models.Case, error) {
 	return s.Repo.GetCases()
 }
 
-func (s *CaseService) GetCase(id string) (any, error) {
+func (s *CaseService) GetCase(id uuid.UUID) (models.Case, error) {
 	return s.Repo.GetCase(id)
 }
 
@@ -31,6 +33,6 @@ func (s *CaseService) UpdateCase(caseModel *models.Case) error {
 	return s.Repo.UpdateCase(caseModel)
 }
 
-func (s *CaseService) DeleteCase(id string) error {
+func (s *CaseService) DeleteCase(id uuid.UUID) error {
 	return s.Repo.DeleteCase(id)
 }

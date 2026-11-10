@@ -14,3 +14,5 @@ var OptionSortTypeEnum = Enum{
 		string(OptionSortTypeRandom),
 	},
 }
+
+func (OptionSortType) EnumValues() []string { return OptionSortTypeEnum.Values }

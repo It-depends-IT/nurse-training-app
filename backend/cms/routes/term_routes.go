@@ -4,21 +4,58 @@ import (
 	"backend/cms/controllers"
 	"backend/cms/repositories"
 	"backend/cms/services"
+	"net/http"
 
-	"github.com/gin-gonic/gin"
+	"github.com/danielgtaylor/huma/v2"
 	"gorm.io/gorm"
 )
 
-func TermRoutes(r *gin.RouterGroup, db *gorm.DB) {
+func TermRoutes(api huma.API, db *gorm.DB) {
 	termRepo := repositories.NewTermRepository(db)
 	termService := services.NewTermService(termRepo)
 	termController := controllers.NewTermController(termService)
 
-	terms := r.Group("/terms")
+	terms := huma.NewGroup(api, "/terms")
+	terms.UseSimpleModifier(huma.OperationTags("Terms"))
 
-	terms.GET("/", termController.GetTerms)
-	terms.GET("/:id", termController.GetTerm)
-	terms.POST("/", termController.PostTerm)
-	terms.PUT("/:id", termController.UpdateTerm)
-	terms.DELETE("/:id", termController.DeleteTerm)
+	huma.Register(terms, huma.Operation{
+		OperationID: "GetTerms",
+		Method:      http.MethodGet,
+		Path:        "",
+		Summary:     "List terms",
+	}, termController.GetTerms)
+
+	huma.Register(terms, huma.Operation{
+		OperationID: "GetTerm",
+		Method:      http.MethodGet,
+		Path:        "/{id}",
+		Summary:     "Get a term",
+		Errors:      []int{http.StatusNotFound},
+	}, termController.GetTerm)
+
+	huma.Register(terms, huma.Operation{
+		OperationID:   "PostTerm",
+		Method:        http.MethodPost,
+		Path:          "",
+		Summary:       "Create a term",
+		DefaultStatus: http.StatusCreated,
+		Errors:        []int{http.StatusConflict},
+	}, termController.PostTerm)
+
+	huma.Register(terms, huma.Operation{
+		OperationID: "UpdateTerm",
+		Method:      http.MethodPut,
+		Path:        "/{id}",
+		Summary:     "Replace a term",
+		Errors:      []int{http.StatusNotFound, http.StatusConflict},
+	}, termController.UpdateTerm)
+
+	huma.Register(terms, huma.Operation{
+		OperationID:   "DeleteTerm",
+		Method:        http.MethodDelete,
+		Path:          "/{id}",
+		Summary:       "Delete a term",
+		DefaultStatus: http.StatusNoContent,
+		Errors:        []int{http.StatusNotFound},
+	}, termController.DeleteTerm)
 }
