@@ -50,8 +50,8 @@ func main() {
 func newRouter(db *gorm.DB) *gin.Engine {
 	r := gin.Default()
 
-	api := humagin.New(r, httpapi.Config("CMS API", "0.1.0", "Content management API", "/cms"))
-	cms := huma.NewGroup(api, "/cms")
+	api := humagin.New(r, httpapi.Config("CMS API", "0.1.0", "Content management API", "/api/cms"))
+	cms := huma.NewGroup(api, "/api/cms")
 
 	routes.UserRoutes(cms, db)
 	routes.TheoryRoutes(cms, db)

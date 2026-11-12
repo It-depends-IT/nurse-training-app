@@ -110,11 +110,11 @@ func (a *Aggregator) ServiceSpec(ctx context.Context, name string) ([]byte, bool
 func (a *Aggregator) Route(ctx context.Context, path string) *upstream {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if up, ok := a.routes[firstSegment(path)]; ok {
+	if up, ok := a.routes[servicePrefix(path)]; ok {
 		return up
 	}
 	a.refreshLocked(ctx)
-	return a.routes[firstSegment(path)]
+	return a.routes[servicePrefix(path)]
 }
 
 func (a *Aggregator) refreshLocked(ctx context.Context) {

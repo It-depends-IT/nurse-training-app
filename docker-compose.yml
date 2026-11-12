@@ -12,6 +12,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    networks:
+      - database
 
   auth:
     build:
@@ -23,6 +25,9 @@ services:
     depends_on:
       db-manager:
         condition: service_completed_successfully
+    networks:
+      - proxy
+      - database
 
   cms:
     build:
@@ -34,6 +39,9 @@ services:
     depends_on:
       db-manager:
         condition: service_completed_successfully
+    networks:
+      - proxy
+      - database
 
   courses:
     build:
@@ -45,6 +53,9 @@ services:
     depends_on:
       db-manager:
         condition: service_completed_successfully
+    networks:
+      - proxy
+      - database
 
   docs:
     build:
@@ -52,13 +63,34 @@ services:
       dockerfile: docs/Dockerfile
     environment:
       PORT: 8080
-      DOCS_UPSTREAMS: CMS=http://cms:8080/cms/openapi-3.0.json,Courses=http://courses:8080/courses/openapi-3.0.json,Auth=http://auth:8080/auth/openapi-3.0.json
+      DOCS_UPSTREAMS: CMS=http://cms:8080/api/cms/openapi-3.0.json,Courses=http://courses:8080/api/courses/openapi-3.0.json,Auth=http://auth:8080/api/auth/openapi-3.0.json
     ports:
       - "8000:8080"
     depends_on:
       - auth
       - cms
       - courses
+    networks:
+      - proxy
+
+  haproxy:
+    image: haproxy:3.4.7-alpine
+    ports:
+      - "80:80"
+      - "443:443"
+      - "8404:8404" # stats + prometheus
+    volumes:
+      - ./haproxy/haproxy_dev.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+      - ./haproxy/certs:/usr/local/etc/haproxy/certs:ro
+    sysctls:
+      - net.ipv4.ip_unprivileged_port_start=0
+    depends_on:
+      - auth
+      - cms
+      - courses
+      - docs
+    networks:
+      - proxy
 
   postgres:
     image: postgres:18-alpine
@@ -75,6 +107,13 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+    networks:
+      - database
 
 volumes:
   postgres-data:
+
+networks:
+  proxy:
+    driver: bridge
+  database:
