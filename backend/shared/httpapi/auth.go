@@ -15,9 +15,7 @@ const BearerSecurityScheme = "bearer"
 
 type authKey struct{}
 
-// RequireAuth protects every operation registered on the group afterward: the
-// request must carry a valid bearer JWT, and the operation is documented as
-// requiring it. Handlers get the user with CurrentAuth.
+// RequireAuth how to protect your api with this middleware
 //
 //	protected := huma.NewGroup(api)
 //	httpapi.RequireAuth(protected, tokens)
@@ -30,8 +28,6 @@ func RequireAuth(group *huma.Group, tokens *authtoken.Manager) {
 	})
 }
 
-// AuthMiddleware verifies the bearer JWT and stores the authenticated user in
-// the request context. Requests without a valid token are rejected with 401.
 func AuthMiddleware(api huma.API, tokens *authtoken.Manager) func(huma.Context, func(huma.Context)) {
 	return func(ctx huma.Context, next func(huma.Context)) {
 		token, ok := strings.CutPrefix(ctx.Header("Authorization"), "Bearer ")
@@ -56,8 +52,6 @@ func AuthMiddleware(api huma.API, tokens *authtoken.Manager) func(huma.Context, 
 	}
 }
 
-// CurrentAuth returns the authenticated user of the request. It is only set
-// for operations protected by RequireAuth or AuthMiddleware.
 func CurrentAuth(ctx context.Context) (authtoken.Auth, bool) {
 	auth, ok := ctx.Value(authKey{}).(authtoken.Auth)
 	return auth, ok

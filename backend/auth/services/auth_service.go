@@ -34,9 +34,6 @@ type RegisterInput struct {
 }
 
 type LoginResult struct {
-	// TwoFactorRequired is set when the credentials are valid but the user has
-	// 2FA enabled. Instead of a token, a ChallengeToken is issued, to exchange
-	// for a token with LoginTwoFactor.
 	TwoFactorRequired bool
 	ChallengeToken    string
 	User              models.User
@@ -61,7 +58,6 @@ func NewAuthService(users *repositories.UserRepository, tokens *authtoken.Manage
 	}
 }
 
-// Register creates a user in the company whose domain matches the email.
 func (s *AuthService) Register(in RegisterInput) (models.User, error) {
 	email := normalizeEmail(in.Email)
 
@@ -94,8 +90,6 @@ func (s *AuthService) Register(in RegisterInput) (models.User, error) {
 	return s.Users.GetUser(user.UUID)
 }
 
-// Login verifies the credentials. On success a JWT is issued, or a 2FA
-// challenge token when the user has 2FA enabled.
 func (s *AuthService) Login(email, pass string) (LoginResult, error) {
 	user, err := s.Users.GetUserByEmail(normalizeEmail(email))
 	if errors.Is(err, gorm.ErrRecordNotFound) || (err == nil && user.PasswordHash == nil) {
@@ -123,8 +117,6 @@ func (s *AuthService) Login(email, pass string) (LoginResult, error) {
 	return s.issueToken(user)
 }
 
-// LoginTwoFactor exchanges a challenge token from Login and a TOTP code for a
-// JWT. The challenge token is revoked, so it can only be used once.
 func (s *AuthService) LoginTwoFactor(challenge, code string) (LoginResult, error) {
 	claims, err := s.Tokens.VerifyTwoFactorChallenge(challenge)
 	if errors.Is(err, authtoken.ErrInvalidToken) || errors.Is(err, authtoken.ErrRevokedToken) {
@@ -173,12 +165,10 @@ func (s *AuthService) issueToken(user models.User) (LoginResult, error) {
 	return LoginResult{User: user, Token: token, Claims: claims}, nil
 }
 
-// Logout revokes the token, so it is rejected before it expires.
 func (s *AuthService) Logout(auth authtoken.Auth) error {
 	return s.Tokens.Revoke(auth.Claims)
 }
 
-// SetupTOTP generates a new (not yet enabled) TOTP secret for the user.
 func (s *AuthService) SetupTOTP(user models.User) (TOTPSetup, error) {
 	if user.TOTPEnabled {
 		return TOTPSetup{}, ErrTOTPEnabled
@@ -200,8 +190,6 @@ func (s *AuthService) SetupTOTP(user models.User) (TOTPSetup, error) {
 	return TOTPSetup{Secret: secret, URL: key.URL()}, nil
 }
 
-// EnableTOTP enables 2FA once the user proves they can generate valid codes
-// for the secret from SetupTOTP.
 func (s *AuthService) EnableTOTP(user models.User, code string) error {
 	if user.TOTPEnabled {
 		return ErrTOTPEnabled
@@ -216,7 +204,6 @@ func (s *AuthService) EnableTOTP(user models.User, code string) error {
 	return s.Users.UpdateTOTP(user.UUID, user.TOTPSecret, true)
 }
 
-// DisableTOTP turns 2FA off after verifying a current code.
 func (s *AuthService) DisableTOTP(user models.User, code string) error {
 	if !user.TOTPEnabled {
 		return ErrTOTPNotEnabled

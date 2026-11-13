@@ -37,7 +37,6 @@ func (repo *UserRepository) CreateUser(user *models.User) error {
 	return repo.DB.Create(user).Error
 }
 
-// UpdateTOTP sets the user's TOTP secret and enabled flag.
 func (repo *UserRepository) UpdateTOTP(id uuid.UUID, secret *string, enabled bool) error {
 	res := repo.DB.Model(&models.User{}).Where("uuid = ?", id).Updates(map[string]any{
 		"totp_secret":  secret,

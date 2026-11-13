@@ -17,7 +17,6 @@ type User struct {
 	CompanyUUID uuid.UUID        `gorm:"type:uuid;not null" json:"company_uuid"`
 	Created     time.Time        `gorm:"type:timestamp;not null;default:now()" json:"created"`
 
-	// Credentials are managed by the auth service and never serialized.
 	PasswordHash *string `gorm:"type:varchar(255)" json:"-"`
 	TOTPSecret   *string `gorm:"column:totp_secret;type:varchar(255)" json:"-"`
 	TOTPEnabled  bool    `gorm:"column:totp_enabled;not null;default:false" json:"totp_enabled"`

@@ -135,8 +135,6 @@ func (ctrl *AuthController) DisableTOTP(ctx context.Context, in *BodyInput[CodeR
 	return nil, nil
 }
 
-// totpCodeError reports a wrong code as 422 for authenticated requests, so
-// clients do not mistake it for an expired session.
 func totpCodeError(err error) error {
 	if errors.Is(err, services.ErrInvalidTOTP) {
 		return huma.Error422UnprocessableEntity(err.Error())
