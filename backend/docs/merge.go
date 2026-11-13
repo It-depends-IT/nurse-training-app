@@ -117,7 +117,7 @@ func merge(info map[string]any, sources []source) mergeResult {
 			}
 			outPaths[path] = item
 
-			seg := firstSegment(path)
+			seg := servicePrefix(path)
 			if owner, taken := res.Prefixes[seg]; taken && owner != src.Name {
 				res.Warnings = append(res.Warnings, fmt.Sprintf("%s: path prefix %s is already routed to %s; requests for %s will go there", src.Name, seg, owner, path))
 				continue
@@ -185,9 +185,13 @@ func rewriteRefs(v any, renames map[string]string) any {
 	}
 }
 
-func firstSegment(path string) string {
-	seg, _, _ := strings.Cut(strings.TrimPrefix(path, "/"), "/")
-	return "/" + seg
+func servicePrefix(path string) string {
+	first, rest, _ := strings.Cut(strings.TrimPrefix(path, "/"), "/")
+	if first == "api" && rest != "" {
+		second, _, _ := strings.Cut(rest, "/")
+		return "/api/" + second
+	}
+	return "/" + first
 }
 
 func asMap(v any) map[string]any {

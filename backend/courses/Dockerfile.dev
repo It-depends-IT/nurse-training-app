@@ -1,0 +1,14 @@
+FROM golang:1.26-alpine
+
+RUN go install github.com/air-verse/air@v1.62.0
+
+WORKDIR /src
+
+COPY shared/go.mod shared/go.sum ./shared/
+COPY courses/go.mod courses/go.sum ./courses/
+RUN cd courses && go mod download
+
+ENV PORT=8080
+EXPOSE 8080
+
+CMD ["air", "-c", "courses/.air.toml"]

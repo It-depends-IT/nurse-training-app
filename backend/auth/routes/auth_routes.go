@@ -1,0 +1,101 @@
+package routes
+
+import (
+	"backend/auth/controllers"
+	"backend/auth/repositories"
+	"backend/auth/services"
+	"backend/shared/authtoken"
+	"backend/shared/httpapi"
+	"net/http"
+
+	"github.com/danielgtaylor/huma/v2"
+	"gorm.io/gorm"
+)
+
+func AuthRoutes(api huma.API, db *gorm.DB, tokens *authtoken.Manager) {
+	userRepo := repositories.NewUserRepository(db)
+	authService := services.NewAuthService(userRepo, tokens)
+	authController := controllers.NewAuthController(authService)
+
+	public := huma.NewGroup(api)
+	public.UseSimpleModifier(huma.OperationTags("Auth"))
+
+	authenticated := huma.NewGroup(api)
+	authenticated.UseSimpleModifier(huma.OperationTags("Auth"))
+	httpapi.RequireAuth(authenticated, tokens)
+
+	huma.Register(public, huma.Operation{
+		OperationID:   "Register",
+		Method:        http.MethodPost,
+		Path:          "/register",
+		Summary:       "Register an account",
+		Description:   "Creates a user in the company whose domain matches the email address.",
+		DefaultStatus: http.StatusCreated,
+		Errors:        []int{http.StatusConflict, http.StatusUnprocessableEntity},
+	}, authController.Register)
+
+	huma.Register(public, huma.Operation{
+		OperationID: "Login",
+		Method:      http.MethodPost,
+		Path:        "/login",
+		Summary:     "Log in",
+		Description: "When the user has 2FA enabled, responds with two_factor_required and a challenge_token " +
+			"instead of a token; exchange it for a token at /login/2fa.",
+		Errors: []int{http.StatusUnauthorized, http.StatusForbidden},
+	}, authController.Login)
+
+	huma.Register(public, huma.Operation{
+		OperationID: "LoginTwoFactor",
+		Method:      http.MethodPost,
+		Path:        "/login/2fa",
+		Summary:     "Complete a 2FA login",
+		Description: "Exchanges the challenge_token from /login and a TOTP code for a token. " +
+			"The challenge token expires after 5 minutes and can only be used once.",
+		Errors: []int{http.StatusUnauthorized, http.StatusForbidden},
+	}, authController.LoginTwoFactor)
+
+	huma.Register(authenticated, huma.Operation{
+		OperationID:   "Logout",
+		Method:        http.MethodPost,
+		Path:          "/logout",
+		Summary:       "Log out",
+		Description:   "Revokes the token, so it is rejected before it expires.",
+		DefaultStatus: http.StatusNoContent,
+	}, authController.Logout)
+
+	huma.Register(authenticated, huma.Operation{
+		OperationID: "Me",
+		Method:      http.MethodGet,
+		Path:        "/me",
+		Summary:     "Get the current user",
+	}, authController.Me)
+
+	huma.Register(authenticated, huma.Operation{
+		OperationID: "SetupTwoFactor",
+		Method:      http.MethodPost,
+		Path:        "/2fa/setup",
+		Summary:     "Generate a 2FA secret",
+		Description: "Generates a new TOTP secret. 2FA stays disabled until it is confirmed with /2fa/enable.",
+		Errors:      []int{http.StatusConflict},
+	}, authController.SetupTOTP)
+
+	huma.Register(authenticated, huma.Operation{
+		OperationID:   "EnableTwoFactor",
+		Method:        http.MethodPost,
+		Path:          "/2fa/enable",
+		Summary:       "Enable 2FA",
+		Description:   "Confirms the secret from /2fa/setup with a code.",
+		DefaultStatus: http.StatusNoContent,
+		Errors:        []int{http.StatusConflict, http.StatusUnprocessableEntity},
+	}, authController.EnableTOTP)
+
+	huma.Register(authenticated, huma.Operation{
+		OperationID:   "DisableTwoFactor",
+		Method:        http.MethodPost,
+		Path:          "/2fa/disable",
+		Summary:       "Disable 2FA",
+		Description:   "Requires a current code.",
+		DefaultStatus: http.StatusNoContent,
+		Errors:        []int{http.StatusConflict, http.StatusUnprocessableEntity},
+	}, authController.DisableTOTP)
+}

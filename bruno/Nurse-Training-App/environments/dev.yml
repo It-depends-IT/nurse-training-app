@@ -1,11 +1,11 @@
 name: dev
 variables:
   - name: auth_base_url
-    value: http://localhost:8001/auth
+    value: http://localhost:8001/api/auth
     description: ""
   - name: cms_base_url
-    value: http://localhost:8002/cms
+    value: http://localhost:8002/api/cms
     description: ""
   - name: courses_base_url
-    value: http://localhost:8003/courses
+    value: http://localhost:8003/api/courses
     description: ""
