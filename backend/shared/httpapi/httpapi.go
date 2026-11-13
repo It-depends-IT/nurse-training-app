@@ -27,6 +27,14 @@ func Config(title, version, description, prefix string) huma.Config {
 	registerEnum[enums.UserStatus](registry)
 	config.OnAddOperation = append(config.OnAddOperation, markPointersNullable(registry))
 
+	config.Components.SecuritySchemes = map[string]*huma.SecurityScheme{
+		BearerSecurityScheme: {
+			Type:         "http",
+			Scheme:       "bearer",
+			BearerFormat: "JWT",
+		},
+	}
+
 	return config
 }
 

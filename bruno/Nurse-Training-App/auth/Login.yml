@@ -1,0 +1,32 @@
+info:
+  name: Login
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{auth_base_url}}/login"
+  body:
+    type: json
+    data: |-
+      {
+        "email": "admin@demo-hospital.test",
+        "password": "password123"
+      }
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        // Store the JWT so every request inheriting the collection's bearer auth uses it.
+        // With 2FA enabled the first response has no token; add "code" to the body and retry.
+        if (res.body && res.body.token) {
+          bru.setVar("token", res.body.token);
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

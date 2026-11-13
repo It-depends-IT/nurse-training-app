@@ -2,6 +2,7 @@ package main
 
 import (
 	"backend/cms/routes"
+	"backend/shared/authtoken"
 	"backend/shared/config"
 	"backend/shared/database"
 	"backend/shared/httpapi"
@@ -40,18 +41,25 @@ func main() {
 	defer database.Close(db)
 	logger.Info("database connection established")
 
-	r := newRouter(db)
+	tokens, err := authtoken.NewManager(db, cfg.JWTSecret)
+	if err != nil {
+		logger.Error("failed to configure tokens", "error", err)
+		os.Exit(1)
+	}
+
+	r := newRouter(db, tokens)
 
 	if err := r.Run(":" + cfg.Port); err != nil {
 		log.Fatalf("Failed to start server: %v", err)
 	}
 }
 
-func newRouter(db *gorm.DB) *gin.Engine {
+func newRouter(db *gorm.DB, tokens *authtoken.Manager) *gin.Engine {
 	r := gin.Default()
 
 	api := humagin.New(r, httpapi.Config("CMS API", "0.1.0", "Content management API", "/api/cms"))
 	cms := huma.NewGroup(api, "/api/cms")
+	httpapi.RequireAuth(cms, tokens)
 
 	routes.UserRoutes(cms, db)
 	routes.TheoryRoutes(cms, db)
