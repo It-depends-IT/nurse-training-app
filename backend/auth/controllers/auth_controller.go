@@ -1,0 +1,127 @@
+package controllers
+
+import (
+	"backend/auth/services"
+	"backend/shared/models"
+	"context"
+	"errors"
+	"time"
+
+	"github.com/danielgtaylor/huma/v2"
+)
+
+type RegisterRequest struct {
+	Email     string  `json:"email" format:"email" maxLength:"255"`
+	Password  string  `json:"password" minLength:"8" maxLength:"72" doc:"bcrypt only uses the first 72 bytes"`
+	NameFirst *string `json:"name_first,omitempty" nullable:"true" maxLength:"255"`
+	NameLast  *string `json:"name_last,omitempty" nullable:"true" maxLength:"255"`
+}
+
+type LoginRequest struct {
+	Email    string `json:"email" maxLength:"255"`
+	Password string `json:"password" maxLength:"72"`
+	Code     string `json:"code,omitempty" pattern:"^[0-9]{6}$" doc:"TOTP code, required when two_factor_required was returned"`
+}
+
+type LoginResponse struct {
+	TwoFactorRequired bool         `json:"two_factor_required" doc:"Credentials were valid, but a TOTP code is needed. Retry with code set."`
+	User              *models.User `json:"user,omitempty"`
+	ExpiresAt         *time.Time   `json:"expires_at,omitempty"`
+	Token             string       `json:"token,omitempty" doc:"JWT, to send as a bearer token in the Authorization header"`
+}
+
+type CodeRequest struct {
+	Code string `json:"code" pattern:"^[0-9]{6}$" doc:"Current TOTP code"`
+}
+
+type TOTPSetupResponse struct {
+	Secret string `json:"secret" doc:"Base32 secret, for manual entry in an authenticator app"`
+	URL    string `json:"url" doc:"otpauth:// URL, to render as a QR code"`
+}
+
+type AuthController struct {
+	Service *services.AuthService
+}
+
+func NewAuthController(service *services.AuthService) *AuthController {
+	return &AuthController{
+		Service: service,
+	}
+}
+
+func (ctrl *AuthController) Register(ctx context.Context, in *BodyInput[RegisterRequest]) (*Output[models.User], error) {
+	user, err := ctrl.Service.Register(services.RegisterInput{
+		Email:     in.Body.Email,
+		Password:  in.Body.Password,
+		NameFirst: in.Body.NameFirst,
+		NameLast:  in.Body.NameLast,
+	})
+	if err != nil {
+		return nil, authError(err)
+	}
+
+	return output(user), nil
+}
+
+func (ctrl *AuthController) Login(ctx context.Context, in *BodyInput[LoginRequest]) (*Output[LoginResponse], error) {
+	result, err := ctrl.Service.Login(in.Body.Email, in.Body.Password, in.Body.Code)
+	if err != nil {
+		return nil, authError(err)
+	}
+
+	if result.TwoFactorRequired {
+		return output(LoginResponse{TwoFactorRequired: true}), nil
+	}
+
+	return output(LoginResponse{
+		User:      &result.User,
+		ExpiresAt: &result.Claims.ExpiresAt.Time,
+		Token:     result.Token,
+	}), nil
+}
+
+func (ctrl *AuthController) Logout(ctx context.Context, _ *struct{}) (*struct{}, error) {
+	if err := ctrl.Service.Logout(currentAuth(ctx)); err != nil {
+		return nil, authError(err)
+	}
+
+	return nil, nil
+}
+
+func (ctrl *AuthController) Me(ctx context.Context, _ *struct{}) (*Output[models.User], error) {
+	return output(currentAuth(ctx).User), nil
+}
+
+func (ctrl *AuthController) SetupTOTP(ctx context.Context, _ *struct{}) (*Output[TOTPSetupResponse], error) {
+	setup, err := ctrl.Service.SetupTOTP(currentAuth(ctx).User)
+	if err != nil {
+		return nil, authError(err)
+	}
+
+	return output(TOTPSetupResponse{Secret: setup.Secret, URL: setup.URL}), nil
+}
+
+func (ctrl *AuthController) EnableTOTP(ctx context.Context, in *BodyInput[CodeRequest]) (*struct{}, error) {
+	if err := ctrl.Service.EnableTOTP(currentAuth(ctx).User, in.Body.Code); err != nil {
+		return nil, totpCodeError(err)
+	}
+
+	return nil, nil
+}
+
+func (ctrl *AuthController) DisableTOTP(ctx context.Context, in *BodyInput[CodeRequest]) (*struct{}, error) {
+	if err := ctrl.Service.DisableTOTP(currentAuth(ctx).User, in.Body.Code); err != nil {
+		return nil, totpCodeError(err)
+	}
+
+	return nil, nil
+}
+
+// totpCodeError reports a wrong code as 422 for authenticated requests, so
+// clients do not mistake it for an expired session.
+func totpCodeError(err error) error {
+	if errors.Is(err, services.ErrInvalidTOTP) {
+		return huma.Error422UnprocessableEntity(err.Error())
+	}
+	return authError(err)
+}

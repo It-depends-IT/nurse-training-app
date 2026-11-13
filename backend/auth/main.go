@@ -1,19 +1,29 @@
 package main
 
 import (
+	"backend/auth/routes"
+	"backend/shared/authtoken"
 	"backend/shared/config"
 	"backend/shared/database"
+	"backend/shared/httpapi"
 	"backend/shared/logging"
 	"context"
 	"log"
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/danielgtaylor/huma/v2/adapters/humagin"
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 )
 
-const serviceName = "auth"
+const (
+	serviceName = "auth"
+	tokenTTL    = 24 * time.Hour
+)
 
 func main() {
 	logger := logging.New(serviceName)
@@ -35,8 +45,35 @@ func main() {
 	defer database.Close(db)
 	logger.Info("database connection established")
 
-	r := gin.Default()
-	if err := r.Run(":8080"); err != nil {
+	tokens, err := authtoken.NewManager(db, cfg.JWTSecret, tokenTTL)
+	if err != nil {
+		logger.Error("failed to configure tokens", "error", err)
+		os.Exit(1)
+	}
+
+	r := newRouter(db, tokens)
+
+	if err := r.Run(":" + cfg.Port); err != nil {
 		log.Fatalf("Failed to start server: %v", err)
 	}
+}
+
+func newRouter(db *gorm.DB, tokens *authtoken.Manager) *gin.Engine {
+	r := gin.Default()
+
+	config := httpapi.Config("Auth API", "0.1.0", "Authentication API", "/api/auth")
+	config.Components.SecuritySchemes = map[string]*huma.SecurityScheme{
+		routes.BearerSecurityScheme: {
+			Type:         "http",
+			Scheme:       "bearer",
+			BearerFormat: "JWT",
+		},
+	}
+
+	api := humagin.New(r, config)
+	auth := huma.NewGroup(api, "/api/auth")
+
+	routes.AuthRoutes(auth, db, tokens)
+
+	return r
 }

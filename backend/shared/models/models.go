@@ -5,6 +5,7 @@ func All() []any {
 		&Company{},
 		&CompanyDepartment{},
 		&User{},
+		&RevokedToken{},
 		&UserDepartment{},
 		&Asset{},
 		&Module{},

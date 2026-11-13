@@ -38,7 +38,7 @@ func (repo *UserRepository) CreateUser(user *models.User) error {
 }
 
 func (repo *UserRepository) UpdateUser(user *models.User) error {
-	return updateAll(repo.DB, user, "created")
+	return updateAll(repo.DB, user, "created", "password_hash", "totp_secret", "totp_enabled")
 }
 
 func (repo *UserRepository) DeleteUser(id uuid.UUID) error {
