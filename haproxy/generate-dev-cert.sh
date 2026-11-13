@@ -1,9 +1,9 @@
 #!/usr/bin/env sh
 # Generates the local TLS certificate HAProxy serves on https://localhost.
 #
-# Uses mkcert when installed (certificate is trusted by your browser after
-# `mkcert -install`), otherwise falls back to a self-signed OpenSSL cert
-# (browser will show a warning you need to accept once).
+# Requires mkcert (https://github.com/FiloSottile/mkcert). Also runs
+# `mkcert -install` so your browser trusts the certificates it creates, and
+# adds the same CA to Waterfox profiles, which mkcert doesn't handle itself.
 #
 # Output: haproxy/certs/dev.pem (certificate + private key, as HAProxy expects)
 set -eu
@@ -11,6 +11,29 @@ set -eu
 DIR="$(cd "$(dirname "$0")" && pwd)/certs"
 OUT="$DIR/dev.pem"
 NAMES="localhost *.localhost 127.0.0.1 ::1"
+
+if ! command -v mkcert >/dev/null 2>&1; then
+    echo "mkcert is not installed, see https://github.com/FiloSottile/mkcert#installation" >&2
+    exit 1
+fi
+
+mkcert -install
+
+# mkcert only knows Firefox and Chrome profiles, so also trust its CA in
+# Waterfox. Re-adding an existing CA is a no-op; restart Waterfox afterwards.
+CA="$(mkcert -CAROOT)/rootCA.pem"
+for DB in "$HOME"/.waterfox/*/cert9.db \
+          "$HOME"/.var/app/net.waterfox.waterfox/.waterfox/*/cert9.db \
+          "$HOME/Library/Application Support/Waterfox/Profiles"/*/cert9.db; do
+    [ -f "$DB" ] || continue
+    if ! command -v certutil >/dev/null 2>&1; then
+        echo "certutil not found (install nss-tools), skipping Waterfox" >&2
+        break
+    fi
+    PROFILE="$(dirname "$DB")"
+    certutil -A -d "sql:$PROFILE" -t "C,," -n "mkcert development CA" -i "$CA"
+    echo "Trusted mkcert CA in Waterfox profile $PROFILE"
+done
 
 if [ -f "$OUT" ] && [ "${1:-}" != "--force" ]; then
     echo "Certificate already exists at $OUT (use --force to regenerate)"
@@ -21,22 +44,7 @@ mkdir -p "$DIR"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-if command -v mkcert >/dev/null 2>&1; then
-    echo "Using mkcert"
-    # shellcheck disable=SC2086
-    mkcert -cert-file "$TMP/cert.pem" -key-file "$TMP/key.pem" $NAMES
-elif command -v openssl >/dev/null 2>&1; then
-    echo "mkcert not found, generating a self-signed certificate with openssl"
-    openssl req -x509 -newkey rsa:2048 -nodes -sha256 -days 825 \
-        -keyout "$TMP/key.pem" -out "$TMP/cert.pem" \
-        -subj "/CN=localhost/O=Nurse Training App (dev)" \
-        -addext "subjectAltName=DNS:localhost,DNS:*.localhost,IP:127.0.0.1,IP:::1" \
-        -addext "keyUsage=critical,digitalSignature,keyEncipherment" \
-        -addext "extendedKeyUsage=serverAuth" 2>/dev/null
-else
-    echo "Neither mkcert nor openssl is installed" >&2
-    exit 1
-fi
+mkcert -cert-file "$TMP/cert.pem" -key-file "$TMP/key.pem" $NAMES
 
 cat "$TMP/cert.pem" "$TMP/key.pem" > "$OUT"
 chmod 644 "$OUT"
