@@ -5,13 +5,12 @@ import (
 	"backend/auth/repositories"
 	"backend/auth/services"
 	"backend/shared/authtoken"
+	"backend/shared/httpapi"
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
 	"gorm.io/gorm"
 )
-
-const BearerSecurityScheme = "bearer"
 
 func AuthRoutes(api huma.API, db *gorm.DB, tokens *authtoken.Manager) {
 	userRepo := repositories.NewUserRepository(db)
@@ -23,11 +22,7 @@ func AuthRoutes(api huma.API, db *gorm.DB, tokens *authtoken.Manager) {
 
 	authenticated := huma.NewGroup(api)
 	authenticated.UseSimpleModifier(huma.OperationTags("Auth"))
-	authenticated.UseMiddleware(controllers.RequireAuth(api, authService))
-	authenticated.UseSimpleModifier(func(op *huma.Operation) {
-		op.Security = []map[string][]string{{BearerSecurityScheme: {}}}
-		op.Errors = append(op.Errors, http.StatusUnauthorized)
-	})
+	httpapi.RequireAuth(authenticated, tokens)
 
 	huma.Register(public, huma.Operation{
 		OperationID:   "Register",

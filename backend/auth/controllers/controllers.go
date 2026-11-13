@@ -2,6 +2,9 @@ package controllers
 
 import (
 	"backend/auth/services"
+	"backend/shared/authtoken"
+	"backend/shared/httpapi"
+	"context"
 	"errors"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -18,6 +21,13 @@ type Output[T any] struct {
 
 func output[T any](body T) *Output[T] {
 	return &Output[T]{Body: body}
+}
+
+// currentAuth returns the authenticated user. It must only be used in
+// operations protected by httpapi.RequireAuth.
+func currentAuth(ctx context.Context) authtoken.Auth {
+	auth, _ := httpapi.CurrentAuth(ctx)
+	return auth
 }
 
 // authError maps service errors to problem+json responses. Unexpected errors

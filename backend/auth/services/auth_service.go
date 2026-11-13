@@ -45,12 +45,6 @@ type LoginResult struct {
 	Claims            authtoken.Claims
 }
 
-// Auth is the authenticated user of a request, with their token's claims.
-type Auth struct {
-	User   models.User
-	Claims authtoken.Claims
-}
-
 type TOTPSetup struct {
 	Secret string
 	URL    string
@@ -138,32 +132,8 @@ func (s *AuthService) Login(email, password, code string) (LoginResult, error) {
 	return LoginResult{User: user, Token: token, Claims: claims}, nil
 }
 
-// Authenticate verifies the token and loads its user, who must still be
-// active.
-func (s *AuthService) Authenticate(token string) (Auth, error) {
-	claims, err := s.Tokens.Verify(token)
-	if err != nil {
-		return Auth{}, err
-	}
-
-	userID, err := claims.UserID()
-	if err != nil {
-		return Auth{}, authtoken.ErrInvalidToken
-	}
-
-	user, err := s.Users.GetUser(userID)
-	if err != nil {
-		return Auth{}, err
-	}
-	if user.Status == enums.UserStatusInactive {
-		return Auth{}, ErrInactiveUser
-	}
-
-	return Auth{User: user, Claims: claims}, nil
-}
-
 // Logout revokes the token, so it is rejected before it expires.
-func (s *AuthService) Logout(auth Auth) error {
+func (s *AuthService) Logout(auth authtoken.Auth) error {
 	return s.Tokens.Revoke(auth.Claims)
 }
 

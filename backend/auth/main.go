@@ -12,7 +12,6 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
-	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humagin"
@@ -20,10 +19,7 @@ import (
 	"gorm.io/gorm"
 )
 
-const (
-	serviceName = "auth"
-	tokenTTL    = 24 * time.Hour
-)
+const serviceName = "auth"
 
 func main() {
 	logger := logging.New(serviceName)
@@ -45,7 +41,7 @@ func main() {
 	defer database.Close(db)
 	logger.Info("database connection established")
 
-	tokens, err := authtoken.NewManager(db, cfg.JWTSecret, tokenTTL)
+	tokens, err := authtoken.NewManager(db, cfg.JWTSecret)
 	if err != nil {
 		logger.Error("failed to configure tokens", "error", err)
 		os.Exit(1)
@@ -61,16 +57,7 @@ func main() {
 func newRouter(db *gorm.DB, tokens *authtoken.Manager) *gin.Engine {
 	r := gin.Default()
 
-	config := httpapi.Config("Auth API", "0.1.0", "Authentication API", "/api/auth")
-	config.Components.SecuritySchemes = map[string]*huma.SecurityScheme{
-		routes.BearerSecurityScheme: {
-			Type:         "http",
-			Scheme:       "bearer",
-			BearerFormat: "JWT",
-		},
-	}
-
-	api := humagin.New(r, config)
+	api := humagin.New(r, httpapi.Config("Auth API", "0.1.0", "Authentication API", "/api/auth"))
 	auth := huma.NewGroup(api, "/api/auth")
 
 	routes.AuthRoutes(auth, db, tokens)

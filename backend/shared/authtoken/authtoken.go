@@ -2,6 +2,7 @@ package authtoken
 
 import (
 	"backend/shared/models"
+	"backend/shared/models/enums"
 	"errors"
 	"fmt"
 	"time"
@@ -11,7 +12,10 @@ import (
 	"gorm.io/gorm"
 )
 
-const Issuer = "nurse-training-auth"
+const (
+	Issuer     = "nurse-training-auth"
+	DefaultTTL = 24 * time.Hour
+)
 
 // MinSecretLength is the minimum length of the HMAC signing secret.
 const MinSecretLength = 32
@@ -19,6 +23,7 @@ const MinSecretLength = 32
 var (
 	ErrInvalidToken = errors.New("invalid token")
 	ErrRevokedToken = errors.New("token has been revoked")
+	ErrInactiveUser = errors.New("user is inactive")
 )
 
 type Claims struct {
@@ -30,22 +35,26 @@ func (c Claims) UserID() (uuid.UUID, error) {
 	return uuid.Parse(c.Subject)
 }
 
-// Manager issues and verifies HS256 signed JWTs. Revoked tokens are tracked in
-// the database, so every service sharing it can verify tokens.
+// Auth is the authenticated user of a request, with their token's claims.
+type Auth struct {
+	User   models.User
+	Claims Claims
+}
+
 type Manager struct {
 	DB     *gorm.DB
 	Secret []byte
 	TTL    time.Duration
 }
 
-func NewManager(db *gorm.DB, secret string, ttl time.Duration) (*Manager, error) {
+func NewManager(db *gorm.DB, secret string) (*Manager, error) {
 	if len(secret) < MinSecretLength {
 		return nil, fmt.Errorf("JWT secret must be at least %d characters", MinSecretLength)
 	}
 	return &Manager{
 		DB:     db,
 		Secret: []byte(secret),
-		TTL:    ttl,
+		TTL:    DefaultTTL,
 	}, nil
 }
 
@@ -97,6 +106,30 @@ func (m *Manager) Verify(token string) (Claims, error) {
 	}
 
 	return claims, nil
+}
+
+// Authenticate verifies the token and loads its user, who must still exist
+// and be active.
+func (m *Manager) Authenticate(token string) (Auth, error) {
+	claims, err := m.Verify(token)
+	if err != nil {
+		return Auth{}, err
+	}
+
+	userID, err := claims.UserID()
+	if err != nil {
+		return Auth{}, ErrInvalidToken
+	}
+
+	var user models.User
+	if err := m.DB.First(&user, "uuid = ?", userID).Error; err != nil {
+		return Auth{}, err
+	}
+	if user.Status == enums.UserStatusInactive {
+		return Auth{}, ErrInactiveUser
+	}
+
+	return Auth{User: user, Claims: claims}, nil
 }
 
 // Revoke rejects the token from now on, and cleans up revocations of tokens
