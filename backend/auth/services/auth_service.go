@@ -25,10 +25,6 @@ var (
 	ErrTOTPNotSetUp       = errors.New("two-factor authentication has not been set up")
 )
 
-// dummyHash is compared against when the user does not exist, so that login
-// takes the same time whether or not the email is registered.
-var dummyHash, _ = bcrypt.GenerateFromPassword([]byte("dummy-password"), bcrypt.DefaultCost)
-
 type RegisterInput struct {
 	Email     string
 	Password  string
@@ -101,7 +97,6 @@ func (s *AuthService) Register(in RegisterInput) (models.User, error) {
 func (s *AuthService) Login(email, password, code string) (LoginResult, error) {
 	user, err := s.Users.GetUserByEmail(normalizeEmail(email))
 	if errors.Is(err, gorm.ErrRecordNotFound) || (err == nil && user.PasswordHash == nil) {
-		_ = bcrypt.CompareHashAndPassword(dummyHash, []byte(password))
 		return LoginResult{}, ErrInvalidCredentials
 	}
 	if err != nil {
