@@ -5,11 +5,11 @@ import (
 	"backend/shared/authtoken"
 	"backend/shared/models"
 	"backend/shared/models/enums"
+	"backend/shared/password"
 	"errors"
 	"strings"
 
 	"github.com/pquerna/otp/totp"
-	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 )
 
@@ -71,11 +71,10 @@ func (s *AuthService) Register(in RegisterInput) (models.User, error) {
 		return models.User{}, err
 	}
 
-	hash, err := bcrypt.GenerateFromPassword([]byte(in.Password), bcrypt.DefaultCost)
+	hash, err := password.Hash(in.Password)
 	if err != nil {
 		return models.User{}, err
 	}
-	hashStr := string(hash)
 
 	user := models.User{
 		NameFirst:    in.NameFirst,
@@ -83,7 +82,7 @@ func (s *AuthService) Register(in RegisterInput) (models.User, error) {
 		Email:        email,
 		Status:       enums.UserStatusOnboarding,
 		CompanyUUID:  company.UUID,
-		PasswordHash: &hashStr,
+		PasswordHash: &hash,
 	}
 	if err := s.Users.CreateUser(&user); err != nil {
 		return models.User{}, err
@@ -94,7 +93,7 @@ func (s *AuthService) Register(in RegisterInput) (models.User, error) {
 
 // Login verifies the credentials and, when 2FA is enabled, the TOTP code. On
 // success a JWT is issued.
-func (s *AuthService) Login(email, password, code string) (LoginResult, error) {
+func (s *AuthService) Login(email, pass, code string) (LoginResult, error) {
 	user, err := s.Users.GetUserByEmail(normalizeEmail(email))
 	if errors.Is(err, gorm.ErrRecordNotFound) || (err == nil && user.PasswordHash == nil) {
 		return LoginResult{}, ErrInvalidCredentials
@@ -103,7 +102,7 @@ func (s *AuthService) Login(email, password, code string) (LoginResult, error) {
 		return LoginResult{}, err
 	}
 
-	if bcrypt.CompareHashAndPassword([]byte(*user.PasswordHash), []byte(password)) != nil {
+	if ok, err := password.Verify(pass, *user.PasswordHash); err != nil || !ok {
 		return LoginResult{}, ErrInvalidCredentials
 	}
 	if user.Status == enums.UserStatusInactive {

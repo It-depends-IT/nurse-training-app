@@ -12,14 +12,14 @@ import (
 
 type RegisterRequest struct {
 	Email     string  `json:"email" format:"email" maxLength:"255"`
-	Password  string  `json:"password" minLength:"8" maxLength:"72" doc:"bcrypt only uses the first 72 bytes"`
+	Password  string  `json:"password" minLength:"8" maxLength:"128"`
 	NameFirst *string `json:"name_first,omitempty" nullable:"true" maxLength:"255"`
 	NameLast  *string `json:"name_last,omitempty" nullable:"true" maxLength:"255"`
 }
 
 type LoginRequest struct {
 	Email    string `json:"email" maxLength:"255"`
-	Password string `json:"password" maxLength:"72"`
+	Password string `json:"password" maxLength:"128"`
 	Code     string `json:"code,omitempty" pattern:"^[0-9]{6}$" doc:"TOTP code, required when two_factor_required was returned"`
 }
 
