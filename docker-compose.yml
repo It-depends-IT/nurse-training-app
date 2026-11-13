@@ -18,8 +18,10 @@ services:
   auth:
     build:
       context: ./backend
-      dockerfile: auth/Dockerfile
+      dockerfile: auth/Dockerfile.dev
     environment: *backend-env
+    volumes:
+      - ./backend:/src
     ports:
       - "8001:8080"
     depends_on:
@@ -32,8 +34,10 @@ services:
   cms:
     build:
       context: ./backend
-      dockerfile: cms/Dockerfile
+      dockerfile: cms/Dockerfile.dev
     environment: *backend-env
+    volumes:
+      - ./backend:/src
     ports:
       - "8002:8080"
     depends_on:
@@ -46,8 +50,10 @@ services:
   courses:
     build:
       context: ./backend
-      dockerfile: courses/Dockerfile
+      dockerfile: courses/Dockerfile.dev
     environment: *backend-env
+    volumes:
+      - ./backend:/src
     ports:
       - "8003:8080"
     depends_on:
