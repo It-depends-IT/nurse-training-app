@@ -20,6 +20,7 @@ var (
 	ErrInactiveUser       = errors.New("user is inactive")
 	ErrUnknownCompany     = errors.New("no company is registered for this email domain")
 	ErrInvalidTOTP        = errors.New("invalid two-factor code")
+	ErrInvalidChallenge   = errors.New("invalid or expired two-factor challenge")
 	ErrTOTPEnabled        = errors.New("two-factor authentication is already enabled")
 	ErrTOTPNotEnabled     = errors.New("two-factor authentication is not enabled")
 	ErrTOTPNotSetUp       = errors.New("two-factor authentication has not been set up")
@@ -34,8 +35,10 @@ type RegisterInput struct {
 
 type LoginResult struct {
 	// TwoFactorRequired is set when the credentials are valid but the user has
-	// 2FA enabled and no code was provided. No token is issued.
+	// 2FA enabled. Instead of a token, a ChallengeToken is issued, to exchange
+	// for a token with LoginTwoFactor.
 	TwoFactorRequired bool
+	ChallengeToken    string
 	User              models.User
 	Token             string
 	Claims            authtoken.Claims
@@ -91,9 +94,9 @@ func (s *AuthService) Register(in RegisterInput) (models.User, error) {
 	return s.Users.GetUser(user.UUID)
 }
 
-// Login verifies the credentials and, when 2FA is enabled, the TOTP code. On
-// success a JWT is issued.
-func (s *AuthService) Login(email, pass, code string) (LoginResult, error) {
+// Login verifies the credentials. On success a JWT is issued, or a 2FA
+// challenge token when the user has 2FA enabled.
+func (s *AuthService) Login(email, pass string) (LoginResult, error) {
 	user, err := s.Users.GetUserByEmail(normalizeEmail(email))
 	if errors.Is(err, gorm.ErrRecordNotFound) || (err == nil && user.PasswordHash == nil) {
 		return LoginResult{}, ErrInvalidCredentials
@@ -110,14 +113,58 @@ func (s *AuthService) Login(email, pass, code string) (LoginResult, error) {
 	}
 
 	if user.TOTPEnabled {
-		if code == "" {
-			return LoginResult{TwoFactorRequired: true}, nil
+		challenge, _, err := s.Tokens.IssueTwoFactorChallenge(user.UUID)
+		if err != nil {
+			return LoginResult{}, err
 		}
-		if !totp.Validate(code, *user.TOTPSecret) {
-			return LoginResult{}, ErrInvalidTOTP
-		}
+		return LoginResult{TwoFactorRequired: true, ChallengeToken: challenge}, nil
 	}
 
+	return s.issueToken(user)
+}
+
+// LoginTwoFactor exchanges a challenge token from Login and a TOTP code for a
+// JWT. The challenge token is revoked, so it can only be used once.
+func (s *AuthService) LoginTwoFactor(challenge, code string) (LoginResult, error) {
+	claims, err := s.Tokens.VerifyTwoFactorChallenge(challenge)
+	if errors.Is(err, authtoken.ErrInvalidToken) || errors.Is(err, authtoken.ErrRevokedToken) {
+		return LoginResult{}, ErrInvalidChallenge
+	}
+	if err != nil {
+		return LoginResult{}, err
+	}
+
+	userID, err := claims.UserID()
+	if err != nil {
+		return LoginResult{}, ErrInvalidChallenge
+	}
+	user, err := s.Users.GetUser(userID)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return LoginResult{}, ErrInvalidChallenge
+	}
+	if err != nil {
+		return LoginResult{}, err
+	}
+
+	if user.Status == enums.UserStatusInactive {
+		return LoginResult{}, ErrInactiveUser
+	}
+	// 2FA may have been disabled since the challenge was issued.
+	if !user.TOTPEnabled {
+		return LoginResult{}, ErrInvalidChallenge
+	}
+	if !totp.Validate(code, *user.TOTPSecret) {
+		return LoginResult{}, ErrInvalidTOTP
+	}
+
+	if err := s.Tokens.Revoke(claims); err != nil {
+		return LoginResult{}, err
+	}
+
+	return s.issueToken(user)
+}
+
+func (s *AuthService) issueToken(user models.User) (LoginResult, error) {
 	token, claims, err := s.Tokens.Issue(user.UUID)
 	if err != nil {
 		return LoginResult{}, err

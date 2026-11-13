@@ -39,10 +39,20 @@ func AuthRoutes(api huma.API, db *gorm.DB, tokens *authtoken.Manager) {
 		Method:      http.MethodPost,
 		Path:        "/login",
 		Summary:     "Log in",
-		Description: "When the user has 2FA enabled and no code is given, responds with two_factor_required " +
-			"and no token; retry with the TOTP code.",
+		Description: "When the user has 2FA enabled, responds with two_factor_required and a challenge_token " +
+			"instead of a token; exchange it for a token at /login/2fa.",
 		Errors: []int{http.StatusUnauthorized, http.StatusForbidden},
 	}, authController.Login)
+
+	huma.Register(public, huma.Operation{
+		OperationID: "LoginTwoFactor",
+		Method:      http.MethodPost,
+		Path:        "/login/2fa",
+		Summary:     "Complete a 2FA login",
+		Description: "Exchanges the challenge_token from /login and a TOTP code for a token. " +
+			"The challenge token expires after 5 minutes and can only be used once.",
+		Errors: []int{http.StatusUnauthorized, http.StatusForbidden},
+	}, authController.LoginTwoFactor)
 
 	huma.Register(authenticated, huma.Operation{
 		OperationID:   "Logout",

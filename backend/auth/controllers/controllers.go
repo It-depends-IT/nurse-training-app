@@ -35,7 +35,8 @@ func currentAuth(ctx context.Context) authtoken.Auth {
 func authError(err error) error {
 	switch {
 	case errors.Is(err, services.ErrInvalidCredentials),
-		errors.Is(err, services.ErrInvalidTOTP):
+		errors.Is(err, services.ErrInvalidTOTP),
+		errors.Is(err, services.ErrInvalidChallenge):
 		return huma.Error401Unauthorized(err.Error())
 	case errors.Is(err, services.ErrInactiveUser):
 		return huma.Error403Forbidden(err.Error())

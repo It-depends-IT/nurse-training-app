@@ -13,8 +13,16 @@ import (
 )
 
 const (
-	Issuer     = "nurse-training-auth"
-	DefaultTTL = 24 * time.Hour
+	Issuer       = "nurse-training-auth"
+	DefaultTTL   = 24 * time.Hour
+	ChallengeTTL = 5 * time.Minute
+)
+
+// Token purposes. Access tokens have no purpose, so tokens issued before
+// purposes existed stay valid.
+const (
+	purposeAccess    = ""
+	purposeTwoFactor = "two_factor"
 )
 
 // MinSecretLength is the minimum length of the HMAC signing secret.
@@ -28,6 +36,9 @@ var (
 
 type Claims struct {
 	jwt.RegisteredClaims
+	// Purpose is empty for access tokens. A token is only accepted where its
+	// purpose is expected, so a 2FA challenge token cannot authenticate requests.
+	Purpose string `json:"purpose,omitempty"`
 }
 
 // UserID returns the user the token was issued to.
@@ -58,7 +69,19 @@ func NewManager(db *gorm.DB, secret string) (*Manager, error) {
 	}, nil
 }
 
+// Issue creates an access token, which authenticates requests.
 func (m *Manager) Issue(userID uuid.UUID) (string, Claims, error) {
+	return m.issue(userID, purposeAccess, m.TTL)
+}
+
+// IssueTwoFactorChallenge creates a short-lived token proving the user's
+// password was verified. It can only be exchanged for an access token
+// together with a TOTP code.
+func (m *Manager) IssueTwoFactorChallenge(userID uuid.UUID) (string, Claims, error) {
+	return m.issue(userID, purposeTwoFactor, ChallengeTTL)
+}
+
+func (m *Manager) issue(userID uuid.UUID, purpose string, ttl time.Duration) (string, Claims, error) {
 	now := time.Now()
 	claims := Claims{
 		RegisteredClaims: jwt.RegisteredClaims{
@@ -66,8 +89,9 @@ func (m *Manager) Issue(userID uuid.UUID) (string, Claims, error) {
 			Issuer:    Issuer,
 			Subject:   userID.String(),
 			IssuedAt:  jwt.NewNumericDate(now),
-			ExpiresAt: jwt.NewNumericDate(now.Add(m.TTL)),
+			ExpiresAt: jwt.NewNumericDate(now.Add(ttl)),
 		},
+		Purpose: purpose,
 	}
 
 	token, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(m.Secret)
@@ -77,9 +101,18 @@ func (m *Manager) Issue(userID uuid.UUID) (string, Claims, error) {
 	return token, claims, nil
 }
 
-// Verify checks the token's signature, expiry and issuer, and that it has not
-// been revoked.
+// Verify checks the access token's signature, expiry and issuer, and that it
+// has not been revoked.
 func (m *Manager) Verify(token string) (Claims, error) {
+	return m.verify(token, purposeAccess)
+}
+
+// VerifyTwoFactorChallenge is Verify for tokens from IssueTwoFactorChallenge.
+func (m *Manager) VerifyTwoFactorChallenge(token string) (Claims, error) {
+	return m.verify(token, purposeTwoFactor)
+}
+
+func (m *Manager) verify(token, purpose string) (Claims, error) {
 	var claims Claims
 	_, err := jwt.ParseWithClaims(token, &claims, func(*jwt.Token) (any, error) {
 		return m.Secret, nil
@@ -90,6 +123,9 @@ func (m *Manager) Verify(token string) (Claims, error) {
 	)
 	if err != nil {
 		return Claims{}, fmt.Errorf("%w: %w", ErrInvalidToken, err)
+	}
+	if claims.Purpose != purpose {
+		return Claims{}, ErrInvalidToken
 	}
 
 	jti, err := uuid.Parse(claims.ID)

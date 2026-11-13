@@ -20,11 +20,16 @@ type RegisterRequest struct {
 type LoginRequest struct {
 	Email    string `json:"email" maxLength:"255"`
 	Password string `json:"password" maxLength:"128"`
-	Code     string `json:"code,omitempty" pattern:"^[0-9]{6}$" doc:"TOTP code, required when two_factor_required was returned"`
+}
+
+type LoginTwoFactorRequest struct {
+	ChallengeToken string `json:"challenge_token" doc:"challenge_token from /login"`
+	Code           string `json:"code" pattern:"^[0-9]{6}$" doc:"Current TOTP code"`
 }
 
 type LoginResponse struct {
-	TwoFactorRequired bool         `json:"two_factor_required" doc:"Credentials were valid, but a TOTP code is needed. Retry with code set."`
+	TwoFactorRequired bool         `json:"two_factor_required" doc:"Credentials were valid, but a TOTP code is needed. Send it with challenge_token to /login/2fa."`
+	ChallengeToken    string       `json:"challenge_token,omitempty" doc:"Short-lived token for /login/2fa, set when two_factor_required is true"`
 	User              *models.User `json:"user,omitempty"`
 	ExpiresAt         *time.Time   `json:"expires_at,omitempty"`
 	Token             string       `json:"token,omitempty" doc:"JWT, to send as a bearer token in the Authorization header"`
@@ -64,20 +69,33 @@ func (ctrl *AuthController) Register(ctx context.Context, in *BodyInput[Register
 }
 
 func (ctrl *AuthController) Login(ctx context.Context, in *BodyInput[LoginRequest]) (*Output[LoginResponse], error) {
-	result, err := ctrl.Service.Login(in.Body.Email, in.Body.Password, in.Body.Code)
+	result, err := ctrl.Service.Login(in.Body.Email, in.Body.Password)
 	if err != nil {
 		return nil, authError(err)
 	}
 
 	if result.TwoFactorRequired {
-		return output(LoginResponse{TwoFactorRequired: true}), nil
+		return output(LoginResponse{TwoFactorRequired: true, ChallengeToken: result.ChallengeToken}), nil
 	}
 
-	return output(LoginResponse{
+	return output(loginResponse(result)), nil
+}
+
+func (ctrl *AuthController) LoginTwoFactor(ctx context.Context, in *BodyInput[LoginTwoFactorRequest]) (*Output[LoginResponse], error) {
+	result, err := ctrl.Service.LoginTwoFactor(in.Body.ChallengeToken, in.Body.Code)
+	if err != nil {
+		return nil, authError(err)
+	}
+
+	return output(loginResponse(result)), nil
+}
+
+func loginResponse(result services.LoginResult) LoginResponse {
+	return LoginResponse{
 		User:      &result.User,
 		ExpiresAt: &result.Claims.ExpiresAt.Time,
 		Token:     result.Token,
-	}), nil
+	}
 }
 
 func (ctrl *AuthController) Logout(ctx context.Context, _ *struct{}) (*struct{}, error) {

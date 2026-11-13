@@ -1,7 +1,7 @@
 info:
   name: Setup 2FA
   type: http
-  seq: 5
+  seq: 6
 
 http:
   method: POST
