@@ -1,9 +1,13 @@
 package controllers
 
 import (
+	"backend/courses/services"
+	"backend/shared/httpapi"
+	"context"
 	"errors"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
@@ -15,11 +19,26 @@ func output[T any](body T) *Output[T] {
 	return &Output[T]{Body: body}
 }
 
-// dbError maps repository errors to problem+json responses. Unexpected errors
-// are logged by gorm and returned without details.
-func dbError(err error, resource string) error {
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return huma.Error404NotFound(resource + " not found")
+func currentUserID(ctx context.Context) (uuid.UUID, error) {
+	auth, ok := httpapi.CurrentAuth(ctx)
+	if !ok {
+		return uuid.Nil, huma.Error401Unauthorized("not authenticated")
 	}
-	return huma.Error500InternalServerError("internal server error")
+	return auth.User.UUID, nil
+}
+
+func apiError(err error, resource string) error {
+	switch {
+	case errors.Is(err, gorm.ErrRecordNotFound):
+		return huma.Error404NotFound(resource + " not found")
+	case errors.Is(err, services.ErrCaseNotStarted),
+		errors.Is(err, services.ErrCaseCompleted),
+		errors.Is(err, services.ErrCaseHasNoQuestions),
+		errors.Is(err, services.ErrNotCurrentQuestion):
+		return huma.Error409Conflict(err.Error())
+	case errors.Is(err, services.ErrOptionNotFound):
+		return huma.Error422UnprocessableEntity(err.Error())
+	default:
+		return huma.Error500InternalServerError("internal server error")
+	}
 }

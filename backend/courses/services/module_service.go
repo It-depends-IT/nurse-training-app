@@ -17,10 +17,10 @@ func NewModuleService(repo *repositories.ModuleRepository) *ModuleService {
 	}
 }
 
-func (s *ModuleService) GetModules() ([]models.Module, error) {
-	return s.Repo.GetModules()
+func (s *ModuleService) GetModules(userId uuid.UUID) ([]models.Module, error) {
+	return s.Repo.GetModules(userId)
 }
 
-func (s *ModuleService) GetModule(id uuid.UUID) (models.Module, error) {
-	return s.Repo.GetModule(id)
+func (s *ModuleService) GetModule(userId uuid.UUID, id uuid.UUID) (models.Module, error) {
+	return s.Repo.GetModule(userId, id)
 }

@@ -17,18 +17,18 @@ func NewModuleRepository(db *gorm.DB) *ModuleRepository {
 	}
 }
 
-func (repo *ModuleRepository) GetModules() ([]models.Module, error) {
+func (repo *ModuleRepository) GetModules(userId uuid.UUID) ([]models.Module, error) {
 	modules := []models.Module{}
 
-	err := repo.DB.Find(&modules).Error
+	err := repo.DB.Where("uuid IN (?)", userModuleIDs(repo.DB, userId)).Order("title").Find(&modules).Error
 
 	return modules, err
 }
 
-func (repo *ModuleRepository) GetModule(id uuid.UUID) (models.Module, error) {
+func (repo *ModuleRepository) GetModule(userId uuid.UUID, id uuid.UUID) (models.Module, error) {
 	var module models.Module
 
-	err := repo.DB.Where("uuid = ?", id).First(&module).Error
+	err := repo.DB.Where("uuid = ?", id).Where("uuid IN (?)", userModuleIDs(repo.DB, userId)).First(&module).Error
 
 	return module, err
 }

@@ -1,0 +1,42 @@
+package routes
+
+import (
+	"backend/courses/controllers"
+	"backend/courses/repositories"
+	"backend/courses/services"
+	"net/http"
+
+	"github.com/danielgtaylor/huma/v2"
+	"gorm.io/gorm"
+)
+
+func QuestionRoutes(api huma.API, db *gorm.DB) {
+	questionRepo := repositories.NewQuestionRepository(db)
+	caseRepo := repositories.NewCaseRepository(db)
+	progressRepo := repositories.NewUserCaseProgressRepository(db)
+	questionService := services.NewQuestionService(questionRepo, caseRepo, progressRepo)
+	questionController := controllers.NewQuestionController(questionService)
+
+	questions := huma.NewGroup(api, "/modules/{moduleId}/cases/{caseId}/questions")
+	questions.UseSimpleModifier(huma.OperationTags("Questions"))
+
+	huma.Register(questions, huma.Operation{
+		OperationID: "GetCurrentQuestion",
+		Method:      http.MethodGet,
+		Path:        "/current",
+		Summary:     "Get the current question of a case",
+		Description: "Returns the question the current user has to answer next. Start the case first.",
+		Errors:      []int{http.StatusNotFound, http.StatusConflict},
+	}, questionController.GetCurrentQuestion)
+
+	huma.Register(questions, huma.Operation{
+		OperationID: "SubmitQuestion",
+		Method:      http.MethodPost,
+		Path:        "/{questionId}/submit",
+		Summary:     "Answer the current question",
+		Description: "Answers the current question with one of its options. A wrong answer ends the case immediately, " +
+			"with an explanation of why it is wrong. A correct answer leads to the next question or completes the case. " +
+			"Responds with 409 when the question is not the current one.",
+		Errors: []int{http.StatusNotFound, http.StatusConflict, http.StatusUnprocessableEntity},
+	}, questionController.SubmitQuestion)
+}

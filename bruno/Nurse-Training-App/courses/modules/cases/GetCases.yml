@@ -8,7 +8,7 @@ http:
   url: "{{courses_base_url}}/modules/:moduleId/cases"
   params:
     - name: moduleId
-      value: 199b9193-d3ad-4a2c-be15-a4794c1f3232
+      value: 5c97f91d-2978-4341-896b-0cc91e1d2b25
       type: path
   auth: inherit
 

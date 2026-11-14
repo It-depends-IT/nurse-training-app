@@ -23,6 +23,7 @@ func ModuleRoutes(api huma.API, db *gorm.DB) {
 		Method:      http.MethodGet,
 		Path:        "",
 		Summary:     "List modules",
+		Description: "Lists the modules of the departments the current user belongs to.",
 	}, moduleController.GetModules)
 
 	huma.Register(modules, huma.Operation{

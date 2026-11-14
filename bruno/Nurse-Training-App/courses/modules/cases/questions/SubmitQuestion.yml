@@ -7,20 +7,20 @@ http:
   method: POST
   url: "{{courses_base_url}}/modules/:moduleId/cases/:caseId/questions/:questionId/submit"
   params:
-    - name: questionId
-      value: ""
-      type: path
     - name: moduleId
-      value: 199b9193-d3ad-4a2c-be15-a4794c1f3232
+      value: 5c97f91d-2978-4341-896b-0cc91e1d2b25
       type: path
     - name: caseId
-      value: e313f56e-668b-4411-a08f-bbd9a9032bfd
+      value: 633fcbc2-0445-402a-ae79-8107880f108a
+      type: path
+    - name: questionId
+      value: a6a0baac-34ad-479d-bc4e-c62a8a52ae9a
       type: path
   body:
     type: json
     data: |-
       {
-        "option_uuid": ""
+        "option_uuid": "33a82882-f089-4370-8f9f-39951825fb28"
       }
   auth: inherit
 

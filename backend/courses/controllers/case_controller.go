@@ -13,6 +13,18 @@ type CaseIDInput struct {
 	CaseID   uuid.UUID `path:"caseId" doc:"Case UUID"`
 }
 
+type CaseResponse struct {
+	models.Case
+	Progress models.UserCaseProgress `json:"progress" doc:"The current user's progress on the case. Has status NOT_STARTED when the user never started it."`
+}
+
+func caseResponse(result services.CaseWithProgress) CaseResponse {
+	return CaseResponse{
+		Case:     result.Case,
+		Progress: result.Progress,
+	}
+}
+
 type CaseController struct {
 	Service *services.CaseService
 }
@@ -23,20 +35,49 @@ func NewCaseController(service *services.CaseService) *CaseController {
 	}
 }
 
-func (ctrl *CaseController) GetCases(ctx context.Context, in *ModuleIDInput) (*Output[[]models.Case], error) {
-	cases, err := ctrl.Service.GetCases(in.ModuleID)
+func (ctrl *CaseController) GetCases(ctx context.Context, in *ModuleIDInput) (*Output[[]CaseResponse], error) {
+	userId, err := currentUserID(ctx)
 	if err != nil {
-		return nil, dbError(err, "case")
+		return nil, err
 	}
 
-	return output(cases), nil
+	cases, err := ctrl.Service.GetCases(userId, in.ModuleID)
+	if err != nil {
+		return nil, apiError(err, "case")
+	}
+
+	response := make([]CaseResponse, len(cases))
+	for i, foundCase := range cases {
+		response[i] = caseResponse(foundCase)
+	}
+
+	return output(response), nil
 }
 
-func (ctrl *CaseController) GetCase(ctx context.Context, in *CaseIDInput) (*Output[models.Case], error) {
-	foundCase, err := ctrl.Service.GetCase(in.ModuleID, in.CaseID)
+func (ctrl *CaseController) GetCase(ctx context.Context, in *CaseIDInput) (*Output[CaseResponse], error) {
+	userId, err := currentUserID(ctx)
 	if err != nil {
-		return nil, dbError(err, "case")
+		return nil, err
 	}
 
-	return output(foundCase), nil
+	foundCase, err := ctrl.Service.GetCase(userId, in.ModuleID, in.CaseID)
+	if err != nil {
+		return nil, apiError(err, "case")
+	}
+
+	return output(caseResponse(foundCase)), nil
+}
+
+func (ctrl *CaseController) StartCase(ctx context.Context, in *CaseIDInput) (*Output[models.UserCaseProgress], error) {
+	userId, err := currentUserID(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	progress, err := ctrl.Service.StartCase(userId, in.ModuleID, in.CaseID)
+	if err != nil {
+		return nil, apiError(err, "case")
+	}
+
+	return output(progress), nil
 }
