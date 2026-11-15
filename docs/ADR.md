@@ -1,24 +1,9 @@
 # Architecture Decision Records
 
-- Chosen cloud platform
-- Chosen programming language
-- Chosen database
-- Chosen proxy
-- Why REST instead of hexagonal
-
-
-
-# Cloud platform selection
-
-## Status
-Accepted
-
-## Context
-Team of 3, Nurse training app, student assignment
-
-Evaluated: 
-
-## Decision
-
-
-## Consequences
+- [ADR-001: Cloud Platform](./ADR/ADR-001.md)
+- [ADR-002: Core Language](./ADR/ADR-002.md)
+- [ADR-003: Database](./ADR/ADR-003.md)
+- [ADR-004: Proxy](./ADR/ADR-004.md)
+- [ADR-005: Project Structure & Architecture](./ADR/ADR-005.md)
+- [ADR-006: Shift left](./ADR/ADR-006.md)
+- [ADR-007: API](./ADR/ADR-007.md)
