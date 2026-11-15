@@ -114,11 +114,14 @@ func seed(db *gorm.DB, logger *slog.Logger) error {
 		}
 
 		options := []models.Option{
-			{UUID: uuid.New(), QuestionUUID: q1.UUID, NextQuestionUUID: &q2.UUID, Text: ptr("Check responsiveness and breathing, call for help"), SortIndex: 0},
-			{UUID: uuid.New(), QuestionUUID: q1.UUID, NextQuestionUUID: &q1.UUID, Text: ptr("Give the patient a glass of water"), SortIndex: 1},
-			{UUID: uuid.New(), QuestionUUID: q1.UUID, NextQuestionUUID: &q1.UUID, Text: ptr("Wait for a doctor to arrive"), SortIndex: 2},
-			{UUID: uuid.New(), QuestionUUID: q2.UUID, EndsCase: true, Text: ptr("True"), SortIndex: 0},
-			{UUID: uuid.New(), QuestionUUID: q2.UUID, NextQuestionUUID: &q2.UUID, Text: ptr("False"), SortIndex: 1},
+			{UUID: uuid.New(), QuestionUUID: q1.UUID, NextQuestionUUID: &q2.UUID, IsCorrect: true, Text: ptr("Check responsiveness and breathing, call for help"), SortIndex: 0},
+			{UUID: uuid.New(), QuestionUUID: q1.UUID, Text: ptr("Give the patient a glass of water"), SortIndex: 1,
+				Explanation: ptr("An unresponsive patient can't swallow safely and may choke. First check responsiveness and breathing, and call for help.")},
+			{UUID: uuid.New(), QuestionUUID: q1.UUID, Text: ptr("Wait for a doctor to arrive"), SortIndex: 2,
+				Explanation: ptr("Every minute without action lowers the chance of survival. Check responsiveness and breathing yourself and call for help.")},
+			{UUID: uuid.New(), QuestionUUID: q2.UUID, EndsCase: true, IsCorrect: true, Text: ptr("True"), SortIndex: 0},
+			{UUID: uuid.New(), QuestionUUID: q2.UUID, Text: ptr("False"), SortIndex: 1,
+				Explanation: ptr("A patient who is unresponsive and not breathing normally is in cardiac arrest. Start chest compressions immediately.")},
 		}
 
 		startedAt := time.Now()

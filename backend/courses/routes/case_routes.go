@@ -1,0 +1,49 @@
+package routes
+
+import (
+	"backend/courses/controllers"
+	"backend/courses/repositories"
+	"backend/courses/services"
+	"net/http"
+
+	"github.com/danielgtaylor/huma/v2"
+	"gorm.io/gorm"
+)
+
+func CaseRoutes(api huma.API, db *gorm.DB) {
+	caseRepo := repositories.NewCaseRepository(db)
+	progressRepo := repositories.NewUserCaseProgressRepository(db)
+	caseService := services.NewCaseService(caseRepo, progressRepo)
+	caseController := controllers.NewCaseController(caseService)
+
+	cases := huma.NewGroup(api, "/modules/{moduleId}/cases")
+	cases.UseSimpleModifier(huma.OperationTags("Cases"))
+
+	huma.Register(cases, huma.Operation{
+		OperationID: "GetCases",
+		Method:      http.MethodGet,
+		Path:        "",
+		Summary:     "List the cases of a module",
+		Description: "Ordered by sort_index, each with the current user's progress.",
+	}, caseController.GetCases)
+
+	huma.Register(cases, huma.Operation{
+		OperationID: "GetCase",
+		Method:      http.MethodGet,
+		Path:        "/{caseId}",
+		Summary:     "Get a case of a module",
+		Description: "Includes the current user's progress.",
+		Errors:      []int{http.StatusNotFound},
+	}, caseController.GetCase)
+
+	huma.Register(cases, huma.Operation{
+		OperationID: "StartCase",
+		Method:      http.MethodPost,
+		Path:        "/{caseId}/start",
+		Summary:     "Start a case",
+		Description: "Puts the current user on the start question of the case. " +
+			"Starting a case that is already in progress resumes it at the current question. " +
+			"A completed case can't be started again.",
+		Errors: []int{http.StatusNotFound, http.StatusConflict},
+	}, caseController.StartCase)
+}
