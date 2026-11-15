@@ -7,44 +7,97 @@ services:
       <<: &backend-env
         PORT: 8080
         DATABASE_URL: postgres://${POSTGRES_USER:-nurse}:${POSTGRES_PASSWORD:-nurse}@postgres:5432/${POSTGRES_DB:-nurse_training}?sslmode=disable
+        JWT_SECRET: ${JWT_SECRET:-dev-only-insecure-jwt-secret-change-me}
       SEED_DATABASE: ${SEED_DATABASE:-false}
     restart: "no"
     depends_on:
       postgres:
         condition: service_healthy
+    networks:
+      - database
 
   auth:
     build:
       context: ./backend
-      dockerfile: auth/Dockerfile
+      dockerfile: auth/Dockerfile.dev
     environment: *backend-env
+    volumes:
+      - ./backend:/src
     ports:
       - "8001:8080"
     depends_on:
       db-manager:
         condition: service_completed_successfully
+    networks:
+      - proxy
+      - database
 
   cms:
     build:
       context: ./backend
-      dockerfile: cms/Dockerfile
+      dockerfile: cms/Dockerfile.dev
     environment: *backend-env
+    volumes:
+      - ./backend:/src
     ports:
       - "8002:8080"
     depends_on:
       db-manager:
         condition: service_completed_successfully
+    networks:
+      - proxy
+      - database
 
   courses:
     build:
       context: ./backend
-      dockerfile: courses/Dockerfile
+      dockerfile: courses/Dockerfile.dev
     environment: *backend-env
+    volumes:
+      - ./backend:/src
     ports:
       - "8003:8080"
     depends_on:
       db-manager:
         condition: service_completed_successfully
+    networks:
+      - proxy
+      - database
+
+  docs:
+    build:
+      context: ./backend
+      dockerfile: docs/Dockerfile
+    environment:
+      PORT: 8080
+      DOCS_UPSTREAMS: CMS=http://cms:8080/api/cms/openapi-3.0.json,Courses=http://courses:8080/api/courses/openapi-3.0.json,Auth=http://auth:8080/api/auth/openapi-3.0.json
+    ports:
+      - "8000:8080"
+    depends_on:
+      - auth
+      - cms
+      - courses
+    networks:
+      - proxy
+
+  haproxy:
+    image: haproxy:3.4.7-alpine
+    ports:
+      - "80:80"
+      - "443:443"
+      - "8404:8404" # stats + prometheus
+    volumes:
+      - ./haproxy/haproxy_dev.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+      - ./haproxy/certs:/usr/local/etc/haproxy/certs:ro
+    sysctls:
+      - net.ipv4.ip_unprivileged_port_start=0
+    depends_on:
+      - auth
+      - cms
+      - courses
+      - docs
+    networks:
+      - proxy
 
   postgres:
     image: postgres:18-alpine
@@ -61,6 +114,13 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+    networks:
+      - database
 
 volumes:
   postgres-data:
+
+networks:
+  proxy:
+    driver: bridge
+  database:

@@ -1,0 +1,78 @@
+package main
+
+import (
+	"backend/shared/logging"
+	"log"
+	"net/http"
+	"os"
+	"time"
+
+	"github.com/gin-gonic/gin"
+)
+
+const (
+	serviceName      = "docs"
+	defaultUpstreams = "CMS=http://localhost:8002/api/cms/openapi-3.0.json," +
+		"Courses=http://localhost:8003/api/courses/openapi-3.0.json," +
+		"Auth=http://localhost:8001/api/auth/openapi-3.0.json"
+	cacheTTL = 10 * time.Second
+)
+
+func main() {
+	logger := logging.New(serviceName)
+
+	raw := os.Getenv("DOCS_UPSTREAMS")
+	if raw == "" {
+		raw = defaultUpstreams
+	}
+	upstreams, err := parseUpstreams(raw)
+	if err != nil {
+		logger.Error("invalid DOCS_UPSTREAMS", "error", err)
+		os.Exit(1)
+	}
+
+	port := os.Getenv("PORT")
+	if port == "" {
+		port = "8080"
+	}
+
+	r := newRouter(NewAggregator(upstreams, cacheTTL, logger))
+
+	if err := r.Run(":" + port); err != nil {
+		log.Fatalf("Failed to start server: %v", err)
+	}
+}
+
+func newRouter(agg *Aggregator) *gin.Engine {
+	r := gin.Default()
+
+	r.GET("/", func(c *gin.Context) { c.Redirect(http.StatusFound, "/api/docs") })
+	definitions := []definition{{Name: "All services", URL: "/api/docs/openapi.json"}}
+	for _, name := range agg.Names() {
+		definitions = append(definitions, definition{Name: name, URL: "/api/docs/" + name + "/openapi.json"})
+	}
+
+	r.GET("/api/docs", swaggerUI("Nurse Training App API", definitions))
+	r.GET("/api/docs/openapi.json", func(c *gin.Context) {
+		c.Data(http.StatusOK, "application/json", agg.Spec(c.Request.Context()))
+	})
+	r.GET("/api/docs/:service/openapi.json", func(c *gin.Context) {
+		spec, ok := agg.ServiceSpec(c.Request.Context(), c.Param("service"))
+		if !ok {
+			c.JSON(http.StatusNotFound, gin.H{"error": "unknown service"})
+			return
+		}
+		c.Data(http.StatusOK, "application/json", spec)
+	})
+
+	r.NoRoute(func(c *gin.Context) {
+		up := agg.Route(c.Request.Context(), c.Request.URL.Path)
+		if up == nil {
+			c.JSON(http.StatusNotFound, gin.H{"error": "no service serves this path"})
+			return
+		}
+		up.proxy.ServeHTTP(c.Writer, c.Request)
+	})
+
+	return r
+}

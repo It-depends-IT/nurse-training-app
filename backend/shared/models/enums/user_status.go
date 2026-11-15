@@ -18,3 +18,5 @@ var UserStatusEnum = Enum{
 		string(UserStatusInactive),
 	},
 }
+
+func (UserStatus) EnumValues() []string { return UserStatusEnum.Values }

@@ -3,10 +3,27 @@ package controllers
 import (
 	"backend/cms/services"
 	"backend/shared/models"
-	"net/http"
+	"context"
 
-	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 )
+
+type ModuleInput struct {
+	DepartmentUUID     uuid.UUID `json:"department_uuid"`
+	Title              *string   `json:"title,omitempty" nullable:"true" maxLength:"255"`
+	Description        *string   `json:"description,omitempty" nullable:"true"`
+	EstimatedStudyTime *int32    `json:"estimated_study_time,omitempty" nullable:"true" minimum:"0"`
+}
+
+func (in ModuleInput) model(id uuid.UUID) models.Module {
+	return models.Module{
+		UUID:               id,
+		DepartmentUUID:     in.DepartmentUUID,
+		Title:              in.Title,
+		Description:        in.Description,
+		EstimatedStudyTime: in.EstimatedStudyTime,
+	}
+}
 
 type ModuleController struct {
 	Service *services.ModuleService
@@ -18,77 +35,48 @@ func NewModuleController(service *services.ModuleService) *ModuleController {
 	}
 }
 
-func (ctrl *ModuleController) GetModules(c *gin.Context) {
+func (ctrl *ModuleController) GetModules(ctx context.Context, _ *struct{}) (*Output[[]models.Module], error) {
 	modules, err := ctrl.Service.GetModules()
-
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"error": "Failed to retrieve modules",
-		})
-		return
+		return nil, dbError(err, "module")
 	}
 
-	c.JSON(http.StatusOK, modules)
+	return output(modules), nil
 }
 
-func (ctrl *ModuleController) GetModule(c *gin.Context) {
-	module, err := ctrl.Service.GetModule(c.Param("id"))
-
+func (ctrl *ModuleController) GetModule(ctx context.Context, in *IDInput) (*Output[models.Module], error) {
+	module, err := ctrl.Service.GetModule(in.ID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"error": "Failed to retrieve module",
-		})
-		return
+		return nil, dbError(err, "module")
 	}
 
-	c.JSON(http.StatusOK, module)
+	return output(module), nil
 }
 
-func (ctrl *ModuleController) PostModule(c *gin.Context) {
-	var module models.Module
-
-	if err := c.ShouldBindJSON(&module); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{
-			"error": "Failed to create module",
-		})
-		return
-	}
+func (ctrl *ModuleController) PostModule(ctx context.Context, in *BodyInput[ModuleInput]) (*Output[models.Module], error) {
+	module := in.Body.model(uuid.Nil)
 
 	if err := ctrl.Service.CreateModule(&module); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{})
-		return
+		return nil, dbError(err, "module")
 	}
 
-	c.JSON(http.StatusOK, module)
+	return output(module), nil
 }
 
-func (ctrl *ModuleController) UpdateModule(c *gin.Context) {
-	var module models.Module
-
-	if err := c.ShouldBindJSON(&module); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{})
-		return
-	}
+func (ctrl *ModuleController) UpdateModule(ctx context.Context, in *IDBodyInput[ModuleInput]) (*Output[models.Module], error) {
+	module := in.Body.model(in.ID)
 
 	if err := ctrl.Service.UpdateModule(&module); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"error": "Failed to update module",
-		})
-		return
+		return nil, dbError(err, "module")
 	}
 
-	c.JSON(http.StatusOK, module)
+	return ctrl.GetModule(ctx, &IDInput{ID: in.ID})
 }
 
-func (ctrl *ModuleController) DeleteModule(c *gin.Context) {
-	err := ctrl.Service.DeleteModule(c.Param("id"))
-
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"error": "Failed to delete module",
-		})
-		return
+func (ctrl *ModuleController) DeleteModule(ctx context.Context, in *IDInput) (*struct{}, error) {
+	if err := ctrl.Service.DeleteModule(in.ID); err != nil {
+		return nil, dbError(err, "module")
 	}
 
-	c.JSON(http.StatusOK, "module deleted")
+	return nil, nil
 }

@@ -1,12 +1,22 @@
 package controllers
 
 import (
-		"backend/cms/services"
-		"backend/shared/models"
-		"net/http"
+	"backend/cms/services"
+	"backend/shared/models"
+	"context"
 
-		"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 )
+
+type UserDepartmentKey struct {
+	UserID       uuid.UUID `path:"userId" doc:"User UUID"`
+	DepartmentID uuid.UUID `path:"departmentId" doc:"Company department UUID"`
+}
+
+type UserDepartmentInput struct {
+	UserUUID       uuid.UUID `json:"user_uuid"`
+	DepartmentUUID uuid.UUID `json:"department_uuid"`
+}
 
 type UserDepartmentController struct {
 	Service *services.UserDepartmentService
@@ -18,83 +28,41 @@ func NewUserDepartmentController(service *services.UserDepartmentService) *UserD
 	}
 }
 
-func (ctrl *UserDepartmentController) GetUserDepartments(c *gin.Context) {
+func (ctrl *UserDepartmentController) GetUserDepartments(ctx context.Context, _ *struct{}) (*Output[[]models.UserDepartment], error) {
 	departments, err := ctrl.Service.GetUserDepartments()
-
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"error": "Failed to retrieve user departments",
-		})
-		return
+		return nil, dbError(err, "user department")
 	}
 
-	c.JSON(http.StatusOK, departments)
+	return output(departments), nil
 }
 
-func (ctrl *UserDepartmentController) GetUserDepartmentByID(c *gin.Context) {
-	userID := c.Param("userId")
-	departmentID := c.Param("departmentId")
-
-	department, err := ctrl.Service.GetUserDepartmentByID(userID, departmentID)
-
+func (ctrl *UserDepartmentController) GetUserDepartmentByID(ctx context.Context, in *UserDepartmentKey) (*Output[models.UserDepartment], error) {
+	department, err := ctrl.Service.GetUserDepartmentByID(in.UserID, in.DepartmentID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"error": "Failed to retrieve user department",
-		})
-		return
+		return nil, dbError(err, "user department")
 	}
 
-	c.JSON(http.StatusOK, department)
+	return output(department), nil
 }
 
-func (ctrl *UserDepartmentController) PostUserDepartment(c *gin.Context) {
-	var department models.UserDepartment
-
-	if err := c.ShouldBindJSON(&department); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{
-			"error": "Failed to bind JSON for user department",
-		})
-		return
+func (ctrl *UserDepartmentController) PostUserDepartment(ctx context.Context, in *BodyInput[UserDepartmentInput]) (*Output[models.UserDepartment], error) {
+	department := models.UserDepartment{
+		UserUUID:       in.Body.UserUUID,
+		DepartmentUUID: in.Body.DepartmentUUID,
 	}
 
 	if err := ctrl.Service.CreateUserDepartment(&department); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{})
-		return
+		return nil, dbError(err, "user department")
 	}
 
-	c.JSON(http.StatusOK, department)
+	return output(department), nil
 }
 
-func (ctrl *UserDepartmentController) UpdateUserDepartment(c *gin.Context) {
-	var department models.UserDepartment
-
-	if err := c.ShouldBindJSON(&department); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{})
-		return
+func (ctrl *UserDepartmentController) DeleteUserDepartment(ctx context.Context, in *UserDepartmentKey) (*struct{}, error) {
+	if err := ctrl.Service.DeleteUserDepartment(in.UserID, in.DepartmentID); err != nil {
+		return nil, dbError(err, "user department")
 	}
 
-	if err := ctrl.Service.UpdateUserDepartment(&department); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"error": "Failed to update user department",
-		})
-		return
-	}
-
-	c.JSON(http.StatusOK, department)
-}
-
-func (ctrl *UserDepartmentController) DeleteUserDepartment(c *gin.Context) {
-	userID := c.Param("userId")
-	departmentID := c.Param("departmentId")
-
-	err := ctrl.Service.DeleteUserDepartment(userID, departmentID)
-
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"error": "Failed to delete user department",
-		})
-		return
-	}
-
-	c.JSON(http.StatusOK, "user department deleted")
+	return nil, nil
 }

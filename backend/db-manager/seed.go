@@ -11,7 +11,11 @@ import (
 
 	"backend/shared/models"
 	"backend/shared/models/enums"
+	"backend/shared/password"
 )
+
+// seedPassword is the password of every seeded user. Only for local development.
+const seedPassword = "password123"
 
 func seed(db *gorm.DB, logger *slog.Logger) error {
 	var count int64
@@ -21,6 +25,11 @@ func seed(db *gorm.DB, logger *slog.Logger) error {
 	if count > 0 {
 		logger.Info("database already contains data, skipping seed")
 		return nil
+	}
+
+	passwordHash, err := password.Hash(seedPassword)
+	if err != nil {
+		return fmt.Errorf("hash seed password: %w", err)
 	}
 
 	return db.Transaction(func(tx *gorm.DB) error {
@@ -38,20 +47,22 @@ func seed(db *gorm.DB, logger *slog.Logger) error {
 		}
 
 		admin := models.User{
-			UUID:        uuid.New(),
-			NameFirst:   ptr("Admin"),
-			NameLast:    ptr("User"),
-			Email:       "admin@demo-hospital.test",
-			Status:      enums.UserStatusActive,
-			CompanyUUID: company.UUID,
+			UUID:         uuid.New(),
+			NameFirst:    ptr("Admin"),
+			NameLast:     ptr("User"),
+			Email:        "admin@demo-hospital.test",
+			Status:       enums.UserStatusActive,
+			CompanyUUID:  company.UUID,
+			PasswordHash: &passwordHash,
 		}
 		nurse := models.User{
-			UUID:        uuid.New(),
-			NameFirst:   ptr("Nina"),
-			NameLast:    ptr("Nurse"),
-			Email:       "nurse@demo-hospital.test",
-			Status:      enums.UserStatusOnboarding,
-			CompanyUUID: company.UUID,
+			UUID:         uuid.New(),
+			NameFirst:    ptr("Nina"),
+			NameLast:     ptr("Nurse"),
+			Email:        "nurse@demo-hospital.test",
+			Status:       enums.UserStatusOnboarding,
+			CompanyUUID:  company.UUID,
+			PasswordHash: &passwordHash,
 		}
 
 		module := models.Module{
@@ -150,7 +161,7 @@ func seed(db *gorm.DB, logger *slog.Logger) error {
 			return fmt.Errorf("set case start question: %w", err)
 		}
 
-		logger.Info("database seeded")
+		logger.Info("database seeded", "users", []string{admin.Email, nurse.Email}, "password", seedPassword)
 		return nil
 	})
 }

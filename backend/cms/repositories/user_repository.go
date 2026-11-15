@@ -3,6 +3,7 @@ package repositories
 import (
 	"backend/shared/models"
 
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
@@ -17,17 +18,17 @@ func NewUserRepository(db *gorm.DB) *UserRepository {
 }
 
 func (repo *UserRepository) GetUsers() ([]models.User, error) {
-	var users []models.User
+	users := []models.User{}
 
 	err := repo.DB.Find(&users).Error
 
 	return users, err
 }
 
-func (repo *UserRepository) GetUser(id string) (models.User, error) {
+func (repo *UserRepository) GetUser(id uuid.UUID) (models.User, error) {
 	var user models.User
 
-	err := repo.DB.First(&user, id).Error
+	err := repo.DB.First(&user, "uuid = ?", id).Error
 
 	return user, err
 }
@@ -37,9 +38,9 @@ func (repo *UserRepository) CreateUser(user *models.User) error {
 }
 
 func (repo *UserRepository) UpdateUser(user *models.User) error {
-	return repo.DB.Save(user).Error
+	return updateAll(repo.DB, user, "created", "password_hash", "totp_secret", "totp_enabled")
 }
 
-func (repo *UserRepository) DeleteUser(id string) error {
-	return repo.DB.Delete(&models.User{}, id).Error
+func (repo *UserRepository) DeleteUser(id uuid.UUID) error {
+	return deleteWhere(repo.DB, &models.User{}, "uuid = ?", id)
 }

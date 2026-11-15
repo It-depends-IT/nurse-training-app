@@ -2,8 +2,10 @@ package main
 
 import (
 	"backend/cms/routes"
+	"backend/shared/authtoken"
 	"backend/shared/config"
 	"backend/shared/database"
+	"backend/shared/httpapi"
 	"backend/shared/logging"
 	"context"
 	"log"
@@ -11,7 +13,10 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/danielgtaylor/huma/v2/adapters/humagin"
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 )
 
 const serviceName = "cms"
@@ -36,9 +41,25 @@ func main() {
 	defer database.Close(db)
 	logger.Info("database connection established")
 
+	tokens, err := authtoken.NewManager(db, cfg.JWTSecret)
+	if err != nil {
+		logger.Error("failed to configure tokens", "error", err)
+		os.Exit(1)
+	}
+
+	r := newRouter(db, tokens)
+
+	if err := r.Run(":" + cfg.Port); err != nil {
+		log.Fatalf("Failed to start server: %v", err)
+	}
+}
+
+func newRouter(db *gorm.DB, tokens *authtoken.Manager) *gin.Engine {
 	r := gin.Default()
 
-	cms := r.Group("/cms")
+	api := humagin.New(r, httpapi.Config("CMS API", "0.1.0", "Content management API", "/api/cms"))
+	cms := huma.NewGroup(api, "/api/cms")
+	httpapi.RequireAuth(cms, tokens)
 
 	routes.UserRoutes(cms, db)
 	routes.TheoryRoutes(cms, db)
@@ -52,7 +73,5 @@ func main() {
 	routes.UserCaseProgressRoutes(cms, db)
 	routes.UserDepartmentRoutes(cms, db)
 
-	if err := r.Run(":" + cfg.Port); err != nil {
-		log.Fatalf("Failed to start server: %v", err)
-	}
+	return r
 }

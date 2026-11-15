@@ -3,6 +3,7 @@ package repositories
 import (
 	"backend/shared/models"
 
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
@@ -17,17 +18,17 @@ func NewCompanyDepartmentRepository(db *gorm.DB) *CompanyDepartmentRepository {
 }
 
 func (repo *CompanyDepartmentRepository) GetCompanyDepartments() ([]models.CompanyDepartment, error) {
-	var departments []models.CompanyDepartment
+	companyDepartments := []models.CompanyDepartment{}
 
-	err := repo.DB.Find(&departments).Error
+	err := repo.DB.Find(&companyDepartments).Error
 
-	return departments, err
+	return companyDepartments, err
 }
 
-func (repo *CompanyDepartmentRepository) GetCompanyDepartment(id string) (models.CompanyDepartment, error) {
+func (repo *CompanyDepartmentRepository) GetCompanyDepartment(id uuid.UUID) (models.CompanyDepartment, error) {
 	var department models.CompanyDepartment
 
-	err := repo.DB.First(&department, id).Error
+	err := repo.DB.First(&department, "uuid = ?", id).Error
 
 	return department, err
 }
@@ -37,9 +38,9 @@ func (repo *CompanyDepartmentRepository) CreateCompanyDepartment(department *mod
 }
 
 func (repo *CompanyDepartmentRepository) UpdateCompanyDepartment(department *models.CompanyDepartment) error {
-	return repo.DB.Save(department).Error
+	return updateAll(repo.DB, department)
 }
 
-func (repo *CompanyDepartmentRepository) DeleteCompanyDepartment(id string) error {
-	return repo.DB.Delete(&models.CompanyDepartment{}, id).Error
+func (repo *CompanyDepartmentRepository) DeleteCompanyDepartment(id uuid.UUID) error {
+	return deleteWhere(repo.DB, &models.CompanyDepartment{}, "uuid = ?", id)
 }

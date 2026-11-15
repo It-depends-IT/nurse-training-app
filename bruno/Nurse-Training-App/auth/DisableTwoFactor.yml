@@ -1,11 +1,17 @@
 info:
-  name: Update User Department
+  name: Disable 2FA
   type: http
-  seq: 3
+  seq: 8
 
 http:
-  method: PUT
-  url: "{{cms_base_url}}/user-departments/:userId/:departmentId"
+  method: POST
+  url: "{{auth_base_url}}/2fa/disable"
+  body:
+    type: json
+    data: |-
+      {
+        "code": "000000"
+      }
   auth: inherit
 
 settings:

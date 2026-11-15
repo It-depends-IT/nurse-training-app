@@ -1,0 +1,24 @@
+info:
+  name: Register
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{auth_base_url}}/register"
+  body:
+    type: json
+    data: |-
+      {
+        "email": "new.nurse@demo-hospital.test",
+        "password": "password123",
+        "name_first": "New",
+        "name_last": "Nurse"
+      }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

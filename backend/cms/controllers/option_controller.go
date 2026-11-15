@@ -3,10 +3,31 @@ package controllers
 import (
 	"backend/cms/services"
 	"backend/shared/models"
-	"net/http"
+	"context"
 
-	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 )
+
+type OptionInput struct {
+	QuestionUUID     uuid.UUID  `json:"question_uuid"`
+	NextQuestionUUID *uuid.UUID `json:"next_question_uuid,omitempty" nullable:"true"`
+	EndsCase         bool       `json:"ends_case,omitempty"`
+	Text             *string    `json:"text,omitempty" nullable:"true"`
+	ImageUUID        *uuid.UUID `json:"image_uuid,omitempty" nullable:"true"`
+	SortIndex        int32      `json:"sort_index"`
+}
+
+func (in OptionInput) model(id uuid.UUID) models.Option {
+	return models.Option{
+		UUID:             id,
+		QuestionUUID:     in.QuestionUUID,
+		NextQuestionUUID: in.NextQuestionUUID,
+		EndsCase:         in.EndsCase,
+		Text:             in.Text,
+		ImageUUID:        in.ImageUUID,
+		SortIndex:        in.SortIndex,
+	}
+}
 
 type OptionController struct {
 	Service *services.OptionService
@@ -18,77 +39,48 @@ func NewOptionController(service *services.OptionService) *OptionController {
 	}
 }
 
-func (ctrl *OptionController) GetOptions(c *gin.Context) {
+func (ctrl *OptionController) GetOptions(ctx context.Context, _ *struct{}) (*Output[[]models.Option], error) {
 	options, err := ctrl.Service.GetOptions()
-
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"error": "Failed to retrieve options",
-		})
-		return
+		return nil, dbError(err, "option")
 	}
 
-	c.JSON(http.StatusOK, options)
+	return output(options), nil
 }
 
-func (ctrl *OptionController) GetOption(c *gin.Context) {
-	option, err := ctrl.Service.GetOption(c.Param("id"))
-
+func (ctrl *OptionController) GetOption(ctx context.Context, in *IDInput) (*Output[models.Option], error) {
+	option, err := ctrl.Service.GetOption(in.ID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"error": "Failed to retrieve option",
-		})
-		return
+		return nil, dbError(err, "option")
 	}
 
-	c.JSON(http.StatusOK, option)
+	return output(option), nil
 }
 
-func (ctrl *OptionController) PostOption(c *gin.Context) {
-	var option models.Option
-
-	if err := c.ShouldBindJSON(&option); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{
-			"error": "Failed to create option",
-		})
-		return
-	}
+func (ctrl *OptionController) PostOption(ctx context.Context, in *BodyInput[OptionInput]) (*Output[models.Option], error) {
+	option := in.Body.model(uuid.Nil)
 
 	if err := ctrl.Service.CreateOption(&option); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{})
-		return
+		return nil, dbError(err, "option")
 	}
 
-	c.JSON(http.StatusOK, option)
+	return output(option), nil
 }
 
-func (ctrl *OptionController) UpdateOption(c *gin.Context) {
-	var option models.Option
-
-	if err := c.ShouldBindJSON(&option); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{})
-		return
-	}
+func (ctrl *OptionController) UpdateOption(ctx context.Context, in *IDBodyInput[OptionInput]) (*Output[models.Option], error) {
+	option := in.Body.model(in.ID)
 
 	if err := ctrl.Service.UpdateOption(&option); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"error": "Failed to update option",
-		})
-		return
+		return nil, dbError(err, "option")
 	}
 
-	c.JSON(http.StatusOK, option)
+	return ctrl.GetOption(ctx, &IDInput{ID: in.ID})
 }
 
-func (ctrl *OptionController) DeleteOption(c *gin.Context) {
-	err := ctrl.Service.DeleteOption(c.Param("id"))
-
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"error": "Failed to delete option",
-		})
-		return
+func (ctrl *OptionController) DeleteOption(ctx context.Context, in *IDInput) (*struct{}, error) {
+	if err := ctrl.Service.DeleteOption(in.ID); err != nil {
+		return nil, dbError(err, "option")
 	}
 
-	c.JSON(http.StatusOK, "option deleted")
+	return nil, nil
 }
