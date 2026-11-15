@@ -11,7 +11,6 @@ import (
 	"gorm.io/gorm"
 )
 
-// CaseWithProgress is a case together with the user's progress on it.
 type CaseWithProgress struct {
 	Case     models.Case
 	Progress models.UserCaseProgress
