@@ -1,0 +1,26 @@
+#!/bin/sh
+# Fail the commit if any backend Go module's go.mod/go.sum is not tidy.
+# The Docker builds compile each module without go.work, so every module
+# must list all of its own dependencies.
+#
+# Enable once per clone:  git config core.hooksPath .hooks
+
+# Only run when Go sources or module files are part of the commit.
+git diff --cached --name-only --diff-filter=ACMRD | grep -Eq '^backend/.*(\.go|go\.mod|go\.sum)$' || exit 0
+
+root=$(git rev-parse --show-toplevel)
+failed=0
+for mod in "$root"/backend/*/go.mod; do
+  dir=$(dirname "$mod")
+  if ! out=$(cd "$dir" && go mod tidy -diff 2>&1); then
+    echo "$(basename "$dir"): go.mod/go.sum not tidy"
+    echo "$out"
+    echo
+    failed=1
+  fi
+done
+
+if [ "$failed" -ne 0 ]; then
+  echo "Run 'go mod tidy' in the module(s) above and stage the changes."
+  exit 1
+fi
