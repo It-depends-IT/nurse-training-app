@@ -1,0 +1,23 @@
+info:
+  name: Start Case
+  type: http
+  seq: 3
+
+http:
+  method: POST
+  url: "{{courses_base_url}}/modules/:moduleId/cases/:caseId/start"
+  params:
+    - name: moduleId
+      value: 5c97f91d-2978-4341-896b-0cc91e1d2b25
+      type: path
+    - name: caseId
+      value: 633fcbc2-0445-402a-ae79-8107880f108a
+      type: path
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

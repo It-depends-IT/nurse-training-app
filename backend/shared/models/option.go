@@ -7,6 +7,8 @@ type Option struct {
 	QuestionUUID     uuid.UUID  `gorm:"type:uuid;not null" json:"question_uuid"`
 	NextQuestionUUID *uuid.UUID `gorm:"type:uuid" json:"next_question_uuid"`
 	EndsCase         bool       `gorm:"not null;default:false" json:"ends_case"`
+	IsCorrect        bool       `gorm:"not null;default:false" json:"is_correct"`
+	Explanation      *string    `gorm:"type:text" json:"explanation"`
 	Text             *string    `gorm:"type:text" json:"text"`
 	ImageUUID        *uuid.UUID `gorm:"type:uuid" json:"image_uuid"`
 	SortIndex        int32      `gorm:"type:integer;not null" json:"sort_index"`

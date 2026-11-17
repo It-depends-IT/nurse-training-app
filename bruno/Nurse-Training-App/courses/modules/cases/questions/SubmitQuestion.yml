@@ -1,0 +1,32 @@
+info:
+  name: Submit Question
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{courses_base_url}}/modules/:moduleId/cases/:caseId/questions/:questionId/submit"
+  params:
+    - name: moduleId
+      value: 5c97f91d-2978-4341-896b-0cc91e1d2b25
+      type: path
+    - name: caseId
+      value: 633fcbc2-0445-402a-ae79-8107880f108a
+      type: path
+    - name: questionId
+      value: a6a0baac-34ad-479d-bc4e-c62a8a52ae9a
+      type: path
+  body:
+    type: json
+    data: |-
+      {
+        "option_uuid": "33a82882-f089-4370-8f9f-39951825fb28"
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
