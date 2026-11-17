@@ -1,0 +1,27 @@
+name: Build and Push
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+  packages: write
+  id-token: write
+
+jobs:
+  generate-sbom:
+    name: Generate SBOM
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+
+    steps:
+      - name: Generate SBOM
+        uses: it-depends-it/pipelines/generate-sbom@adf57d661c53e6bc3910ce72aacc5372c74d50f1
+
+  create-images:
+    needs: [generate-sbom]
+    uses: it-depends-it/pipelines/.github/workflows/docker.yml@adf57d661c53e6bc3910ce72aacc5372c74d50f1
+    secrets: inherit
