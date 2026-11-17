@@ -7,3 +7,4 @@
 - [ADR-005: Project Structure & Architecture](./ADR/ADR-005.md)
 - [ADR-006: Shift left](./ADR/ADR-006.md)
 - [ADR-007: API](./ADR/ADR-007.md)
+- [ADR-008: Docker Workflows](./ADR/ADR-008.md)
