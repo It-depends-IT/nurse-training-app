@@ -19,9 +19,9 @@ jobs:
 
     steps:
       - name: Generate SBOM
-        uses: it-depends-it/pipelines/generate-sbom@aa9316fadb05eb8a0ff4008faeacc95332a2f132
+        uses: it-depends-it/pipelines/generate-sbom@0fb3e4e156769febcf609bc682c82ab5e106158e
 
   create-images:
     needs: [generate-sbom]
-    uses: it-depends-it/pipelines/.github/workflows/ci.yml@aa9316fadb05eb8a0ff4008faeacc95332a2f132
+    uses: it-depends-it/pipelines/.github/workflows/ci.yml@0fb3e4e156769febcf609bc682c82ab5e106158e
     secrets: inherit
