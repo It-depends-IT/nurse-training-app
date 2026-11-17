@@ -39,7 +39,7 @@ jobs:
 
   build-images:
     needs: [check-go-mod]
-    uses: it-depends-it/pipelines/.github/workflows/build-image.yml@740534871d4ea5f5052213cef3e2986824811198
+    uses: it-depends-it/pipelines/.github/workflows/build-image.yml@69ea1a3593a409ac85cb83dcaebb80dd0b19f4b5
     strategy:
       matrix:
         project:
@@ -54,7 +54,7 @@ jobs:
 
   push-images:
     needs: [check-go-mod, build-images]
-    uses: it-depends-it/pipelines/.github/workflows/push-image.yml@740534871d4ea5f5052213cef3e2986824811198
+    uses: it-depends-it/pipelines/.github/workflows/push-image.yml@69ea1a3593a409ac85cb83dcaebb80dd0b19f4b5
     strategy:
       matrix:
         project:
