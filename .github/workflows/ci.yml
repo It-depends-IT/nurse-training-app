@@ -23,5 +23,5 @@ jobs:
 
   create-images:
     needs: [generate-sbom]
-    uses: it-depends-it/pipelines/.github/workflows/docker.yml@adf57d661c53e6bc3910ce72aacc5372c74d50f1
+    uses: it-depends-it/pipelines/.github/workflows/ci.yml@adf57d661c53e6bc3910ce72aacc5372c74d50f1
     secrets: inherit
