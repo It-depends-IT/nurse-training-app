@@ -91,6 +91,7 @@ services:
     volumes:
       - ./haproxy/haproxy_dev.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
       - ./haproxy/certs:/usr/local/etc/haproxy/certs:ro
+      - ./haproxy/passkey-test.html:/usr/local/etc/haproxy/passkey-test.html:ro
     sysctls:
       - net.ipv4.ip_unprivileged_port_start=0
     depends_on:
