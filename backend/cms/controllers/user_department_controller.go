@@ -1,22 +1,10 @@
 package controllers
 
 import (
+	"backend/cms/dto"
 	"backend/cms/services"
 	"backend/shared/models"
-	"context"
-
-	"github.com/google/uuid"
 )
-
-type UserDepartmentKey struct {
-	UserID       uuid.UUID `path:"userId" doc:"User UUID"`
-	DepartmentID uuid.UUID `path:"departmentId" doc:"Company department UUID"`
-}
-
-type UserDepartmentInput struct {
-	UserUUID       uuid.UUID `json:"user_uuid"`
-	DepartmentUUID uuid.UUID `json:"department_uuid"`
-}
 
 type UserDepartmentController struct {
 	Service *services.UserDepartmentService
@@ -46,7 +34,7 @@ func (ctrl *UserDepartmentController) GetUserDepartmentByID(ctx context.Context,
 	return output(department), nil
 }
 
-func (ctrl *UserDepartmentController) PostUserDepartment(ctx context.Context, in *BodyInput[UserDepartmentInput]) (*Output[models.UserDepartment], error) {
+func (ctrl *UserDepartmentController) PostUserDepartment(in *BodyInput[dto.UserDepartmentInput]) (*Output[models.UserDepartment], error) {
 	department := models.UserDepartment{
 		UserUUID:       in.Body.UserUUID,
 		DepartmentUUID: in.Body.DepartmentUUID,

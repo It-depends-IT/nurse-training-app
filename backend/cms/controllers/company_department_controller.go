@@ -1,27 +1,13 @@
 package controllers
 
 import (
+	"backend/cms/dto"
 	"backend/cms/services"
 	"backend/shared/models"
 	"context"
 
 	"github.com/google/uuid"
 )
-
-type CompanyDepartmentInput struct {
-	Name        *string   `json:"name,omitempty" nullable:"true" maxLength:"255"`
-	Description *string   `json:"description,omitempty" nullable:"true"`
-	CompanyUUID uuid.UUID `json:"company_uuid"`
-}
-
-func (in CompanyDepartmentInput) model(id uuid.UUID) models.CompanyDepartment {
-	return models.CompanyDepartment{
-		UUID:        id,
-		Name:        in.Name,
-		Description: in.Description,
-		CompanyUUID: in.CompanyUUID,
-	}
-}
 
 type CompanyDepartmentController struct {
 	Service *services.CompanyDepartmentService
@@ -51,8 +37,8 @@ func (ctrl *CompanyDepartmentController) GetCompanyDepartment(ctx context.Contex
 	return output(department), nil
 }
 
-func (ctrl *CompanyDepartmentController) PostCompanyDepartment(ctx context.Context, in *BodyInput[CompanyDepartmentInput]) (*Output[models.CompanyDepartment], error) {
-	department := in.Body.model(uuid.Nil)
+func (ctrl *CompanyDepartmentController) PostCompanyDepartment(in *BodyInput[dto.CompanyDepartmentDto]) (*Output[models.CompanyDepartment], error) {
+	department := in.Body.ToModel(uuid.Nil)
 
 	if err := ctrl.Service.CreateCompanyDepartment(permissions(ctx), &department); err != nil {
 		return nil, dbError(err, "company department")
@@ -61,14 +47,14 @@ func (ctrl *CompanyDepartmentController) PostCompanyDepartment(ctx context.Conte
 	return output(department), nil
 }
 
-func (ctrl *CompanyDepartmentController) UpdateCompanyDepartment(ctx context.Context, in *IDBodyInput[CompanyDepartmentInput]) (*Output[models.CompanyDepartment], error) {
-	department := in.Body.model(in.ID)
+func (ctrl *CompanyDepartmentController) UpdateCompanyDepartment(in *IDBodyInput[dto.CompanyDepartmentDto]) (*Output[models.CompanyDepartment], error) {
+	department := in.Body.ToModel(in.ID)
 
 	if err := ctrl.Service.UpdateCompanyDepartment(permissions(ctx), &department); err != nil {
 		return nil, dbError(err, "company department")
 	}
 
-	return ctrl.GetCompanyDepartment(ctx, &IDInput{ID: in.ID})
+	return output(department), nil
 }
 
 func (ctrl *CompanyDepartmentController) DeleteCompanyDepartment(ctx context.Context, in *IDInput) (*struct{}, error) {

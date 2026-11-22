@@ -1,10 +1,9 @@
 package controllers
 
 import (
+	"backend/cms/dto"
 	"backend/cms/services"
 	"backend/shared/models"
-	"backend/shared/models/enums"
-	"context"
 
 	"github.com/google/uuid"
 )
@@ -14,7 +13,7 @@ type UserInput struct {
 	NameLast    *string          `json:"name_last,omitempty" nullable:"true" maxLength:"255"`
 	Email       string           `json:"email" format:"email" maxLength:"255"`
 	Status      enums.UserStatus `json:"status"`
-	CompanyUUID uuid.UUID        `json:"company_uuid" doc:"Can't be changed after the user is created"`
+	CompanyUUID uuid.UUID        `json:"company_uuid"`
 }
 
 func (in UserInput) model(id uuid.UUID) models.User {
@@ -56,8 +55,8 @@ func (ctrl *UserController) GetUser(ctx context.Context, in *IDInput) (*Output[m
 	return output(user), nil
 }
 
-func (ctrl *UserController) PostUser(ctx context.Context, in *BodyInput[UserInput]) (*Output[models.User], error) {
-	user := in.Body.model(uuid.Nil)
+func (ctrl *UserController) PostUser(in *BodyInput[dto.UserDto]) (*Output[models.User], error) {
+	user := in.Body.ToModel(uuid.Nil)
 
 	if err := ctrl.Service.CreateUser(permissions(ctx), &user); err != nil {
 		return nil, dbError(err, "user")
@@ -66,14 +65,14 @@ func (ctrl *UserController) PostUser(ctx context.Context, in *BodyInput[UserInpu
 	return output(user), nil
 }
 
-func (ctrl *UserController) UpdateUser(ctx context.Context, in *IDBodyInput[UserInput]) (*Output[models.User], error) {
-	user := in.Body.model(in.ID)
+func (ctrl *UserController) UpdateUser(in *IDBodyInput[dto.UserDto]) (*Output[models.User], error) {
+	user := in.Body.ToModel(in.ID)
 
 	if err := ctrl.Service.UpdateUser(permissions(ctx), &user); err != nil {
 		return nil, dbError(err, "user")
 	}
 
-	return ctrl.GetUser(ctx, &IDInput{ID: in.ID})
+	return output(user), nil
 }
 
 func (ctrl *UserController) DeleteUser(ctx context.Context, in *IDInput) (*struct{}, error) {
