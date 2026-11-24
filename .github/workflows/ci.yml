@@ -16,16 +16,16 @@ permissions:
 
 jobs:
   check-go-mod:
-    uses: it-depends-it/pipelines/.github/workflows/check-go-mod.yml@b41dabb25b065e5d0de49f89d57d7f4069bdd2b5
+    uses: it-depends-it/pipelines/.github/workflows/check-go-mod.yml@0a1612cf644486428e64b3804ffe13bfb4db2d97
     with:
       directory: backend
 
   image-tags:
-    uses: it-depends-it/pipelines/.github/workflows/image-tags.yml@b41dabb25b065e5d0de49f89d57d7f4069bdd2b5
+    uses: it-depends-it/pipelines/.github/workflows/image-tags.yml@0a1612cf644486428e64b3804ffe13bfb4db2d97
 
   build-images:
     needs: [check-go-mod, image-tags]
-    uses: it-depends-it/pipelines/.github/workflows/build-image.yml@b41dabb25b065e5d0de49f89d57d7f4069bdd2b5
+    uses: it-depends-it/pipelines/.github/workflows/build-image.yml@0a1612cf644486428e64b3804ffe13bfb4db2d97
     strategy:
       matrix:
         project:
@@ -40,7 +40,7 @@ jobs:
 
   push-images:
     needs: [check-go-mod, image-tags, build-images]
-    uses: it-depends-it/pipelines/.github/workflows/push-image.yml@b41dabb25b065e5d0de49f89d57d7f4069bdd2b5
+    uses: it-depends-it/pipelines/.github/workflows/push-image.yml@0a1612cf644486428e64b3804ffe13bfb4db2d97
     strategy:
       matrix:
         project:
