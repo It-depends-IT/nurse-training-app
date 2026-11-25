@@ -16,10 +16,14 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humagin"
 	"github.com/gin-gonic/gin"
+	"github.com/go-webauthn/webauthn/webauthn"
 	"gorm.io/gorm"
 )
 
-const serviceName = "auth"
+const (
+	serviceName           = "auth"
+	webAuthnRPDisplayName = "Nurse Training"
+)
 
 func main() {
 	logger := logging.New(serviceName)
@@ -47,20 +51,31 @@ func main() {
 		os.Exit(1)
 	}
 
-	r := newRouter(db, tokens)
+	webAuthn, err := webauthn.New(&webauthn.Config{
+		RPID:          cfg.WebAuthnRPID,
+		RPDisplayName: webAuthnRPDisplayName,
+		RPOrigins:     cfg.WebAuthnOrigins,
+	})
+	if err != nil {
+		logger.Error("failed to configure webauthn", "error", err)
+		os.Exit(1)
+	}
+
+	r := newRouter(db, tokens, webAuthn)
 
 	if err := r.Run(":" + cfg.Port); err != nil {
 		log.Fatalf("Failed to start server: %v", err)
 	}
 }
 
-func newRouter(db *gorm.DB, tokens *authtoken.Manager) *gin.Engine {
+func newRouter(db *gorm.DB, tokens *authtoken.Manager, webAuthn *webauthn.WebAuthn) *gin.Engine {
 	r := gin.Default()
 
 	api := humagin.New(r, httpapi.Config("Auth API", "0.1.0", "Authentication API", "/api/auth"))
 	auth := huma.NewGroup(api, "/api/auth")
 
 	routes.AuthRoutes(auth, db, tokens)
+	routes.PasskeyRoutes(auth, db, tokens, webAuthn)
 
 	return r
 }

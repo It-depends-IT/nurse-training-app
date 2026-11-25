@@ -24,6 +24,7 @@ var (
 	ErrTOTPEnabled        = errors.New("two-factor authentication is already enabled")
 	ErrTOTPNotEnabled     = errors.New("two-factor authentication is not enabled")
 	ErrTOTPNotSetUp       = errors.New("two-factor authentication has not been set up")
+	ErrTOTPHasPasskeys    = errors.New("remove your passkeys before disabling two-factor authentication")
 )
 
 type RegisterInput struct {
@@ -47,14 +48,16 @@ type TOTPSetup struct {
 }
 
 type AuthService struct {
-	Users  *repositories.UserRepository
-	Tokens *authtoken.Manager
+	Users    *repositories.UserRepository
+	Passkeys *repositories.PasskeyRepository
+	Tokens   *authtoken.Manager
 }
 
-func NewAuthService(users *repositories.UserRepository, tokens *authtoken.Manager) *AuthService {
+func NewAuthService(users *repositories.UserRepository, passkeys *repositories.PasskeyRepository, tokens *authtoken.Manager) *AuthService {
 	return &AuthService{
-		Users:  users,
-		Tokens: tokens,
+		Users:    users,
+		Passkeys: passkeys,
+		Tokens:   tokens,
 	}
 }
 
@@ -210,6 +213,15 @@ func (s *AuthService) DisableTOTP(user models.User, code string) error {
 	}
 	if !totp.Validate(code, *user.TOTPSecret) {
 		return ErrInvalidTOTP
+	}
+
+	// Adding a passkey requires 2FA, so keep it enabled while passkeys exist.
+	passkeys, err := s.Passkeys.CountPasskeys(user.UUID)
+	if err != nil {
+		return err
+	}
+	if passkeys > 0 {
+		return ErrTOTPHasPasskeys
 	}
 
 	return s.Users.UpdateTOTP(user.UUID, nil, false)

@@ -8,6 +8,8 @@ services:
         PORT: 8080
         DATABASE_URL: postgres://${POSTGRES_USER:-nurse}:${POSTGRES_PASSWORD:-nurse}@postgres:5432/${POSTGRES_DB:-nurse_training}?sslmode=disable
         JWT_SECRET: ${JWT_SECRET:-dev-only-insecure-jwt-secret-change-me}
+        WEBAUTHN_RP_ID: ${WEBAUTHN_RP_ID:-localhost}
+        WEBAUTHN_RP_ORIGINS: ${WEBAUTHN_RP_ORIGINS:-https://localhost}
       SEED_DATABASE: ${SEED_DATABASE:-false}
     restart: "no"
     depends_on:
@@ -89,6 +91,7 @@ services:
     volumes:
       - ./haproxy/haproxy_dev.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
       - ./haproxy/certs:/usr/local/etc/haproxy/certs:ro
+      - ./haproxy/passkey-test.html:/usr/local/etc/haproxy/passkey-test.html:ro
     sysctls:
       - net.ipv4.ip_unprivileged_port_start=0
     depends_on:
