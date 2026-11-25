@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Passkey Test</title>
+<style>
+  body { font: 14px system-ui, sans-serif; max-width: 720px; margin: 24px auto; padding: 0 16px; }
+  fieldset { margin-bottom: 12px; }
+  input { margin: 2px 4px 2px 0; }
+  pre { background: #f4f4f4; padding: 8px; white-space: pre-wrap; word-break: break-all; max-height: 320px; overflow: auto; }
+  li button { margin-left: 8px; }
+  #qr svg { width: 200px; height: 200px; display: block; margin-top: 8px; }
+</style>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"
+        integrity="sha384-lQXOAyZwHXE55JFyrOMB7nY2Wv+m5ZWNtJcHrd1rceRQXAYNLak8ukN5TjBTcIwz"
+        crossorigin="anonymous"></script>
+</head>
+<body>
+<h1>Passkey test</h1>
+<p>Dev tool for the auth API. Status: <b id="status">logged out</b></p>
+
+<fieldset>
+  <legend>1. Log in with password</legend>
+  <input id="email" placeholder="email" value="admin@demo-hospital.test">
+  <input id="password" type="password" placeholder="password" value="password123">
+  <button onclick="login()">Log in</button>
+  <span id="twofa" hidden>
+    <input id="loginCode" placeholder="2FA code" size="8">
+    <button onclick="loginTwoFactor()">Submit code</button>
+  </span>
+  <button onclick="logout()">Log out</button>
+</fieldset>
+
+<fieldset>
+  <legend>2. Enable 2FA (required before adding a passkey)</legend>
+  <button onclick="setupTwoFactor()">Generate secret</button>
+  <input id="enableCode" placeholder="code from app" size="12">
+  <button onclick="enableTwoFactor()">Enable 2FA</button>
+  <div id="qr"></div>
+</fieldset>
+
+<fieldset>
+  <legend>3. Add a passkey</legend>
+  <input id="regPassword" type="password" placeholder="password">
+  <input id="regCode" placeholder="2FA code" size="8">
+  <input id="regName" placeholder="name" value="Test passkey">
+  <button onclick="registerPasskey()">Add passkey</button>
+</fieldset>
+
+<fieldset>
+  <legend>4. Your passkeys</legend>
+  <button onclick="listPasskeys()">Refresh</button>
+  <ul id="passkeys"></ul>
+</fieldset>
+
+<fieldset>
+  <legend>5. Log in with a passkey</legend>
+  <button onclick="loginWithPasskey()">Log in with passkey</button>
+</fieldset>
+
+<h3>Log</h3>
+<button onclick="logEl.textContent = ''">Clear</button>
+<pre id="log"></pre>
+
+<script>
+const API = '/api/auth';
+const $ = (id) => document.getElementById(id);
+const logEl = $('log');
+let token = sessionStorage.getItem('token');
+let challengeToken = null;
+
+function log(label, data) {
+  const text = typeof data === 'string' ? data : JSON.stringify(data, null, 2);
+  logEl.textContent = `> ${label}\n${text}\n\n` + logEl.textContent;
+}
+
+function setToken(t, user) {
+  token = t;
+  t ? sessionStorage.setItem('token', t) : sessionStorage.removeItem('token');
+  $('status').textContent = t ? `logged in${user ? ' as ' + user.email : ''}` : 'logged out';
+}
+
+async function api(method, path, body) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (token) headers.Authorization = 'Bearer ' + token;
+  const res = await fetch(API + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  const data = res.status === 204 ? null : await res.json().catch(() => null);
+  log(`${method} ${path} -> ${res.status}`, data ?? '(no body)');
+  if (!res.ok) throw new Error(data?.detail || res.statusText);
+  return data;
+}
+
+// Run an action and report errors in the log instead of the console.
+function action(fn) {
+  return async (...args) => {
+    try { await fn(...args); } catch (e) { log('error', e.message || String(e)); }
+  };
+}
+
+function requireWebAuthn() {
+  if (!window.PublicKeyCredential?.parseCreationOptionsFromJSON) {
+    throw new Error('This browser lacks PublicKeyCredential.parseCreationOptionsFromJSON (needs Chrome 129+, Firefox 119+ or Safari 18.4+)');
+  }
+}
+
+const login = action(async () => {
+  const data = await api('POST', '/login', { email: $('email').value, password: $('password').value });
+  if (data.two_factor_required) {
+    challengeToken = data.challenge_token;
+    $('twofa').hidden = false;
+    $('loginCode').focus();
+    return;
+  }
+  setToken(data.token, data.user);
+});
+
+const loginTwoFactor = action(async () => {
+  const data = await api('POST', '/login/2fa', { challenge_token: challengeToken, code: $('loginCode').value });
+  $('twofa').hidden = true;
+  setToken(data.token, data.user);
+});
+
+const logout = action(async () => {
+  if (token) await api('POST', '/logout').catch(() => {});
+  setToken(null);
+});
+
+const setupTwoFactor = action(async () => {
+  const data = await api('POST', '/2fa/setup');
+  log('add this secret to your authenticator app', `secret: ${data.secret}\nurl:    ${data.url}`);
+  const qrEl = $('qr');
+  qrEl.textContent = 'Secret: ' + data.secret;
+  if (!window.qrcode) {
+    log('qr', 'QR library failed to load (offline?), enter the secret manually');
+    return;
+  }
+  const qr = qrcode(0, 'M');
+  qr.addData(data.url);
+  qr.make();
+  qrEl.insertAdjacentHTML('afterbegin', qr.createSvgTag({ cellSize: 4, margin: 4, scalable: true }));
+  $('enableCode').focus();
+});
+
+const enableTwoFactor = action(async () => {
+  await api('POST', '/2fa/enable', { code: $('enableCode').value });
+  $('qr').replaceChildren();
+  log('2fa', 'enabled');
+});
+
+const registerPasskey = action(async () => {
+  requireWebAuthn();
+  const begin = await api('POST', '/passkeys/register/begin', { password: $('regPassword').value, code: $('regCode').value });
+  const publicKey = PublicKeyCredential.parseCreationOptionsFromJSON(begin.options.publicKey);
+  const credential = await navigator.credentials.create({ publicKey });
+  await api('POST', '/passkeys/register/finish', {
+    challenge_token: begin.challenge_token,
+    name: $('regName').value,
+    credential: credential.toJSON(),
+  });
+  await listPasskeys();
+});
+
+const listPasskeys = action(async () => {
+  const passkeys = await api('GET', '/passkeys');
+  $('passkeys').replaceChildren(...passkeys.map((p) => {
+    const li = document.createElement('li');
+    li.textContent = `${p.name} (created ${p.created}, last used ${p.last_used ?? 'never'})`;
+    const del = document.createElement('button');
+    del.textContent = 'Delete';
+    del.onclick = action(async () => { await api('DELETE', '/passkeys/' + p.uuid); await listPasskeys(); });
+    li.append(del);
+    return li;
+  }));
+});
+
+const loginWithPasskey = action(async () => {
+  requireWebAuthn();
+  const begin = await api('POST', '/passkey/login');
+  const publicKey = PublicKeyCredential.parseRequestOptionsFromJSON(begin.options.publicKey);
+  const credential = await navigator.credentials.get({ publicKey });
+  const data = await api('POST', '/passkey/complete-login', {
+    challenge_token: begin.challenge_token,
+    credential: credential.toJSON(),
+  });
+  setToken(data.token, data.user);
+});
+
+if (token) api('GET', '/me').then((u) => setToken(token, u)).catch(() => setToken(null));
+</script>
+</body>
+</html>

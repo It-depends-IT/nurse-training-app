@@ -7,14 +7,16 @@ services:
       <<: &backend-env
         PORT: 8080
         DATABASE_URL: postgres://${POSTGRES_USER:-nurse}:${POSTGRES_PASSWORD:-nurse}@postgres:5432/${POSTGRES_DB:-nurse_training}?sslmode=disable
-        JWT_SECRET: ${JWT_SECRET:-dev-only-insecure-jwt-secret-change-me}
+        JWT_SECRET: ${JWT_SECRET:-dev-only-insecure-jwt-secret-change-me}"
+        WEBAUTHN_RP_ID: ${WEBAUTHN_RP_ID:-localhost}
+        WEBAUTHN_RP_ORIGINS: ${WEBAUTHN_RP_ORIGINS:-https://localhost}
         RABBITMQ_URL: amqp://${RABBITMQ_USER:-nurse}:${RABBITMQ_PASSWORD:-nurse}@rabbitmq:5672/
         S3_ENDPOINT: http://rustfs:9000
         S3_REGION: us-east-1
         S3_BUCKET: ${S3_BUCKET:-nurse-training}
         S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-nurse-dev}
         S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-nurse-dev-secret}
-        S3_USE_PATH_STYLE: "true"
+        S3_USE_PATH_STYLE: "true
       SEED_DATABASE: ${SEED_DATABASE:-false}
     restart: "no"
     depends_on:
@@ -129,6 +131,7 @@ services:
     volumes:
       - ./haproxy/haproxy_dev.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
       - ./haproxy/certs:/usr/local/etc/haproxy/certs:ro
+      - ./haproxy/passkey-test.html:/usr/local/etc/haproxy/passkey-test.html:ro
     sysctls:
       - net.ipv4.ip_unprivileged_port_start=0
     depends_on:

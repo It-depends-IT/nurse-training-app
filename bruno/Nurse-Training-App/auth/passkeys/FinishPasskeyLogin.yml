@@ -1,0 +1,32 @@
+info:
+  name: Finish Passkey Login
+  type: http
+  seq: 6
+
+http:
+  method: POST
+  url: "{{auth_base_url}}/login/passkey/finish"
+  body:
+    type: json
+    data: |-
+      {
+        "challenge_token": "{{passkey_challenge_token}}",
+        "credential": {}
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.body && res.body.token) {
+          bru.setVar("token", res.body.token);
+          bru.setVar("passkey_challenge_token", "");
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

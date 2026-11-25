@@ -3,6 +3,7 @@ package authtoken
 import (
 	"backend/shared/models"
 	"backend/shared/models/enums"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -19,8 +20,10 @@ const (
 )
 
 const (
-	purposeAccess    = ""
-	purposeTwoFactor = "two_factor"
+	purposeAccess              = ""
+	purposeTwoFactor           = "two_factor"
+	purposePasskeyRegistration = "passkey_registration"
+	purposePasskeyLogin        = "passkey_login"
 )
 
 const MinSecretLength = 32
@@ -33,7 +36,8 @@ var (
 
 type Claims struct {
 	jwt.RegisteredClaims
-	Purpose string `json:"purpose,omitempty"`
+	Purpose string          `json:"purpose,omitempty"`
+	Session json.RawMessage `json:"session,omitempty"`
 }
 
 func (c Claims) UserID() (uuid.UUID, error) {
@@ -63,24 +67,33 @@ func NewManager(db *gorm.DB, secret string) (*Manager, error) {
 }
 
 func (m *Manager) Issue(userID uuid.UUID) (string, Claims, error) {
-	return m.issue(userID, purposeAccess, m.TTL)
+	return m.issue(userID.String(), purposeAccess, nil, m.TTL)
 }
 
 func (m *Manager) IssueTwoFactorChallenge(userID uuid.UUID) (string, Claims, error) {
-	return m.issue(userID, purposeTwoFactor, ChallengeTTL)
+	return m.issue(userID.String(), purposeTwoFactor, nil, ChallengeTTL)
 }
 
-func (m *Manager) issue(userID uuid.UUID, purpose string, ttl time.Duration) (string, Claims, error) {
+func (m *Manager) IssuePasskeyRegistration(userID uuid.UUID, session json.RawMessage) (string, Claims, error) {
+	return m.issue(userID.String(), purposePasskeyRegistration, session, ChallengeTTL)
+}
+
+func (m *Manager) IssuePasskeyLogin(session json.RawMessage) (string, Claims, error) {
+	return m.issue("", purposePasskeyLogin, session, ChallengeTTL)
+}
+
+func (m *Manager) issue(subject, purpose string, session json.RawMessage, ttl time.Duration) (string, Claims, error) {
 	now := time.Now()
 	claims := Claims{
 		RegisteredClaims: jwt.RegisteredClaims{
 			ID:        uuid.NewString(),
 			Issuer:    Issuer,
-			Subject:   userID.String(),
+			Subject:   subject,
 			IssuedAt:  jwt.NewNumericDate(now),
 			ExpiresAt: jwt.NewNumericDate(now.Add(ttl)),
 		},
 		Purpose: purpose,
+		Session: session,
 	}
 
 	token, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(m.Secret)
@@ -96,6 +109,14 @@ func (m *Manager) Verify(token string) (Claims, error) {
 
 func (m *Manager) VerifyTwoFactorChallenge(token string) (Claims, error) {
 	return m.verify(token, purposeTwoFactor)
+}
+
+func (m *Manager) VerifyPasskeyRegistration(token string) (Claims, error) {
+	return m.verify(token, purposePasskeyRegistration)
+}
+
+func (m *Manager) VerifyPasskeyLogin(token string) (Claims, error) {
+	return m.verify(token, purposePasskeyLogin)
 }
 
 func (m *Manager) verify(token, purpose string) (Claims, error) {

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 
 	"github.com/joho/godotenv"
 )
@@ -12,6 +13,10 @@ type Config struct {
 	Port        string
 	DatabaseURL string
 	JWTSecret   string
+
+	WebAuthnRPID    string
+	WebAuthnOrigins []string
+
 	RabbitMQURL string
 	SMTP        SMTPConfig
 	S3          S3Config
@@ -42,6 +47,9 @@ func Load() (Config, error) {
 		Port:        os.Getenv("PORT"),
 		DatabaseURL: os.Getenv("DATABASE_URL"),
 		JWTSecret:   os.Getenv("JWT_SECRET"),
+
+		WebAuthnRPID: os.Getenv("WEBAUTHN_RP_ID"),
+
 		RabbitMQURL: os.Getenv("RABBITMQ_URL"),
 		SMTP: SMTPConfig{
 			Host:     os.Getenv("SMTP_HOST"),
@@ -59,8 +67,20 @@ func Load() (Config, error) {
 		},
 	}
 
+	for _, origin := range strings.Split(os.Getenv("WEBAUTHN_RP_ORIGINS"), ",") {
+		if origin = strings.TrimSpace(origin); origin != "" {
+			cfg.WebAuthnOrigins = append(cfg.WebAuthnOrigins, origin)
+		}
+	}
+
 	if cfg.Port == "" {
 		cfg.Port = "8080"
+	}
+	if cfg.WebAuthnRPID == "" {
+		cfg.WebAuthnRPID = "localhost"
+	}
+	if len(cfg.WebAuthnOrigins) == 0 {
+		cfg.WebAuthnOrigins = []string{"https://localhost"}
 	}
 	if cfg.DatabaseURL == "" {
 		return cfg, fmt.Errorf("DATABASE_URL is not set")
