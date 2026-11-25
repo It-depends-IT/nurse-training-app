@@ -7,6 +7,7 @@ on:
       - develop
     tags:
       - "release-*"
+  pull_request:
 
 permissions:
   contents: read
@@ -16,16 +17,20 @@ permissions:
 
 jobs:
   check-go-mod:
-    uses: it-depends-it/pipelines/.github/workflows/check-go-mod.yml@0a1612cf644486428e64b3804ffe13bfb4db2d97
+    uses: it-depends-it/pipelines/.github/workflows/check-go-mod.yml@ca38cb167b14138e6ff31b17d6ba7db0fe2fbd2e
     with:
       directory: backend
 
+  trivy-fs:
+    uses: it-depends-it/pipelines/.github/workflows/trivy-fs.yml@ca38cb167b14138e6ff31b17d6ba7db0fe2fbd2e
+
   image-tags:
-    uses: it-depends-it/pipelines/.github/workflows/image-tags.yml@0a1612cf644486428e64b3804ffe13bfb4db2d97
+    if: github.event_name == 'push'
+    uses: it-depends-it/pipelines/.github/workflows/image-tags.yml@ca38cb167b14138e6ff31b17d6ba7db0fe2fbd2e
 
   build-images:
-    needs: [check-go-mod, image-tags]
-    uses: it-depends-it/pipelines/.github/workflows/build-image.yml@0a1612cf644486428e64b3804ffe13bfb4db2d97
+    needs: [check-go-mod]
+    uses: it-depends-it/pipelines/.github/workflows/build-image.yml@ca38cb167b14138e6ff31b17d6ba7db0fe2fbd2e
     strategy:
       matrix:
         project:
@@ -38,9 +43,25 @@ jobs:
     with:
       project: ${{ matrix.project }}
 
+  trivy-images:
+    needs: [build-images]
+    uses: it-depends-it/pipelines/.github/workflows/trivy-image.yml@ca38cb167b14138e6ff31b17d6ba7db0fe2fbd2e
+    strategy:
+      fail-fast: false
+      matrix:
+        project:
+          - auth
+          - cms
+          - courses
+          - db-manager
+          - docs
+    with:
+      project: ${{ matrix.project }}
+
   push-images:
-    needs: [check-go-mod, image-tags, build-images]
-    uses: it-depends-it/pipelines/.github/workflows/push-image.yml@0a1612cf644486428e64b3804ffe13bfb4db2d97
+    if: github.event_name == 'push'
+    needs: [check-go-mod, image-tags, build-images, trivy-fs, trivy-images]
+    uses: it-depends-it/pipelines/.github/workflows/push-image.yml@ca38cb167b14138e6ff31b17d6ba7db0fe2fbd2e
     strategy:
       matrix:
         project:
