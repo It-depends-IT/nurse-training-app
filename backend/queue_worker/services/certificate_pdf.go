@@ -4,6 +4,7 @@ import (
 	"backend/shared/models"
 	"bytes"
 	"fmt"
+	"time"
 
 	"codeberg.org/go-pdf/fpdf"
 )
@@ -12,7 +13,7 @@ const certificateFont = "Helvetica"
 
 func renderCertificate(certificate models.ModuleCertificate) ([]byte, error) {
 	pdf := fpdf.New("L", "mm", "A4", "")
-	pdf.SetTitle("Certificate of Completion", true)
+	pdf.SetTitle("Certificaat", true)
 	pdf.SetMargins(0, 0, 0)
 	pdf.SetAutoPageBreak(false, 0)
 	pdf.AddPage()
@@ -40,18 +41,18 @@ func renderCertificate(certificate models.ModuleCertificate) ([]byte, error) {
 	}
 
 	pdf.SetTextColor(31, 78, 121)
-	line(38, "B", 36, 31, "Certificate of Completion")
-	line(66, "", 14, 80, "This certifies that")
+	line(38, "B", 36, 31, "Certificaat")
+	line(66, "", 14, 80, "Dit certificaat wordt uitgereikt aan")
 	line(80, "B", 28, 20, recipientName(*certificate.User))
-	line(102, "", 14, 80, "has successfully completed the module")
+	line(102, "", 14, 80, "voor het met goed gevolg afronden van de module")
 	line(116, "B", 22, 20, moduleTitle(*certificate.Module))
 
 	if issuer := issuerName(*certificate.Module); issuer != "" {
 		line(134, "I", 13, 80, issuer)
 	}
 
-	line(160, "", 12, 60, "Issued on "+certificate.IssuedAt.Format("2 January 2006"))
-	line(172, "", 9, 130, "Certificate ID: "+certificate.UUID.String())
+	line(160, "", 12, 60, "Uitgereikt op "+dutchDate(certificate.IssuedAt))
+	line(172, "", 9, 130, "Certificaatnummer: "+certificate.UUID.String())
 
 	var buf bytes.Buffer
 	if err := pdf.Output(&buf); err != nil {
@@ -76,7 +77,7 @@ func recipientName(user models.User) string {
 
 func moduleTitle(module models.Module) string {
 	if module.Title == nil || *module.Title == "" {
-		return "Untitled module"
+		return "Naamloze module"
 	}
 	return *module.Title
 }
@@ -92,4 +93,13 @@ func issuerName(module models.Module) string {
 		issuer = *department.Name + ", " + issuer
 	}
 	return issuer
+}
+
+var dutchMonths = [...]string{
+	"januari", "februari", "maart", "april", "mei", "juni",
+	"juli", "augustus", "september", "oktober", "november", "december",
+}
+
+func dutchDate(t time.Time) string {
+	return fmt.Sprintf("%d %s %d", t.Day(), dutchMonths[t.Month()-1], t.Year())
 }
