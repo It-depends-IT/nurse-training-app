@@ -7,7 +7,6 @@ on:
       - develop
     tags:
       - "release-*"
-  pull_request:
 
 permissions:
   contents: read
@@ -17,22 +16,21 @@ permissions:
 
 jobs:
   check-go-mod:
-    uses: it-depends-it/pipelines/.github/workflows/check-go-mod.yml@ca38cb167b14138e6ff31b17d6ba7db0fe2fbd2e
+    uses: it-depends-it/pipelines/.github/workflows/check-go-mod.yml@60256e502a854356bb01ae87d1ad9b888f3132ef
     with:
       directory: backend
 
   trivy-fs:
-    uses: it-depends-it/pipelines/.github/workflows/trivy-fs.yml@ca38cb167b14138e6ff31b17d6ba7db0fe2fbd2e
+    uses: it-depends-it/pipelines/.github/workflows/trivy-fs.yml@60256e502a854356bb01ae87d1ad9b888f3132ef
     with:
       severity: LOW,MEDIUM,HIGH,CRITICAL
 
   image-tags:
-    if: github.event_name == 'push'
-    uses: it-depends-it/pipelines/.github/workflows/image-tags.yml@ca38cb167b14138e6ff31b17d6ba7db0fe2fbd2e
+    uses: it-depends-it/pipelines/.github/workflows/image-tags.yml@60256e502a854356bb01ae87d1ad9b888f3132ef
 
   build-images:
     needs: [check-go-mod]
-    uses: it-depends-it/pipelines/.github/workflows/build-image.yml@ca38cb167b14138e6ff31b17d6ba7db0fe2fbd2e
+    uses: it-depends-it/pipelines/.github/workflows/build-image.yml@60256e502a854356bb01ae87d1ad9b888f3132ef
     strategy:
       matrix:
         project:
@@ -47,7 +45,7 @@ jobs:
 
   trivy-images:
     needs: [build-images]
-    uses: it-depends-it/pipelines/.github/workflows/trivy-image.yml@ca38cb167b14138e6ff31b17d6ba7db0fe2fbd2e
+    uses: it-depends-it/pipelines/.github/workflows/trivy-image.yml@60256e502a854356bb01ae87d1ad9b888f3132ef
     strategy:
       fail-fast: false
       matrix:
@@ -62,9 +60,8 @@ jobs:
       severity: LOW,MEDIUM,HIGH,CRITICAL
 
   push-images:
-    if: github.event_name == 'push'
     needs: [check-go-mod, image-tags, build-images, trivy-fs, trivy-images]
-    uses: it-depends-it/pipelines/.github/workflows/push-image.yml@ca38cb167b14138e6ff31b17d6ba7db0fe2fbd2e
+    uses: it-depends-it/pipelines/.github/workflows/push-image.yml@60256e502a854356bb01ae87d1ad9b888f3132ef
     strategy:
       matrix:
         project:

@@ -17,4 +17,7 @@ USER 65532:65532
 ENV PORT=8080
 EXPOSE 8080
 
+HEALTHCHECK --interval=10s --timeout=5s --start-period=15s --retries=3 \
+    CMD ["/app", "healthcheck"]
+
 ENTRYPOINT ["/app"]
