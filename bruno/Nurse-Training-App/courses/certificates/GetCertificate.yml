@@ -1,0 +1,20 @@
+info:
+  name: Get Certificate
+  type: http
+  seq: 2
+
+http:
+  method: GET
+  url: "{{courses_base_url}}/certificates/:id"
+  params:
+    - name: id
+      value: ""
+      type: path
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

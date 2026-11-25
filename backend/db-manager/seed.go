@@ -71,6 +71,7 @@ func seed(db *gorm.DB, logger *slog.Logger) error {
 			Title:              ptr("Basic Life Support"),
 			Description:        ptr("Recognising and responding to cardiac arrest"),
 			EstimatedStudyTime: ptr(int32(45)),
+			CertificateEnabled: true,
 		}
 		theory := models.Theory{
 			UUID:               uuid.New(),

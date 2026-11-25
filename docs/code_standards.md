@@ -13,7 +13,9 @@ backend/
 │   ├── config/             # Environment configuration loading
 │   ├── database/           # DB connection / teardown
 │   ├── logging/            # slog logger factory
-│   └── models/             # GORM models (single source of truth for the schema)
+│   ├── models/             # GORM models (single source of truth for the schema)
+│   ├── queue/              # RabbitMQ topology, messages, publisher and consumer loop
+│   └── storage/            # S3 object storage
 └── <service>/
     ├── Dockerfile
     ├── go.mod              # module backend/<service>, replace backend/shared => ../shared
@@ -301,6 +303,23 @@ settings:
   maxRedirects: 5
   forwardAuthorizationHeader: false
 ```
+
+## Background jobs (`queue_worker`)
+
+Work that shouldn't block a request, such as sending email, goes through RabbitMQ and is handled by the `queue_worker` service.
+
+- Queues, their arguments and message types are declared once in `backend/shared/queue`. Publishers and consumers both declare the topology, so neither depends on the other starting first.
+- Messages are JSON and carry IDs, not data: the worker loads the current state from the database.
+- Handlers must be idempotent, because a message can be delivered more than once. Record progress in the database (e.g. `module_certificates.sent_at`) and skip work that is already done.
+- The worker mirrors the HTTP layering with `consumers/` in place of controllers: a consumer decodes the message, calls a service and acks, requeues (transient errors) or rejects (malformed messages) the delivery. A message that fails 5 times is dead-lettered to `<queue>.dead`.
+- Files are stored in S3 through `backend/shared/storage` and recorded as an `Asset`, whose `path` is the object key. Object keys and asset paths are internal and are never returned to clients; serve files through an endpoint that checks ownership.
+
+### Module certificates
+
+1. A module has `certificate_enabled` (CMS: `PUT /modules/{id}`).
+2. When a user completes the last case of such a module, `courses` creates a `module_certificates` row (at most one per user and module) and publishes a `CertificateMessage` to the `certificates` queue.
+3. `queue_worker` renders the PDF, stores it in S3, links it as the certificate's asset, emails it to the user and sets `sent_at`.
+4. Users list and download their certificates through `GET /api/courses/certificates`.
 
 ## Checklist: adding a new resource
 

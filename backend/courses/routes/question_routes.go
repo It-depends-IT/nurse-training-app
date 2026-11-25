@@ -4,17 +4,25 @@ import (
 	"backend/courses/controllers"
 	"backend/courses/repositories"
 	"backend/courses/services"
+	"log/slog"
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
 	"gorm.io/gorm"
 )
 
-func QuestionRoutes(api huma.API, db *gorm.DB) {
+func QuestionRoutes(
+	api huma.API,
+	db *gorm.DB,
+	publisher services.CertificatePublisher,
+	storage services.CertificateStorage,
+	logger *slog.Logger,
+) {
 	questionRepo := repositories.NewQuestionRepository(db)
 	caseRepo := repositories.NewCaseRepository(db)
 	progressRepo := repositories.NewUserCaseProgressRepository(db)
-	questionService := services.NewQuestionService(questionRepo, caseRepo, progressRepo)
+	certificateService := newCertificateService(db, publisher, storage)
+	questionService := services.NewQuestionService(questionRepo, caseRepo, progressRepo, certificateService, logger)
 	questionController := controllers.NewQuestionController(questionService)
 
 	questions := huma.NewGroup(api, "/modules/{moduleId}/cases/{caseId}/questions")

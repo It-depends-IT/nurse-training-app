@@ -7,8 +7,11 @@ import (
 	"backend/shared/database"
 	"backend/shared/httpapi"
 	"backend/shared/logging"
+	"backend/shared/queue"
+	"backend/shared/storage"
 	"context"
 	"log"
+	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
@@ -47,14 +50,39 @@ func main() {
 		os.Exit(1)
 	}
 
-	r := newRouter(db, tokens)
+	if cfg.RabbitMQURL == "" {
+		logger.Error("failed to load config", "error", "RABBITMQ_URL is not set")
+		os.Exit(1)
+	}
+
+	publisher := queue.NewPublisher(cfg.RabbitMQURL)
+	defer publisher.Close()
+	if err := publisher.Connect(); err != nil {
+		logger.Warn("failed to connect to rabbitmq, retrying on first publish", "error", err)
+	} else {
+		logger.Info("rabbitmq connection established")
+	}
+
+	files, err := storage.New(ctx, cfg.S3)
+	if err != nil {
+		logger.Error("failed to configure storage", "error", err)
+		os.Exit(1)
+	}
+
+	r := newRouter(db, tokens, publisher, files, logger)
 
 	if err := r.Run(":" + cfg.Port); err != nil {
 		log.Fatalf("Failed to start server: %v", err)
 	}
 }
 
-func newRouter(db *gorm.DB, tokens *authtoken.Manager) *gin.Engine {
+func newRouter(
+	db *gorm.DB,
+	tokens *authtoken.Manager,
+	publisher *queue.Publisher,
+	files *storage.Storage,
+	logger *slog.Logger,
+) *gin.Engine {
 	r := gin.Default()
 
 	api := humagin.New(r, httpapi.Config("Courses API", "0.1.0", "Course content API for trainees", "/api/courses"))
@@ -65,7 +93,8 @@ func newRouter(db *gorm.DB, tokens *authtoken.Manager) *gin.Engine {
 	routes.TheoryRoutes(courses, db)
 	routes.CaseRoutes(courses, db)
 	routes.TermRoutes(courses, db)
-	routes.QuestionRoutes(courses, db)
+	routes.QuestionRoutes(courses, db, publisher, files, logger)
+	routes.CertificateRoutes(courses, db, publisher, files)
 
 	return r
 }

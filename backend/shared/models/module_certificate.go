@@ -1,0 +1,22 @@
+package models
+
+import (
+	"time"
+
+	"github.com/google/uuid"
+)
+
+type ModuleCertificate struct {
+	UUID       uuid.UUID  `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"uuid"`
+	UserUUID   uuid.UUID  `gorm:"type:uuid;not null;uniqueIndex:idx_module_certificates_user_module" json:"user_uuid"`
+	ModuleUUID uuid.UUID  `gorm:"type:uuid;not null;uniqueIndex:idx_module_certificates_user_module" json:"module_uuid"`
+	IssuedAt   time.Time  `gorm:"type:timestamp;not null;default:now()" json:"issued_at"`
+	AssetUUID  *uuid.UUID `gorm:"type:uuid" json:"asset_uuid" doc:"The stored PDF. Null until the certificate has been generated."`
+	SentAt     *time.Time `gorm:"type:timestamp" json:"sent_at" doc:"When the certificate was emailed to the user"`
+
+	User   *User   `gorm:"foreignKey:UserUUID;references:UUID;constraint:OnDelete:CASCADE" json:"user,omitempty"`
+	Module *Module `gorm:"foreignKey:ModuleUUID;references:UUID;constraint:OnDelete:CASCADE" json:"module,omitempty"`
+	Asset  *Asset  `gorm:"foreignKey:AssetUUID;references:UUID;constraint:OnDelete:SET NULL" json:"asset,omitempty"`
+}
+
+func (ModuleCertificate) TableName() string { return "module_certificates" }

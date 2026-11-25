@@ -5,6 +5,7 @@ import (
 	"backend/shared/models"
 	"backend/shared/models/enums"
 	"errors"
+	"log/slog"
 	"math/rand/v2"
 	"time"
 
@@ -28,17 +29,23 @@ type QuestionService struct {
 	Repo         *repositories.QuestionRepository
 	CaseRepo     *repositories.CaseRepository
 	ProgressRepo *repositories.UserCaseProgressRepository
+	Certificates *CertificateService
+	Logger       *slog.Logger
 }
 
 func NewQuestionService(
 	repo *repositories.QuestionRepository,
 	caseRepo *repositories.CaseRepository,
 	progressRepo *repositories.UserCaseProgressRepository,
+	certificates *CertificateService,
+	logger *slog.Logger,
 ) *QuestionService {
 	return &QuestionService{
 		Repo:         repo,
 		CaseRepo:     caseRepo,
 		ProgressRepo: progressRepo,
+		Certificates: certificates,
+		Logger:       logger,
 	}
 }
 
@@ -81,6 +88,13 @@ func (s *QuestionService) SubmitQuestion(userId uuid.UUID, moduleId uuid.UUID, c
 	}
 	if err != nil {
 		return SubmitResult{}, err
+	}
+
+	if endsCase {
+		if err := s.Certificates.IssueIfModuleCompleted(userId, moduleId); err != nil {
+			s.Logger.Error("failed to issue module certificate",
+				"error", err, "user_uuid", userId, "module_uuid", moduleId)
+		}
 	}
 
 	progress, err = s.ProgressRepo.GetUserCaseProgress(userId, caseId)

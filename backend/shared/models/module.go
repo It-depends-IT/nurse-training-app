@@ -8,6 +8,7 @@ type Module struct {
 	Title              *string   `gorm:"type:varchar(255)" json:"title"`
 	Description        *string   `gorm:"type:text" json:"description"`
 	EstimatedStudyTime *int32    `gorm:"type:integer" json:"estimated_study_time"`
+	CertificateEnabled bool      `gorm:"not null;default:false" json:"certificate_enabled" doc:"Whether users receive a certificate by email once they complete every case of the module"`
 
 	Department *CompanyDepartment `gorm:"foreignKey:DepartmentUUID;references:UUID;constraint:OnDelete:CASCADE" json:"department,omitempty"`
 }

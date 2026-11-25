@@ -8,6 +8,13 @@ services:
         PORT: 8080
         DATABASE_URL: postgres://${POSTGRES_USER:-nurse}:${POSTGRES_PASSWORD:-nurse}@postgres:5432/${POSTGRES_DB:-nurse_training}?sslmode=disable
         JWT_SECRET: ${JWT_SECRET:-dev-only-insecure-jwt-secret-change-me}
+        RABBITMQ_URL: amqp://${RABBITMQ_USER:-nurse}:${RABBITMQ_PASSWORD:-nurse}@rabbitmq:5672/
+        S3_ENDPOINT: http://rustfs:9000
+        S3_REGION: us-east-1
+        S3_BUCKET: ${S3_BUCKET:-nurse-training}
+        S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-nurse-dev}
+        S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-nurse-dev-secret}
+        S3_USE_PATH_STYLE: "true"
       SEED_DATABASE: ${SEED_DATABASE:-false}
     restart: "no"
     depends_on:
@@ -60,9 +67,42 @@ services:
     depends_on:
       db-manager:
         condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
+      rustfs:
+        condition: service_healthy
     networks:
       - proxy
       - database
+      - queue
+      - storage
+
+  queue_worker:
+    build:
+      context: ./backend
+      dockerfile: queue_worker/Dockerfile.dev
+    environment:
+      <<: *backend-env
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
+      SMTP_FROM: ${SMTP_FROM:-Nurse Training <no-reply@nurse-training.test>}
+      SMTP_TLS: none
+    volumes:
+      - ./backend:/src
+    depends_on:
+      db-manager:
+        condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
+      rustfs:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    networks:
+      - database
+      - queue
+      - storage
+      - mail
 
   docs:
     build:
@@ -117,10 +157,62 @@ services:
     networks:
       - database
 
+  rabbitmq:
+    image: rabbitmq:4.2.9-management-alpine
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-nurse}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-nurse}
+    ports:
+      - "${RABBITMQ_PORT:-5672}:5672"
+      - "15672:15672" # management UI
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 20s
+    networks:
+      - queue
+
+  rustfs:
+    image: rustfs/rustfs:1.0.6
+    environment:
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY_ID:-nurse-dev}
+      RUSTFS_SECRET_KEY: ${S3_SECRET_ACCESS_KEY:-nurse-dev-secret}
+      RUSTFS_CONSOLE_ENABLE: "true"
+    ports:
+      - "9000:9000" # S3 API
+      - "9001:9001" # console
+    volumes:
+      - rustfs-data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:9000/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - storage
+
+  mailpit:
+    image: axllent/mailpit:v1.34.0
+    ports:
+      - "8025:8025" # web UI
+      - "1025:1025" # SMTP
+    networks:
+      - mail
+
 volumes:
   postgres-data:
+  rabbitmq-data:
+  rustfs-data:
 
 networks:
   proxy:
     driver: bridge
   database:
+  queue:
+  storage:
+  mail:

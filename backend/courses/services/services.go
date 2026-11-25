@@ -14,6 +14,7 @@ var (
 	ErrCaseHasNoQuestions = errors.New("case has no start question")
 	ErrNotCurrentQuestion = errors.New("question is not the current question of this case")
 	ErrOptionNotFound     = errors.New("option does not belong to this question")
+	ErrCertificatePending = errors.New("certificate is still being generated")
 )
 
 func notStarted(userId uuid.UUID, caseId uuid.UUID) models.UserCaseProgress {

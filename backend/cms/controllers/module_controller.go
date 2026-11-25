@@ -13,6 +13,7 @@ type ModuleInput struct {
 	Title              *string   `json:"title,omitempty" nullable:"true" maxLength:"255"`
 	Description        *string   `json:"description,omitempty" nullable:"true"`
 	EstimatedStudyTime *int32    `json:"estimated_study_time,omitempty" nullable:"true" minimum:"0"`
+	CertificateEnabled bool      `json:"certificate_enabled,omitempty" default:"false" doc:"Email users a certificate once they complete every case of the module"`
 }
 
 func (in ModuleInput) model(id uuid.UUID) models.Module {
@@ -22,6 +23,7 @@ func (in ModuleInput) model(id uuid.UUID) models.Module {
 		Title:              in.Title,
 		Description:        in.Description,
 		EstimatedStudyTime: in.EstimatedStudyTime,
+		CertificateEnabled: in.CertificateEnabled,
 	}
 }
 
