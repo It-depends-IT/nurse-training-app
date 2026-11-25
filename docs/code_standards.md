@@ -304,9 +304,9 @@ settings:
   forwardAuthorizationHeader: false
 ```
 
-## Background jobs (`queue_worker`)
+## Background jobs (`queue-worker`)
 
-Work that shouldn't block a request, such as sending email, goes through RabbitMQ and is handled by the `queue_worker` service.
+Work that shouldn't block a request, such as sending email, goes through RabbitMQ and is handled by the `queue-worker` service.
 
 - Queues, their arguments and message types are declared once in `backend/shared/queue`. Publishers and consumers both declare the topology, so neither depends on the other starting first.
 - Messages are JSON and carry IDs, not data: the worker loads the current state from the database.
@@ -318,7 +318,7 @@ Work that shouldn't block a request, such as sending email, goes through RabbitM
 
 1. A module has `certificate_enabled` (CMS: `PUT /modules/{id}`).
 2. When a user completes the last case of such a module, `courses` creates a `module_certificates` row (at most one per user and module) and publishes a `CertificateMessage` to the `certificates` queue.
-3. `queue_worker` renders the PDF, stores it in S3, links it as the certificate's asset, emails it to the user and sets `sent_at`.
+3. `queue-worker` renders the PDF, stores it in S3, links it as the certificate's asset, emails it to the user and sets `sent_at`.
 4. Users list and download their certificates through `GET /api/courses/certificates`.
 
 ## Checklist: adding a new resource

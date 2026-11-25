@@ -1,8 +1,8 @@
 package services
 
 import (
-	"backend/queue_worker/mailer"
-	"backend/queue_worker/repositories"
+	"backend/queue-worker/mailer"
+	"backend/queue-worker/repositories"
 	"backend/shared/models"
 	"backend/shared/storage"
 	"context"
@@ -18,7 +18,7 @@ import (
 const (
 	certificateCollection  = "certificates"
 	certificateContentType = "application/pdf"
-	certificateFilename    = "certificate.pdf"
+	certificateFilename    = "certificaat.pdf"
 )
 
 var ErrCertificateNotFound = errors.New("certificate not found")
@@ -127,24 +127,24 @@ func certificateEmail(certificate models.ModuleCertificate, pdf []byte) mailer.M
 	user := *certificate.User
 	title := moduleTitle(*certificate.Module)
 
-	greeting := "Hello"
+	greeting := "Beste cursist"
 	if user.NameFirst != nil {
-		greeting += " " + *user.NameFirst
+		greeting = "Beste " + *user.NameFirst
 	}
 
 	body := strings.Join([]string{
 		greeting + ",",
 		"",
-		fmt.Sprintf("Congratulations on completing the module %q.", title),
-		"Your certificate of completion is attached to this email. You can also find it in your account.",
+		fmt.Sprintf("Gefeliciteerd met het afronden van de module \"%s\".", title),
+		"Uw certificaat vindt u in de bijlage van deze e-mail. U kunt het ook terugvinden in uw account.",
 		"",
-		"Certificate ID: " + certificate.UUID.String(),
+		"Certificaatnummer: " + certificate.UUID.String(),
 	}, "\n")
 
 	return mailer.Message{
 		ToName:    recipientName(user),
 		ToAddress: user.Email,
-		Subject:   "Your certificate for " + title,
+		Subject:   "Uw certificaat voor " + title,
 		Body:      body,
 		Attachments: []mailer.Attachment{{
 			Name:        certificateFilename,

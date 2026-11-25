@@ -1,7 +1,7 @@
 package consumers
 
 import (
-	"backend/queue_worker/services"
+	"backend/queue-worker/services"
 	"backend/shared/queue"
 	"context"
 	"encoding/json"

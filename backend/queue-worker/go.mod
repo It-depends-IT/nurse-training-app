@@ -1,4 +1,4 @@
-module backend/queue_worker
+module backend/queue-worker
 
 go 1.26.10
 

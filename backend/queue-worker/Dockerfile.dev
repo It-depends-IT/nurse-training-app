@@ -1,0 +1,11 @@
+FROM golang:1.26-alpine
+
+RUN go install github.com/air-verse/air@v1.62.0
+
+WORKDIR /src
+
+COPY shared/go.mod shared/go.sum ./shared/
+COPY queue-worker/go.mod queue-worker/go.sum ./queue-worker/
+RUN cd queue-worker && go mod download
+
+CMD ["air", "-c", "queue-worker/.air.toml"]

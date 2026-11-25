@@ -1,10 +1,10 @@
 package main
 
 import (
-	"backend/queue_worker/consumers"
-	"backend/queue_worker/mailer"
-	"backend/queue_worker/repositories"
-	"backend/queue_worker/services"
+	"backend/queue-worker/consumers"
+	"backend/queue-worker/mailer"
+	"backend/queue-worker/repositories"
+	"backend/queue-worker/services"
 	"backend/shared/config"
 	"backend/shared/database"
 	"backend/shared/logging"
@@ -17,7 +17,7 @@ import (
 	"syscall"
 )
 
-const serviceName = "queue_worker"
+const serviceName = "queue-worker"
 
 func main() {
 	logger := logging.New(serviceName)

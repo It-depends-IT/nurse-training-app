@@ -73,7 +73,7 @@ func (s *CertificateService) GetCertificateFile(ctx context.Context, userId uuid
 	}
 
 	file := CertificateFile{
-		Filename:    "certificate.pdf",
+		Filename:    "certificaat.pdf",
 		ContentType: "application/pdf",
 		Data:        data,
 	}

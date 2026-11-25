@@ -34,7 +34,7 @@ jobs:
           - courses
           - db-manager
           - docs
-          - queue_worker
+          - queue-worker
     secrets: inherit
     with:
       project: ${{ matrix.project }}
@@ -50,7 +50,7 @@ jobs:
           - courses
           - db-manager
           - docs
-          - queue_worker
+          - queue-worker
     secrets: inherit
     with:
       project: ${{ matrix.project }}

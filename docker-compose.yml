@@ -77,10 +77,10 @@ services:
       - queue
       - storage
 
-  queue_worker:
+  queue-worker:
     build:
       context: ./backend
-      dockerfile: queue_worker/Dockerfile.dev
+      dockerfile: queue-worker/Dockerfile.dev
     environment:
       <<: *backend-env
       SMTP_HOST: mailpit

@@ -6,6 +6,6 @@ use (
 	./courses
 	./db-manager
 	./docs
-	./queue_worker
+	./queue-worker
 	./shared
 )

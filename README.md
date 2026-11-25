@@ -22,7 +22,7 @@ is enough).
 |----------|------------------------|------------------------------------------------------------------|
 | RabbitMQ | http://localhost:15672 | Message queue management UI (`nurse` / `nurse`)                  |
 | RustFS   | http://localhost:9001  | S3-compatible storage console (`nurse-dev` / `nurse-dev-secret`) |
-| Mailpit  | http://localhost:8025  | Catches every email sent by `queue_worker`                       |
+| Mailpit  | http://localhost:8025  | Catches every email sent by `queue-worker`                       |
 
 Set `SEED_DATABASE=true` to get a demo module with certificates enabled: log in as
 `nurse@demo-hospital.test` (`password123`), finish the "Unresponsive patient" case and
