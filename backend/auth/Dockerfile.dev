@@ -13,7 +13,9 @@ WORKDIR /src
 
 COPY --chown=app:app shared/go.mod shared/go.sum ./shared/
 COPY --chown=app:app auth/go.mod auth/go.sum ./auth/
-RUN cd auth && go mod download
+WORKDIR /src/auth
+RUN go mod download
+WORKDIR /src
 
 ENV PORT=8080
 EXPOSE 8080

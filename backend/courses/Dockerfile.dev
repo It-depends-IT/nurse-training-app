@@ -13,7 +13,9 @@ WORKDIR /src
 
 COPY --chown=app:app shared/go.mod shared/go.sum ./shared/
 COPY --chown=app:app courses/go.mod courses/go.sum ./courses/
-RUN cd courses && go mod download
+WORKDIR /src/courses
+RUN go mod download
+WORKDIR /src
 
 ENV PORT=8080
 EXPOSE 8080
