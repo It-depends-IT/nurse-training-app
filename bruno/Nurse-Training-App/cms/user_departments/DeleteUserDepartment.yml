@@ -6,6 +6,13 @@ info:
 http:
   method: DELETE
   url: "{{cms_base_url}}/user-departments/:userId/:departmentId"
+  params:
+    - name: userId
+      value: ""
+      type: path
+    - name: departmentId
+      value: ""
+      type: path
   auth: inherit
 
 settings:

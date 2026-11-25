@@ -5,9 +5,9 @@ info:
 
 http:
   method: GET
-  url: "{{courses_base_url}}/certificates/:id/download"
+  url: "{{courses_base_url}}/certificates/:certificateId/download"
   params:
-    - name: id
+    - name: certificateId
       value: ""
       type: path
   auth: inherit

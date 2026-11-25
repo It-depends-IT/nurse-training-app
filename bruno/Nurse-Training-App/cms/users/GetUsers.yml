@@ -1,5 +1,5 @@
 info:
-  name: Users
+  name: Get Users
   type: http
   seq: 1
 

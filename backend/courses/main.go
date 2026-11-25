@@ -10,7 +10,6 @@ import (
 	"backend/shared/queue"
 	"backend/shared/storage"
 	"context"
-	"log"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -72,7 +71,8 @@ func main() {
 	r := newRouter(db, tokens, publisher, files, logger)
 
 	if err := r.Run(":" + cfg.Port); err != nil {
-		log.Fatalf("Failed to start server: %v", err)
+		logger.Error("failed to start server", "error", err)
+		os.Exit(1)
 	}
 }
 

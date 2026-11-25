@@ -1,11 +1,10 @@
 package models
 
 import (
+	"backend/shared/models/enums"
 	"time"
 
 	"github.com/google/uuid"
-
-	"backend/shared/models/enums"
 )
 
 type User struct {

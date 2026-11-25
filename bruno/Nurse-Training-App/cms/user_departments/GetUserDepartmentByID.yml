@@ -1,11 +1,18 @@
 info:
-  name: Get User Department
+  name: Get User Department By ID
   type: http
-  seq: 3
+  seq: 2
 
 http:
   method: GET
   url: "{{cms_base_url}}/user-departments/:userId/:departmentId"
+  params:
+    - name: userId
+      value: ""
+      type: path
+    - name: departmentId
+      value: ""
+      type: path
   auth: inherit
 
 settings:

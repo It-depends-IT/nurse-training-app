@@ -1,6 +1,9 @@
 package main
 
 import (
+	"backend/shared/models"
+	"backend/shared/models/enums"
+	"backend/shared/password"
 	"fmt"
 	"log/slog"
 	"time"
@@ -8,10 +11,6 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
-
-	"backend/shared/models"
-	"backend/shared/models/enums"
-	"backend/shared/password"
 )
 
 // seedPassword is the password of every seeded user. Only for local development.

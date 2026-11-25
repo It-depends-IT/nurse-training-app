@@ -1,9 +1,9 @@
 package models
 
 import (
-	"github.com/google/uuid"
-
 	"backend/shared/models/enums"
+
+	"github.com/google/uuid"
 )
 
 type Question struct {
