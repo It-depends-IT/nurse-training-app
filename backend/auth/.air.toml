@@ -1,9 +1,9 @@
 root = "."
-tmp_dir = "auth/tmp"
+tmp_dir = "/tmp/air"
 
 [build]
-  cmd = "cd auth && go build -o ./tmp/app ."
-  bin = "./auth/tmp/app"
+  cmd = "cd auth && go build -o /tmp/air/app ."
+  bin = "/tmp/air/app"
   include_dir = ["auth", "shared"]
   include_ext = ["go"]
   exclude_dir = ["auth/tmp"]

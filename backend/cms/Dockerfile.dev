@@ -1,11 +1,18 @@
 FROM golang:1.26-alpine
 
+RUN addgroup -S app \
+ && adduser -S -G app app \
+ && mkdir -p /src \
+ && chown -R app:app /go /src
+
+USER app
+
 RUN go install github.com/air-verse/air@v1.62.0
 
 WORKDIR /src
 
-COPY shared/go.mod shared/go.sum ./shared/
-COPY cms/go.mod cms/go.sum ./cms/
+COPY --chown=app:app shared/go.mod shared/go.sum ./shared/
+COPY --chown=app:app cms/go.mod cms/go.sum ./cms/
 RUN cd cms && go mod download
 
 ENV PORT=8080

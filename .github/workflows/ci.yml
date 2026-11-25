@@ -23,6 +23,8 @@ jobs:
 
   trivy-fs:
     uses: it-depends-it/pipelines/.github/workflows/trivy-fs.yml@ca38cb167b14138e6ff31b17d6ba7db0fe2fbd2e
+    with:
+      severity: LOW,MEDIUM,HIGH,CRITICAL
 
   image-tags:
     if: github.event_name == 'push'
@@ -57,6 +59,7 @@ jobs:
           - docs
     with:
       project: ${{ matrix.project }}
+      severity: LOW,MEDIUM,HIGH,CRITICAL
 
   push-images:
     if: github.event_name == 'push'
