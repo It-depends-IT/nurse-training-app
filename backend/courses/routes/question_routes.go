@@ -42,8 +42,9 @@ func QuestionRoutes(
 		Method:      http.MethodPost,
 		Path:        "/{questionId}/submit",
 		Summary:     "Answer the current question",
-		Description: "Answers the current question with one of its options. A wrong answer ends the case immediately, " +
-			"with an explanation of why it is wrong. A correct answer leads to the next question or completes the case. " +
+		Description: "Answers the current question with one of its options. A wrong answer fails the case immediately, " +
+			"with an explanation of why it is wrong; start the case again to retry it. " +
+			"A correct answer leads to the next question or completes the case. " +
 			"Responds with 409 when the question is not the current one.",
 		Errors: []int{http.StatusNotFound, http.StatusConflict, http.StatusUnprocessableEntity},
 	}, questionController.SubmitQuestion)

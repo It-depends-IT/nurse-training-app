@@ -53,9 +53,12 @@ services:
     depends_on:
       db-manager:
         condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
     networks:
       - proxy
       - database
+      - queue
 
   courses:
     build:

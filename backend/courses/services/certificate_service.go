@@ -110,7 +110,7 @@ func (s *CertificateService) IssueIfModuleCompleted(userId uuid.UUID, moduleId u
 		UUID:       uuid.New(),
 		UserUUID:   userId,
 		ModuleUUID: moduleId,
-		IssuedAt:   time.Now(),
+		IssuedAt:   time.Now().UTC(),
 	}
 
 	created, err := s.Repo.CreateCertificate(&certificate)

@@ -60,6 +60,7 @@ func (repo *UserCaseProgressRepository) StartUserCaseProgress(userId uuid.UUID, 
 			)},
 			{Column: clause.Column{Name: "started_at"}, Value: gorm.Expr("COALESCE(user_case_progress.started_at, excluded.started_at)")},
 			{Column: clause.Column{Name: "current_question_uuid"}, Value: gorm.Expr("excluded.current_question_uuid")},
+			{Column: clause.Column{Name: "completed_at"}, Value: nil},
 		},
 		Where: clause.Where{Exprs: []clause.Expression{
 			clause.Expr{SQL: "user_case_progress.status <> ?", Vars: []any{enums.CaseStatusCompleted}},
@@ -77,6 +78,14 @@ func (repo *UserCaseProgressRepository) MoveUserCaseProgress(userId uuid.UUID, c
 func (repo *UserCaseProgressRepository) CompleteUserCaseProgress(userId uuid.UUID, caseId uuid.UUID, fromQuestionId uuid.UUID, completedAt time.Time) error {
 	return repo.advance(userId, caseId, fromQuestionId, map[string]any{
 		"status":                enums.CaseStatusCompleted,
+		"completed_at":          completedAt,
+		"current_question_uuid": nil,
+	})
+}
+
+func (repo *UserCaseProgressRepository) FailUserCaseProgress(userId uuid.UUID, caseId uuid.UUID, fromQuestionId uuid.UUID, completedAt time.Time) error {
+	return repo.advance(userId, caseId, fromQuestionId, map[string]any{
+		"status":                enums.CaseStatusFailed,
 		"completed_at":          completedAt,
 		"current_question_uuid": nil,
 	})

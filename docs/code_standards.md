@@ -340,7 +340,7 @@ Every API is served under `/api/<service>`, which is how HAProxy routes requests
 ## Configuration
 
 - Configuration comes from environment variables, loaded through `backend/shared/config` (which also reads `.env` files for local development). Add new variables to `config.Config`, `.env.example` and `docker-compose.yml`.
-- `config.Load()` only fails on `DATABASE_URL` or malformed values. Each service checks what it needs itself: `authtoken.NewManager` requires a `JWT_SECRET` of at least 32 characters, `storage.New` requires `S3_BUCKET`, and `courses` and `queue-worker` check `RABBITMQ_URL` and SMTP settings in `main.go`.
+- `config.Load()` only fails on `DATABASE_URL` or malformed values. Each service checks what it needs itself: `authtoken.NewManager` requires a `JWT_SECRET` of at least 32 characters, `storage.New` requires `S3_BUCKET`, and `cms`, `courses` and `queue-worker` check `RABBITMQ_URL` and SMTP settings in `main.go`.
 - Optional variables have defaults (`PORT` defaults to `8080`, `SMTP_PORT` to `587`, `S3_REGION` to `us-east-1`).
 - Never hard-code credentials or connection strings.
 
@@ -457,8 +457,8 @@ Work that shouldn't block a request, such as sending email, goes through RabbitM
 
 ### Module certificates
 
-1. A module has `certificate_enabled` (CMS: `PUT /modules/{id}`).
-2. When a user completes the last case of such a module, `courses` creates a `module_certificates` row (at most one per user and module) and publishes a `CertificateMessage` to the `certificates` queue.
+1. A module has `certificate_enabled` (CMS: `PUT /modules/{id}`). Enabling it only affects users who complete the module from then on, unless the request sets `issue_existing_certificates`: then `cms` also issues certificates (steps 2–3) to users who already completed it.
+2. A case is `COMPLETED` when it was passed and `FAILED` when a wrong answer ended it; a failed case is retried by starting it again. When a user completes the last case of such a module, `courses` creates a `module_certificates` row (at most one per user and module) and publishes a `CertificateMessage` to the `certificates` queue.
 3. `queue-worker` renders the PDF (in Dutch), stores it in S3, links it as the certificate's asset, emails it to the user and sets `sent_at`.
 4. Users list their certificates through `GET /api/courses/certificates` and download the PDF through `GET /api/courses/certificates/{certificateId}/download`, which responds `409` while the PDF is still being generated.
 

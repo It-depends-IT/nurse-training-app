@@ -5,11 +5,22 @@ import (
 	"bytes"
 	"fmt"
 	"time"
+	_ "time/tzdata"
 
 	"codeberg.org/go-pdf/fpdf"
 )
 
 const certificateFont = "Helvetica"
+
+var certificateLocation = mustLoadLocation("Europe/Amsterdam")
+
+func mustLoadLocation(name string) *time.Location {
+	location, err := time.LoadLocation(name)
+	if err != nil {
+		panic(fmt.Sprintf("load time zone %s: %v", name, err))
+	}
+	return location
+}
 
 func renderCertificate(certificate models.ModuleCertificate) ([]byte, error) {
 	pdf := fpdf.New("L", "mm", "A4", "")
@@ -101,5 +112,6 @@ var dutchMonths = [...]string{
 }
 
 func dutchDate(t time.Time) string {
+	t = t.In(certificateLocation)
 	return fmt.Sprintf("%d %s %d", t.Day(), dutchMonths[t.Month()-1], t.Year())
 }

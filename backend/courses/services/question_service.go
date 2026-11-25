@@ -77,9 +77,13 @@ func (s *QuestionService) SubmitQuestion(userId uuid.UUID, moduleId uuid.UUID, c
 	}
 
 	endsCase := !option.IsCorrect || option.EndsCase || option.NextQuestionUUID == nil
-	if endsCase {
+	passed := endsCase && option.IsCorrect
+	switch {
+	case !option.IsCorrect:
+		err = s.ProgressRepo.FailUserCaseProgress(userId, caseId, questionId, time.Now())
+	case endsCase:
 		err = s.ProgressRepo.CompleteUserCaseProgress(userId, caseId, questionId, time.Now())
-	} else {
+	default:
 		err = s.ProgressRepo.MoveUserCaseProgress(userId, caseId, questionId, *option.NextQuestionUUID)
 	}
 	if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -90,7 +94,7 @@ func (s *QuestionService) SubmitQuestion(userId uuid.UUID, moduleId uuid.UUID, c
 		return SubmitResult{}, err
 	}
 
-	if endsCase {
+	if passed {
 		if err := s.Certificates.IssueIfModuleCompleted(userId, moduleId); err != nil {
 			s.Logger.Error("failed to issue module certificate",
 				"error", err, "user_uuid", userId, "module_uuid", moduleId)
@@ -136,6 +140,8 @@ func (s *QuestionService) getProgressInCase(userId uuid.UUID, moduleId uuid.UUID
 	switch {
 	case progress.Status == enums.CaseStatusCompleted:
 		return models.UserCaseProgress{}, ErrCaseCompleted
+	case progress.Status == enums.CaseStatusFailed:
+		return models.UserCaseProgress{}, ErrCaseFailed
 	case !inProgress(progress):
 		return models.UserCaseProgress{}, ErrCaseNotStarted
 	}

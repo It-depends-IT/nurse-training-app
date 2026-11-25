@@ -43,8 +43,6 @@ func (repo *CertificateRepository) GetCertificateWithAsset(userId uuid.UUID, id 
 	return certificate, err
 }
 
-// IsModuleCompleted reports whether the user has completed every case of the
-// module. A module without cases is never completed.
 func (repo *CertificateRepository) IsModuleCompleted(userId uuid.UUID, moduleId uuid.UUID) (bool, error) {
 	var counts struct {
 		Total     int64

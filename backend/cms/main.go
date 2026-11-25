@@ -7,7 +7,9 @@ import (
 	"backend/shared/database"
 	"backend/shared/httpapi"
 	"backend/shared/logging"
+	"backend/shared/queue"
 	"context"
+	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
@@ -46,7 +48,20 @@ func main() {
 		os.Exit(1)
 	}
 
-	r := newRouter(db, tokens)
+	if cfg.RabbitMQURL == "" {
+		logger.Error("failed to load config", "error", "RABBITMQ_URL is not set")
+		os.Exit(1)
+	}
+
+	publisher := queue.NewPublisher(cfg.RabbitMQURL)
+	defer publisher.Close()
+	if err := publisher.Connect(); err != nil {
+		logger.Warn("failed to connect to rabbitmq, retrying on first publish", "error", err)
+	} else {
+		logger.Info("rabbitmq connection established")
+	}
+
+	r := newRouter(db, tokens, publisher, logger)
 
 	if err := r.Run(":" + cfg.Port); err != nil {
 		logger.Error("failed to start server", "error", err)
@@ -54,7 +69,7 @@ func main() {
 	}
 }
 
-func newRouter(db *gorm.DB, tokens *authtoken.Manager) *gin.Engine {
+func newRouter(db *gorm.DB, tokens *authtoken.Manager, publisher *queue.Publisher, logger *slog.Logger) *gin.Engine {
 	r := gin.Default()
 
 	api := humagin.New(r, httpapi.Config("CMS API", "0.1.0", "Content management API", "/api/cms"))
@@ -66,7 +81,7 @@ func newRouter(db *gorm.DB, tokens *authtoken.Manager) *gin.Engine {
 	routes.CaseRoutes(cms, db)
 	routes.CompanyDepartmentRoutes(cms, db)
 	routes.CompanyRoutes(cms, db)
-	routes.ModuleRoutes(cms, db)
+	routes.ModuleRoutes(cms, db, publisher, logger)
 	routes.OptionRoutes(cms, db)
 	routes.QuestionRoutes(cms, db)
 	routes.TermRoutes(cms, db)
