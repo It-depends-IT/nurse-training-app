@@ -15,4 +15,6 @@ FROM gcr.io/distroless/static-debian12:nonroot AS runtime
 COPY --from=build /out/app /app
 USER 65532:65532
 
+HEALTHCHECK NONE
+
 ENTRYPOINT ["/app"]
