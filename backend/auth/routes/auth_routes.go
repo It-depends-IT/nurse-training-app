@@ -14,7 +14,8 @@ import (
 
 func AuthRoutes(api huma.API, db *gorm.DB, tokens *authtoken.Manager) {
 	userRepo := repositories.NewUserRepository(db)
-	authService := services.NewAuthService(userRepo, tokens)
+	passkeyRepo := repositories.NewPasskeyRepository(db)
+	authService := services.NewAuthService(userRepo, passkeyRepo, tokens)
 	authController := controllers.NewAuthController(authService)
 
 	public := huma.NewGroup(api)
@@ -94,7 +95,7 @@ func AuthRoutes(api huma.API, db *gorm.DB, tokens *authtoken.Manager) {
 		Method:        http.MethodPost,
 		Path:          "/2fa/disable",
 		Summary:       "Disable 2FA",
-		Description:   "Requires a current code.",
+		Description:   "Requires a current code. Not allowed while the user has passkeys.",
 		DefaultStatus: http.StatusNoContent,
 		Errors:        []int{http.StatusConflict, http.StatusUnprocessableEntity},
 	}, authController.DisableTOTP)
