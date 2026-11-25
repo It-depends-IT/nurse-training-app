@@ -55,7 +55,6 @@ jobs:
           - docs
     with:
       project: ${{ matrix.project }}
-      severity: LOW,MEDIUM,HIGH,CRITICAL
 
   push-images:
     needs: [check-go-mod, image-tags, build-images, trivy-fs, trivy-images]
