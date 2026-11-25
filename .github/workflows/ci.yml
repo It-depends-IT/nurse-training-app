@@ -22,8 +22,6 @@ jobs:
 
   trivy-fs:
     uses: it-depends-it/pipelines/.github/workflows/trivy-fs.yml@60256e502a854356bb01ae87d1ad9b888f3132ef
-    with:
-      severity: LOW,MEDIUM,HIGH,CRITICAL
 
   image-tags:
     uses: it-depends-it/pipelines/.github/workflows/image-tags.yml@60256e502a854356bb01ae87d1ad9b888f3132ef
