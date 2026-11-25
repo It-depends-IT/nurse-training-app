@@ -1,4 +1,3 @@
-// Package mailer sends email over SMTP.
 package mailer
 
 import (
