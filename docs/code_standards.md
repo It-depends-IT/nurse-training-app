@@ -10,16 +10,30 @@ Each service is its own Go module inside the `backend/` workspace (`backend/go.w
 backend/
 ├── go.work                 # Workspace including every service + shared
 ├── shared/                 # Code shared between services
+│   ├── authtoken/          # JWT issuing, verification and revocation
 │   ├── config/             # Environment configuration loading
 │   ├── database/           # DB connection / teardown
+│   ├── httpapi/            # Huma config (OpenAPI) and the auth middleware
 │   ├── logging/            # slog logger factory
 │   ├── models/             # GORM models (single source of truth for the schema)
+│   │   └── enums/          # Postgres enum types
+│   ├── password/           # Password hashing
+│   ├── queue/              # RabbitMQ topology, messages, publisher and consumer loop
+│   ├── storage/            # S3 object storage
 │   └── rbac/               # Resolves a user's effective permissions from their roles
+├── auth/                   # Registration, login, 2FA, passkeys
+├── cms/                    # Content management (CRUD for every resource)
+├── courses/                # Course content and progress for trainees
+├── queue-worker/           # Background jobs (see "Background jobs")
+├── db-manager/             # Runs migrations and the optional seed, then exits
+├── docs/                   # Swagger UI combining the OpenAPI specs of all services
 └── <service>/
-    ├── Dockerfile
+    ├── Dockerfile          # Production image
+    ├── Dockerfile.dev      # Development image with hot reload (air)
+    ├── .air.toml
     ├── go.mod              # module backend/<service>, replace backend/shared => ../shared
     ├── main.go             # Bootstrapping only
-    ├── routes/             # Route registration + dependency wiring
+    ├── routes/             # Dependency wiring + operation registration
     ├── controllers/        # HTTP layer
     ├── services/           # Business logic
     └── repositories/       # Database access
@@ -27,6 +41,7 @@ backend/
 
 - The module name is `backend/<service>`; the shared module is referenced as `backend/shared` with a `replace` directive pointing to `../shared`.
 - One file per resource per layer, named `<resource>_<layer>.go`, e.g. `case_controller.go`, `case_service.go`, `case_repository.go`, `case_routes.go`.
+- Helpers shared by one layer live in a file named after the package: `controllers/controllers.go` (input/output types, error mapping), `repositories/repositories.go` (query helpers), `services/services.go` (sentinel errors, small helpers).
 - Package names match their directory: `routes`, `controllers`, `services`, `repositories`.
 
 ## Layered architecture
@@ -37,18 +52,18 @@ Requests flow strictly through four layers. A layer only talks to the layer dire
 routes  →  controllers  →  services  →  repositories  →  database (GORM)
 ```
 
-| Layer        | Responsibility | Must not |
-| ------------ | -------------- | -------- |
-| Routes       | Construct the dependency chain for a resource and register its endpoints | Contain request handling logic |
-| Controllers  | Parse and validate request input, call the service, map results/errors to HTTP responses | Access the database or `gorm.DB` directly |
-| Services     | Business logic and orchestration | Know about Gin / HTTP |
-| Repositories | Execute queries via GORM and return models | Contain business rules or HTTP concerns |
+| Layer        | Responsibility                                                                 | Must not                                  |
+| ------------ | ------------------------------------------------------------------------------ | ----------------------------------------- |
+| Routes       | Construct the dependency chain for a resource and register its Huma operations | Contain request handling logic            |
+| Controllers  | Map typed Huma input to service calls and service results/errors to responses  | Access the database or `gorm.DB` directly |
+| Services     | Business logic and orchestration                                               | Know about Huma, Gin or HTTP status codes |
+| Repositories | Execute queries via GORM and return models                                     | Contain business rules or HTTP concerns   |
 
 Even when a service method is a pure pass-through to the repository, it still exists, so business logic has a clear place to live later.
 
 ### Struct and constructor pattern
 
-Every layer component is a struct holding its dependency in an exported field, created through a `New<Name>` constructor that returns a pointer.
+Every layer component is a struct holding its dependencies in exported fields, created through a `New<Name>` constructor that returns a pointer.
 
 ```go
 type CaseRepository struct {
@@ -62,38 +77,65 @@ func NewCaseRepository(db *gorm.DB) *CaseRepository {
 }
 ```
 
-| Layer      | Type name           | Dependency field          | Receiver name |
-| ---------- | ------------------- | ------------------------- | ------------- |
-| Repository | `<Resource>Repository` | `DB *gorm.DB`          | `repo`        |
-| Service    | `<Resource>Service`    | `Repo *repositories.<Resource>Repository` | `s` |
-| Controller | `<Resource>Controller` | `Service *services.<Resource>Service`     | `ctrl` |
+| Layer      | Type name              | Dependency field                          | Receiver name |
+| ---------- | ---------------------- | ----------------------------------------- | ------------- |
+| Repository | `<Resource>Repository` | `DB *gorm.DB`                             | `repo`        |
+| Service    | `<Resource>Service`    | `Repo *repositories.<Resource>Repository` | `s`           |
+| Controller | `<Resource>Controller` | `Service *services.<Resource>Service`     | `ctrl`        |
+| Consumer   | `<Resource>Consumer`   | `Service *services.<Resource>Service`     | `consumer`    |
 
-Controller receivers use `ctrl` so that `c` stays reserved for `*gin.Context`.
+- A service that needs more than its own repository gets one field per dependency, named after it: `ProgressRepo`, `ModuleRepo`, `Certificates`, `Tokens`, `Logger`.
+- Dependencies on infrastructure outside the service (queue publisher, object storage) are small interfaces declared in the `services` package that uses them (`CertificatePublisher`, `CertificateStorage`), so the service doesn't depend on the concrete client.
+- Constructors with many parameters put each parameter on its own line.
 
 ## Routes
 
-- One exported function per resource: `<Resource>Routes(r *gin.Engine, db *gorm.DB)`.
-- The function wires repository → service → controller, creates a route group and registers handlers.
-- Nested resources are expressed in the path: cases belong to a module, so they live under `/modules/:moduleId/cases`.
-- Path parameters are named `<resource>Id` (`:moduleId`, `:caseId`) — never a bare `:id`, so nested routes stay unambiguous.
+- One exported function per resource: `<Resource>Routes(api huma.API, db *gorm.DB, ...)`. Extra dependencies (token manager, publisher, storage, logger) are added as parameters.
+- The function wires repository → service → controller, creates a `huma.NewGroup` for the resource, tags it and registers each operation with `huma.Register`.
+- When several route files need the same service, build it in one unexported helper (`newCertificateService`) instead of duplicating the wiring.
 
 ```go
-func CaseRoutes(r *gin.Engine, db *gorm.DB) {
+func CaseRoutes(api huma.API, db *gorm.DB) {
 	caseRepo := repositories.NewCaseRepository(db)
-
 	caseService := services.NewCaseService(caseRepo)
-
 	caseController := controllers.NewCaseController(caseService)
 
-	cases := r.Group("/modules/:moduleId/cases")
+	cases := huma.NewGroup(api, "/cases")
+	cases.UseSimpleModifier(huma.OperationTags("Cases"))
 
-	cases.GET("/", caseController.GetCases)
-
-	cases.GET("/:caseId", caseController.GetCase)
+	huma.Register(cases, huma.Operation{
+		OperationID: "GetCase",
+		Method:      http.MethodGet,
+		Path:        "/{id}",
+		Summary:     "Get a case",
+		Errors:      []int{http.StatusNotFound},
+	}, caseController.GetCase)
 }
 ```
 
-Each `<Resource>Routes` function is called from `main.go`.
+### Operations
+
+- `OperationID` equals the controller method name (`GetCases`, `PostCase`, `StartCase`). It is also the name of the Bruno request.
+- `Summary` is a short sentence in sentence case without a trailing period ("List cases", "Replace a case"). Add a `Description` when the behaviour isn't obvious: ordering, side effects, when a `409` happens.
+- `Errors` lists every error status the operation can return besides `500` (and besides `401`, which `RequireAuth` adds), so it shows up in the OpenAPI spec.
+- `POST` that creates a resource sets `DefaultStatus: http.StatusCreated`; `DELETE` and operations without a response body set `DefaultStatus: http.StatusNoContent`.
+- Tags are the plural resource name in sentence case (`"Company departments"`), set once on the group.
+- Use the `http.Method*` and `http.Status*` constants, never string or numeric literals.
+
+### Paths
+
+- Paths are lowercase, plural and kebab-case: `/cases`, `/company-departments`, `/user-case-progress`.
+- Path parameters use Huma's `{param}` syntax. A flat CRUD resource uses `{id}` for its own ID. Nested routes and composite keys name every parameter `<resource>Id` (`{moduleId}`, `{caseId}`, `{userId}/{departmentId}`) so they stay unambiguous; `courses` names all its parameters this way.
+- Nested resources are expressed in the path: in `courses`, cases live under `/modules/{moduleId}/cases` and questions under `/modules/{moduleId}/cases/{caseId}/questions`.
+- Actions that aren't CRUD are a verb sub-path on the resource: `POST /{caseId}/start`, `POST /{questionId}/submit`, `GET /{certificateId}/download`.
+- Collection routes register `Path: ""`, not `"/"`.
+
+### Authentication
+
+Protected operations are registered on a group that has `httpapi.RequireAuth` applied. It validates the bearer token, rejects revoked tokens and inactive users with `401`, and adds the security requirement to the OpenAPI spec.
+
+- `cms` and `courses` protect their whole `/api/<service>` group in `main.go`.
+- `auth` creates a `public` and an `authenticated` group per route file and registers each operation on the right one.
 
 ### Authorization (RBAC)
 
@@ -113,88 +155,162 @@ httpapi.RequirePermission(modules, enums.PermissionResourceModules)
 
 ## Controllers
 
+Controllers are Huma handlers: `func(ctx context.Context, in *Input) (*Output, error)`. Huma parses and validates path parameters and bodies from the input struct, so controllers never parse request data themselves.
+
 ### Handler naming
 
 Handlers are methods on the controller named after the action and resource:
 
-- `Get<Resources>` — list (e.g. `GetModules`, `GetCases`)
-- `Get<Resource>` — single item (e.g. `GetModule`, `GetCase`)
+| Method             | Action                                                                                                                  | Example                                              |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| `Get<Resources>`   | List                                                                                                                    | `GetModules`, `GetCases`                             |
+| `Get<Resource>`    | Single item (`Get<Resource>ByID` when the name equals the list, e.g. `GetUserCaseProgressByID`, and for composite keys) | `GetModule`, `GetCase`, `GetUserDepartmentByID`      |
+| `Post<Resource>`   | Create                                                                                                                  | `PostCase`                                           |
+| `Update<Resource>` | Replace (`PUT`)                                                                                                         | `UpdateCase`                                         |
+| `Delete<Resource>` | Delete                                                                                                                  | `DeleteCase`                                         |
+| `<Verb><Resource>` | Any other action                                                                                                        | `StartCase`, `SubmitQuestion`, `DownloadCertificate` |
 
-Follow the same pattern for future actions (`Create<Resource>`, `Update<Resource>`, `Delete<Resource>`).
+### Input and output types
 
-### Input parsing
+- Shared generic types live in `controllers/controllers.go`: `IDInput` (`{id}` path parameter), `BodyInput[T]`, `IDBodyInput[T]` and `Output[T]` with its constructor `output(body)`. Handlers without input take `_ *struct{}`.
+- Inputs with other path parameters are named `<Resource>IDInput` (`ModuleIDInput`, `CaseIDInput`) or `<Resource>Key` for composite keys, with `path:"<name>"` and a `doc:` tag on every field.
+- Request bodies are `<Resource>Input` structs (or `<Action>Request` in `auth`). They contain only the fields a client may set: never the primary key or server-managed fields. A CMS input converts to a model with an unexported `model(id uuid.UUID)` method; `PostX` passes `uuid.Nil` so the database generates the ID.
+- Validate with Huma tags on the input struct (`maxLength`, `minLength`, `minimum`, `pattern`), matching the column constraints.
+- Optional body fields are pointers with `json:"<name>,omitempty" nullable:"true"`, so clients can send `null`.
+- Responses that combine a model with extra data get a `<Resource>Response` struct that embeds the model (`CaseResponse` embeds `models.Case` and adds `progress`). Non-model responses are `<Action>Response` structs with `json` and `doc` tags.
+- File downloads return an output struct with `header:"Content-Type"` / `header:"Content-Disposition"` fields and `Body []byte`, and declare the media type in the operation's `Responses`.
 
-- Parse every ID path parameter with `uuid.Parse` before calling the service. On failure, respond `400 Bad Request` and return immediately.
-- Parse all parameters of a nested route, including the parent ID (`moduleId` in case handlers), and pass them on to the service so lookups are scoped to the parent.
+### Handler flow
 
 ```go
-moduleId, err := uuid.Parse(c.Param("moduleId"))
-if err != nil {
-	c.JSON(http.StatusBadRequest, gin.H{
-		"error": "Invalid module id",
-	})
-	return
+func (ctrl *CaseController) GetCase(ctx context.Context, in *CaseIDInput) (*Output[CaseResponse], error) {
+	userId, err := currentUserID(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	foundCase, err := ctrl.Service.GetCase(userId, in.ModuleID, in.CaseID)
+	if err != nil {
+		return nil, apiError(err, "case")
+	}
+
+	return output(caseResponse(foundCase)), nil
 }
 ```
 
+- Get the current user from the context with `currentUserID(ctx)` / `currentAuth(ctx)`, which wrap `httpapi.CurrentAuth`. Never take a user ID from the request for "my" data.
+- `UpdateX` writes the full row and then returns the result of `GetX`, so the response contains the stored state.
+- `DeleteX` returns `nil, nil` (with `DefaultStatus: 204`).
+
 ### Error handling and status codes
 
-Check errors in this order and `return` after every error response:
+Errors are returned as RFC 9457 `application/problem+json` through Huma's `huma.Error<code>...` helpers. Each service maps errors in a single function in `controllers.go`, and every handler passes service errors through it:
 
-| Situation | Check | Status | Message |
-| --------- | ----- | ------ | ------- |
-| Malformed path parameter | `uuid.Parse` error | `400 Bad Request` | `"Invalid <resource> id"` |
-| Single record not found  | `errors.Is(err, gorm.ErrRecordNotFound)` | `404 Not Found` | `"<Resource> not found"` |
-| Any other error          | `err != nil` | `500 Internal Server Error` | `"Failed to retrieve <resource(s)>"` |
-| Success                  | — | `200 OK` | The model or slice, serialized directly |
+| Service   | Function                              | Used for                                    |
+| --------- | ------------------------------------- | ------------------------------------------- |
+| `cms`     | `dbError(err, resource)`              | Database errors                             |
+| `courses` | `apiError(err, resource)`             | Database errors and service sentinel errors |
+| `auth`    | `authError(err)`, `passkeyError(err)` | Authentication and passkey errors           |
 
-- Error bodies always have the shape `{"error": "<message>"}`, built with `gin.H`.
-- Messages are short, start with a capital letter and have no trailing period.
-- Never return raw error strings (`err.Error()`) to the client; they can leak internal details.
-- The not-found check must come **before** the generic `err != nil` check.
+| Situation                      | Check                                        | Status                                                                       |
+| ------------------------------ | -------------------------------------------- | ---------------------------------------------------------------------------- |
+| Invalid path parameter or body | Huma validation                              | `422 Unprocessable Entity` (automatic)                                       |
+| Missing or invalid token       | `RequireAuth`                                | `401 Unauthorized` (automatic)                                               |
+| Record not found               | `errors.Is(err, gorm.ErrRecordNotFound)`     | `404 Not Found`, `"<resource> not found"`                                    |
+| Unique constraint violated     | `errors.Is(err, gorm.ErrDuplicatedKey)`      | `409 Conflict`, `"<resource> already exists"`                                |
+| Foreign key violated           | `errors.Is(err, gorm.ErrForeignKeyViolated)` | `422 Unprocessable Entity`                                                   |
+| Business rule violated         | `errors.Is(err, services.Err...)`            | `409` for a conflicting state, `422` for invalid input, `401`/`403` for auth |
+| Anything else                  | `default`                                    | `500 Internal Server Error`, `"internal server error"`                       |
+
+- `database.Connect` enables GORM's `TranslateError`, which is what makes `ErrDuplicatedKey` and `ErrForeignKeyViolated` available.
+- Messages are lowercase without a trailing period (`"case not found"`), following Go error string conventions.
+- Only the message of a service's own sentinel error (`err.Error()` of `services.Err...`) may be sent to the client. Never send other errors' messages: they can leak internal details. Unexpected errors become the generic `500`.
 - List endpoints return `200` with an empty array when nothing matches; they do not return `404`.
-- Use the `http.Status*` constants, never numeric literals.
 
 ## Services
 
-- Methods mirror the repository method names (`GetCases`, `GetCase`) and accept typed arguments (`uuid.UUID`), never raw strings from the request.
-- Services return `models.*` values and plain `error`s; they are unaware of HTTP status codes and Gin.
+- Methods mirror the repository method names (`GetCases`, `GetCase`, `CreateCase`) and accept typed arguments (`uuid.UUID`, models), never raw request data.
+- Services return `models.*` values or service-level result structs (`CaseWithProgress`, `SubmitResult`) and plain `error`s. They don't know about Huma, Gin or HTTP status codes.
+- Business rule failures are sentinel errors declared in one `var` block (`services.go`, or the top of the service file): `ErrCaseCompleted = errors.New("case is already completed")`. The message is meant for the client.
+- Wrap errors with context when passing them up: `fmt.Errorf("create certificate: %w", err)`.
 - Business rules and coordination between multiple repositories belong here.
+- A side effect that must not fail the request (issuing a certificate after a case is completed) is logged with the service's `Logger` instead of returned.
 
 ## Repositories
 
 - Declare the result variable, run the query, and return the value together with `.Error`:
 
 ```go
-func (repo *CaseRepository) GetCase(moduleId uuid.UUID, id uuid.UUID) (models.Case, error) {
+func (repo *CaseRepository) GetCase(userId uuid.UUID, moduleId uuid.UUID, id uuid.UUID) (models.Case, error) {
 	var foundCase models.Case
 
-	err := repo.DB.Where("module_uuid = ?", moduleId).Where("uuid = ?", id).First(&foundCase).Error
+	err := repo.DB.Where("module_uuid = ?", moduleId).
+		Where("module_uuid IN (?)", userModuleIDs(repo.DB, userId)).
+		Where("uuid = ?", id).
+		First(&foundCase).Error
 
 	return foundCase, err
 }
 ```
 
 - Use `Find` for lists and `First` for single records. `First` returns `gorm.ErrRecordNotFound`, which the controller maps to `404`.
-- Always use parameter placeholders (`"uuid = ?", id`); never build SQL with string concatenation or `fmt.Sprintf`.
+- Initialise lists as an empty slice (`cases := []models.Case{}`) so an empty result serializes as `[]`, not `null`.
+- Single records are returned by value (`models.Case`), lists as slices (`[]models.Case`). Create and update take a pointer, so the generated ID is written back.
+- Always use parameter placeholders (`"uuid = ?", id`); never build SQL with string concatenation or `fmt.Sprintf`. Break long query chains over several lines, one call per line.
 - Scope child lookups by their parent key (`module_uuid = ?`) so a child can't be fetched through the wrong parent.
-- Single records are returned by value (`models.Case`), lists as slices (`[]models.Case`).
+- In user-facing services (`courses`, `auth`) scope every query to the current user, e.g. with `userModuleIDs` for content of the user's departments, or `user_uuid = ?` for the user's own records. Data that isn't the user's is reported as not found.
+- In `cms`, updates use `updateAll` (replaces every column, returns `ErrRecordNotFound` instead of inserting like `Save`) and deletes use `deleteWhere` (returns `ErrRecordNotFound` when nothing was deleted).
+- Omit associations on writes (`Omit(clause.Associations)`) so nested structs are never inserted implicitly.
+- Make concurrent writes safe in the database rather than with read-then-write in Go: use `clause.OnConflict` for upserts and "create once" (`CreateCertificate` returns whether a row was created), conditional updates for state transitions, and `repo.DB.Transaction` when several writes must succeed together.
 
 ## Models
 
 - All GORM models live in `backend/shared/models`; services do not define their own database models.
 - Primary keys are `UUID uuid.UUID` with `gorm:"type:uuid;primaryKey;default:gen_random_uuid()"`.
-- Foreign keys are named `<Relation>UUID` (column `<relation>_uuid`).
-- Nullable columns are pointer types (`*string`, `*int32`, `*uuid.UUID`); required columns are value types with `not null`.
-- JSON tags use `snake_case`; relation fields use `omitempty`.
+- Foreign keys are named `<Relation>UUID` (column `<relation>_uuid`). The relation field is a pointer with `foreignKey`, `references` and an explicit `constraint:OnDelete:...`.
+- Nullable columns are pointer types (`*string`, `*int32`, `*uuid.UUID`); required columns are value types with `not null`. Every column has an explicit `type:`.
+- JSON tags use `snake_case`; relation fields use `omitempty`. Fields that must never be serialized use `json:"-"`.
+- Add a `doc:` tag where the meaning of a field isn't obvious; it ends up in the OpenAPI spec. Pointer fields without `omitempty` are marked nullable in the spec automatically.
+- Named indexes follow `idx_<table>_<columns>` (`idx_module_certificates_user_module`).
 - Each model defines `TableName()` explicitly and is registered in `models.All()`.
 - Each struct used in the controller to recieve or send data must be added under the dto folder with their respective `ToModel()` function.
+
+### Enums
+
+Enums are Postgres enum types defined in `backend/shared/models/enums`, one file per enum:
+
+```go
+type CaseType string
+
+const (
+	CaseTypeCase CaseType = "CASE"
+	CaseTypeTest CaseType = "TEST"
+)
+
+var CaseTypeEnum = Enum{
+	Name: "case_type",
+	Values: []string{
+		string(CaseTypeCase),
+		string(CaseTypeTest),
+	},
+}
+
+func (CaseType) EnumValues() []string { return CaseTypeEnum.Values }
+```
+
+- Values are `UPPER_SNAKE_CASE`; the Postgres type name is `snake_case` and is used in the model's `gorm:"type:<name>"` tag.
+- Register the enum in `enums.All()` (for the migration) and with `registerEnum` in `httpapi.Config` (for the OpenAPI spec).
+
+### Migrations and seed data
+
+- Services never migrate. `db-manager` runs once before the services start: it creates enum types and adds new enum values, creates/alters tables, and then adds foreign keys, so tables may reference each other circularly.
+- Demo data lives in `db-manager/seed.go` and only runs with `SEED_DATABASE=true` on an empty database.
 
 ## Naming
 
 - Exported identifiers: `PascalCase`; unexported and local variables: `camelCase`.
-- Name local variables after what they hold (`modules`, `module`, `cases`). When the natural name is a Go keyword, prefix it (`foundCase` instead of `case`).
-- ID variables follow the route parameter names: `moduleId`, `caseId`. Within a single-resource method the resource's own ID may be named `id`.
+- Name local variables after what they hold (`modules`, `module`, `cases`, `progress`). When the natural name is a Go keyword, use `foundCase` (or `caseModel` in `cms`) instead of `case`.
+- ID variables and parameters are named after their resource: `userId`, `moduleId`, `caseId`. Within a single-resource method the resource's own ID may be named `id`. Struct fields use Go initialisms (`ModuleID`, `CertificateUUID`).
 
 ## Formatting and imports
 
@@ -206,44 +322,62 @@ func (repo *CaseRepository) GetCase(moduleId uuid.UUID, id uuid.UUID) (models.Ca
 ```go
 import (
 	"backend/courses/services"
-	"errors"
-	"net/http"
+	"backend/shared/models"
+	"context"
 
-	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
-	"gorm.io/gorm"
 )
 ```
 
-- Use blank lines to separate logical steps inside a function (declare, query, return; or parse, call, respond).
+- Use blank lines to separate logical steps inside a function (get user, call service, respond; or declare, query, return).
+- Comments explain why, not what. Exported helpers whose behaviour isn't obvious from the name get a doc comment (`updateAll`, `IsModuleCompleted`).
+
+## Logging
+
+- Every service creates one logger with `logging.New(serviceName)` and passes it down where needed.
+- Log with structured key/value pairs: `logger.Error("failed to send certificate, retrying", "error", err, "delay", retryDelay)`. Messages are lowercase.
+- Add context once with `logger.With("certificate_uuid", id)` instead of repeating it.
+- Use `Info` for normal lifecycle events, `Warn` for recoverable problems and `Error` for failures.
 
 ## Bootstrapping (`main.go`)
 
 `main.go` only sets up infrastructure and registers routes, in this order:
 
 1. Create a logger with `logging.New(serviceName)`, where `serviceName` is a package-level `const`.
-2. Load configuration with `config.Load()`.
+2. Load configuration with `config.Load()` and validate the variables only this service needs.
 3. Create a cancellable context with `signal.NotifyContext` for `SIGINT`/`SIGTERM`.
 4. Connect to the database with `database.Connect` and `defer database.Close(db)`.
-5. Create the Gin engine and call each `<Resource>Routes` function.
-6. Start the server on `":" + cfg.Port`.
+5. Create the remaining dependencies: `authtoken.NewManager`, queue publisher, storage, mailer, WebAuthn.
+6. Build the router in `newRouter(...)`: create the Gin engine, the Huma API with `humagin.New(r, httpapi.Config(title, version, description, "/api/<service>"))`, a `huma.NewGroup(api, "/api/<service>")` (with `httpapi.RequireAuth` when the whole service is protected), and call each `<Resource>Routes` function.
+7. Start the server on `":" + cfg.Port`.
 
-Startup failures are logged with the structured logger (`logger.Error("message", "error", err)`) followed by `os.Exit(1)`. Log messages are lowercase.
+Startup failures are logged with the structured logger (`logger.Error("failed to ...", "error", err)`) followed by `os.Exit(1)`. Optional infrastructure that can recover later (the RabbitMQ publisher reconnects on first publish) logs a `Warn` and continues.
+
+Every API is served under `/api/<service>`, which is how HAProxy routes requests. Each service exposes its OpenAPI spec at `/api/<service>/openapi.json` (and `openapi-3.0.json`); the `docs` service combines them into one Swagger UI at `/api/docs`.
 
 ## Configuration
 
-- Configuration comes from environment variables, loaded through `backend/shared/config` (which also reads `.env` files for local development).
-- Required variables (e.g. `DATABASE_URL`) cause `config.Load()` to return an error; optional ones have defaults (`PORT` defaults to `8080`).
+- Configuration comes from environment variables, loaded through `backend/shared/config` (which also reads `.env` files for local development). Add new variables to `config.Config`, `.env.example` and `docker-compose.yml`.
+- `config.Load()` only fails on `DATABASE_URL` or malformed values. Each service checks what it needs itself: `authtoken.NewManager` requires a `JWT_SECRET` of at least 32 characters, `storage.New` requires `S3_BUCKET`, and `cms`, `courses` and `queue-worker` check `RABBITMQ_URL` and SMTP settings in `main.go`.
+- Optional variables have defaults (`PORT` defaults to `8080`, `SMTP_PORT` to `587`, `S3_REGION` to `us-east-1`).
 - Never hard-code credentials or connection strings.
 
 ## Docker
 
-Each service has a multi-stage `Dockerfile` built with `backend/` as the build context:
+All images are built with `backend/` as the build context.
+
+The production `Dockerfile` is multi-stage:
 
 1. `base` — `golang:<version>-alpine`
 2. `deps` — copy only `go.mod`/`go.sum` of the service and `shared`, then `go mod download` (cached layer)
 3. `build` — copy sources and build a static binary: `CGO_ENABLED=0 go build -trimpath -ldflags="-s -w"`
 4. `runtime` — `gcr.io/distroless/static-debian12:nonroot`, exposing port `8080`
+
+Long-running services also have a `Dockerfile.dev` and `.air.toml`, used by `docker-compose.yml`: the `backend/` directory is mounted at `/src` and `air` rebuilds the service when a `.go` file in the service or `shared` changes.
+
+### Go modules
+
+Images are built without `go.work`, so every module's `go.mod`/`go.sum` must list all of its own dependencies. Run `go mod tidy` in each module you change; the pre-commit hook (`git config core.hooksPath .hooks`) and CI (`check-go-mod`) fail when a module isn't tidy.
 
 ## API documentation (Bruno)
 
@@ -253,7 +387,8 @@ Every endpoint has a matching request in the Bruno collection at `bruno/Nurse-Tr
 
 ```
 bruno/Nurse-Training-App/
-├── environments/dev.yml        # Base URLs per service
+├── opencollection.yml          # Collection-wide bearer auth: {{token}}
+├── environments/               # local, testing, staging, production
 └── <service>/
     ├── folder.yml
     └── <resource_folder>/      # One folder per resource, plural snake_case
@@ -262,10 +397,11 @@ bruno/Nurse-Training-App/
         ├── Get<Resource>.yml
         ├── Post<Resource>.yml
         ├── Update<Resource>.yml
-        └── Delete<Resource>.yml
+        ├── Delete<Resource>.yml
+        └── <nested_resource>/  # Nested routes get nested folders
 ```
 
-- Each service has its own top-level folder, and each resource gets one folder inside it, named in plural `snake_case` (`companies`, `company_departments`).
+- Each service has its own top-level folder, and each resource gets one folder inside it, named after its route path in `snake_case` (`/company-departments` → `company_departments`, `/theories` → `theories`, `/user-case-progress` → `user_case_progress`). Nested routes are nested folders, mirroring the URL (`courses/modules/cases/questions`).
 - Every folder has a `folder.yml` whose `name` matches the directory name and which sets `request.auth: inherit`:
 
 ```yaml
@@ -280,21 +416,22 @@ request:
 
 ### Requests
 
-Each request file is named `<Action><Resource>.yml` in PascalCase. The display `name` is the same words separated by spaces. Files are ordered with `seq`:
+Each request file is named after the operation's `OperationID` (`<Action><Resource>.yml`, PascalCase). The display `name` is the same words separated by spaces (`GetUserDepartmentByID.yml` → `Get User Department By ID`). Files are ordered with `seq`:
 
-| `seq` | File                   | `name`              | Method   | URL                              |
-| ----- | ---------------------- | ------------------- | -------- | -------------------------------- |
+| `seq` | File                   | `name`              | Method   | URL                                      |
+| ----- | ---------------------- | ------------------- | -------- | ---------------------------------------- |
 | 1     | `Get<Resources>.yml`   | `Get <Resources>`   | `GET`    | `{{<service>_base_url}}/<resources>`     |
 | 2     | `Get<Resource>.yml`    | `Get <Resource>`    | `GET`    | `{{<service>_base_url}}/<resources>/:id` |
 | 3     | `Post<Resource>.yml`   | `Post <Resource>`   | `POST`   | `{{<service>_base_url}}/<resources>`     |
 | 4     | `Update<Resource>.yml` | `Update <Resource>` | `PUT`    | `{{<service>_base_url}}/<resources>/:id` |
 | 5     | `Delete<Resource>.yml` | `Delete <Resource>` | `DELETE` | `{{<service>_base_url}}/<resources>/:id` |
 
-Only add the requests for endpoints that exist. A read-only resource has just the two `Get` requests.
+Only add the requests for endpoints that exist; a read-only resource has just the two `Get` requests. Other actions (`StartCase`, `SubmitQuestion`, `DownloadCertificate`) follow the same naming and continue the `seq` numbering.
 
-- **Base URL:** always start from the service's environment variable (`{{cms_base_url}}`, `{{courses_base_url}}`, `{{auth_base_url}}`) as defined in `environments/dev.yml`. Never hard-code `localhost` URLs. Quote the URL, since it starts with `{{`.
-- **Path parameters:** use Bruno's `:param` syntax and declare every parameter under `params` with `type: path`, so it can be filled in from the Params tab. Use `:id` for a resource's own ID. For nested resources or composite keys, use the route's camelCase parameter names (`:moduleId`, `:caseId`, `:userId/:departmentId`).
-- **Auth:** requests use `auth: inherit`; authentication is configured once at the collection or folder level.
+- **Base URL:** always start from the service's environment variable (`{{auth_base_url}}`, `{{cms_base_url}}`, `{{courses_base_url}}`), which already includes `/api/<service>`. Never hard-code `localhost` URLs. Quote the URL, since it starts with `{{`. Add new variables to every file in `environments/`.
+- **Path parameters:** use Bruno's `:param` syntax with the same names as the route (`:id`, or `:moduleId`, `:caseId`, `:userId/:departmentId`), and declare every parameter under `params` with `type: path`, so it can be filled in from the Params tab.
+- **Body:** requests that send a body include an example JSON body (`body.type: json`) with every field the input accepts.
+- **Auth:** protected requests use `auth: inherit`; the collection sends `Bearer {{token}}`. Public endpoints (`Register`, `Login`, `LoginTwoFactor`) leave `auth` out. Requests that return a token store it with an after-response script (`bru.setVar("token", res.body.token)`).
 - **Settings:** keep Bruno's default `settings` block.
 
 ```yaml
@@ -320,13 +457,51 @@ settings:
   forwardAuthorizationHeader: false
 ```
 
+## Background jobs (`queue-worker`)
+
+Work that shouldn't block a request, such as sending email, goes through RabbitMQ and is handled by the `queue-worker` service.
+
+- Queues, their arguments and message types are declared once in `backend/shared/queue`. Publishers and consumers both declare the topology, so neither depends on the other starting first. Queues are durable quorum queues; messages are persistent and published with confirms.
+- Messages are JSON and carry IDs, not data: the worker loads the current state from the database.
+- Publishing happens after the database write has committed, with a timeout (`publishTimeout`).
+- Handlers must be idempotent, because a message can be delivered more than once. Record progress in the database (e.g. `module_certificates.sent_at`) and skip work that is already done.
+- The worker mirrors the HTTP layering with `consumers/` in place of controllers: a consumer decodes the message, calls a service and then:
+  - acks on success, or when the record no longer exists;
+  - requeues after `retryDelay` on other errors (likely transient);
+  - rejects malformed messages without requeueing.
+
+  A message that is delivered 5 times is dead-lettered to `<queue>.dead`.
+
+- Files are stored in S3 through `backend/shared/storage` and recorded as an `Asset`, whose `path` is the object key. Object keys and asset paths are internal and are never returned to clients; serve files through an endpoint that checks ownership.
+
+### Module certificates
+
+1. A module has `certificate_enabled` (CMS: `PUT /modules/{id}`). Enabling it only affects users who complete the module from then on, unless the request sets `issue_existing_certificates`: then `cms` also issues certificates (steps 2–3) to users who already completed it.
+2. A case is `COMPLETED` when it was passed and `FAILED` when a wrong answer ended it; a failed case is retried by starting it again. When a user completes the last case of such a module, `courses` creates a `module_certificates` row (at most one per user and module) and publishes a `CertificateMessage` to the `certificates` queue.
+3. `queue-worker` renders the PDF (in Dutch), stores it in S3, links it as the certificate's asset, emails it to the user and sets `sent_at`.
+4. Users list their certificates through `GET /api/courses/certificates` and download the PDF through `GET /api/courses/certificates/{certificateId}/download`, which responds `409` while the PDF is still being generated.
+
 ## Checklist: adding a new resource
 
-1. Add or update the model in `backend/shared/models` and register it in `models.All()`.
+1. Add or update the model in `backend/shared/models` and register it in `models.All()`. For a new enum, add it to `enums.All()` and `httpapi.Config`.
 2. Create `repositories/<resource>_repository.go` with the struct, constructor and query methods.
+   <<<<<<< HEAD
 3. Create `services/<resource>_service.go` wrapping the repository.
 4. Create `controllers/<resource>_controller.go` with input parsing and the error mapping above.
 5. Create `routes/<resource>_routes.go` wiring the layers, protecting the group with `httpapi.RequirePermission` and registering endpoints.
-6. Call `routes.<Resource>Routes(r, db)` in `main.go`.
-7. Add Bruno requests for every new endpoint.
-8. Run `gofmt` and make sure the service builds.
+6. # Call `routes.<Resource>Routes(r, db)` in `main.go`.
+7. Create `services/<resource>_service.go` wrapping the repository, with sentinel errors for business rules.
+8. Create `controllers/<resource>_controller.go` with the input/response types and handlers, and map new sentinel errors in the service's error function.
+9. Create `routes/<resource>_routes.go` wiring the layers and registering the operations with `OperationID`, `Summary` and `Errors`.
+10. Call `routes.<Resource>Routes(...)` in `newRouter` in `main.go`.
+    > > > > > > > f356322 (Feat/course certificates (#10))
+11. Add Bruno requests for every new endpoint.
+12. Run `gofmt`, `go mod tidy` in each changed module, and make sure the service builds (`go build -o /dev/null ./...`, so no binary is written into the module directory).
+
+## Checklist: adding a new service
+
+1. Create `backend/<service>` with `go.mod` (`module backend/<service>`, `replace backend/shared => ../shared`) and add it to `backend/go.work`.
+2. Add `Dockerfile` (and `Dockerfile.dev` + `.air.toml` for long-running services).
+3. Add the service to `docker-compose.yml` and to both matrices in `.github/workflows/ci.yml`.
+4. For an HTTP API: serve it under `/api/<service>`, add a route in `haproxy/haproxy_dev.cfg`, add its spec to `DOCS_UPSTREAMS` for the `docs` service, and add a Bruno folder and `<service>_base_url` to every environment.
+5. Add `/backend/<service>/<service>` to `.gitignore` and `<service>/<service>` to `backend/.dockerignore`, so a binary from a plain `go build` is never committed or sent to Docker.

@@ -2,3 +2,10 @@
 .env
 haproxy/certs/
 backend/*/tmp/
+
+/backend/auth/auth
+/backend/cms/cms
+/backend/courses/courses
+/backend/db-manager/db-manager
+/backend/docs/docs
+/backend/queue-worker/queue-worker

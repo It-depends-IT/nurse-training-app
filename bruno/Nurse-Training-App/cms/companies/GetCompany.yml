@@ -6,6 +6,10 @@ info:
 http:
   method: GET
   url: "{{cms_base_url}}/companies/:id"
+  params:
+    - name: id
+      value: ""
+      type: path
   auth: inherit
 
 settings:

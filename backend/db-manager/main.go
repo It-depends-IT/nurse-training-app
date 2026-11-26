@@ -1,18 +1,17 @@
 package main
 
 import (
+	"backend/shared/config"
+	"backend/shared/database"
+	"backend/shared/logging"
+	"backend/shared/models"
+	"backend/shared/models/enums"
 	"context"
 	"log/slog"
 	"os"
 	"os/signal"
 	"strconv"
 	"syscall"
-
-	"backend/shared/config"
-	"backend/shared/database"
-	"backend/shared/logging"
-	"backend/shared/models"
-	"backend/shared/models/enums"
 )
 
 const serviceName = "db-manager"

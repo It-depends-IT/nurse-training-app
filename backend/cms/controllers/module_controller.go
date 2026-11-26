@@ -13,6 +13,12 @@ type ModuleInput struct {
 	Title              *string   `json:"title,omitempty" nullable:"true" maxLength:"255"`
 	Description        *string   `json:"description,omitempty" nullable:"true"`
 	EstimatedStudyTime *int32    `json:"estimated_study_time,omitempty" nullable:"true" minimum:"0"`
+	CertificateEnabled bool      `json:"certificate_enabled,omitempty" default:"false" doc:"Email users a certificate once they complete every case of the module"`
+}
+
+type ModuleUpdateInput struct {
+	ModuleInput
+	IssueExistingCertificates bool `json:"issue_existing_certificates,omitempty" default:"false" doc:"When certificate_enabled is true, also issue certificates to users who already completed every case of the module. Users who already have one don't get another."`
 }
 
 func (in ModuleInput) model(id uuid.UUID) models.Module {
@@ -22,6 +28,7 @@ func (in ModuleInput) model(id uuid.UUID) models.Module {
 		Title:              in.Title,
 		Description:        in.Description,
 		EstimatedStudyTime: in.EstimatedStudyTime,
+		CertificateEnabled: in.CertificateEnabled,
 	}
 }
 
@@ -63,10 +70,10 @@ func (ctrl *ModuleController) PostModule(ctx context.Context, in *BodyInput[Modu
 	return output(module), nil
 }
 
-func (ctrl *ModuleController) UpdateModule(ctx context.Context, in *IDBodyInput[ModuleInput]) (*Output[models.Module], error) {
+func (ctrl *ModuleController) UpdateModule(ctx context.Context, in *IDBodyInput[ModuleUpdateInput]) (*Output[models.Module], error) {
 	module := in.Body.model(in.ID)
 
-	if err := ctrl.Service.UpdateModule(&module); err != nil {
+	if err := ctrl.Service.UpdateModule(&module, in.Body.IssueExistingCertificates); err != nil {
 		return nil, dbError(err, "module")
 	}
 

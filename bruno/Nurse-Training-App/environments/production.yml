@@ -1,0 +1,11 @@
+name: production
+variables:
+  - name: auth_base_url
+    value: https://prod.kube.homelabserver.dev/api/auth
+    description: ""
+  - name: cms_base_url
+    value: https://prod.kube.homelabserver.dev/api/cms
+    description: ""
+  - name: courses_base_url
+    value: https://prod.kube.homelabserver.dev/api/courses
+    description: ""

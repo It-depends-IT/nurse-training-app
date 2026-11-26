@@ -6,15 +6,18 @@ import (
 	"backend/cms/services"
 	"backend/shared/httpapi"
 	"backend/shared/models/enums"
+	"log/slog"
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
 	"gorm.io/gorm"
 )
 
-func ModuleRoutes(api huma.API, db *gorm.DB) {
+func ModuleRoutes(api huma.API, db *gorm.DB, publisher services.CertificatePublisher, logger *slog.Logger) {
 	moduleRepo := repositories.NewModuleRepository(db)
-	moduleService := services.NewModuleService(moduleRepo)
+	certificateRepo := repositories.NewCertificateRepository(db)
+	certificateService := services.NewCertificateService(certificateRepo, publisher)
+	moduleService := services.NewModuleService(moduleRepo, certificateService, logger)
 	moduleController := controllers.NewModuleController(moduleService)
 
 	modules := huma.NewGroup(api, "/modules")
@@ -50,7 +53,9 @@ func ModuleRoutes(api huma.API, db *gorm.DB) {
 		Method:      http.MethodPut,
 		Path:        "/{id}",
 		Summary:     "Replace a module",
-		Errors:      []int{http.StatusNotFound, http.StatusConflict},
+		Description: "Enabling certificates only affects users who complete the module from now on, " +
+			"unless issue_existing_certificates is true: then users who already completed it are issued one as well.",
+		Errors: []int{http.StatusNotFound, http.StatusConflict},
 	}, moduleController.UpdateModule)
 
 	huma.Register(modules, huma.Operation{

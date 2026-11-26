@@ -5,7 +5,14 @@ info:
 
 http:
   method: PUT
-  url: "{{cms_base_url}}/user-case-progress/:user_id/:case_id"
+  url: "{{cms_base_url}}/user-case-progress/:userId/:caseId"
+  params:
+    - name: userId
+      value: ""
+      type: path
+    - name: caseId
+      value: ""
+      type: path
   auth: inherit
 
 settings:

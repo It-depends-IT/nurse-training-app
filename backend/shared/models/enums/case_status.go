@@ -7,6 +7,7 @@ const (
 	CaseStatusDoing      CaseStatus = "DOING"
 	CaseStatusCompleted  CaseStatus = "COMPLETED"
 	CaseStatusExtended   CaseStatus = "EXTENDED"
+	CaseStatusFailed     CaseStatus = "FAILED"
 )
 
 var CaseStatusEnum = Enum{
@@ -16,6 +17,7 @@ var CaseStatusEnum = Enum{
 		string(CaseStatusDoing),
 		string(CaseStatusCompleted),
 		string(CaseStatusExtended),
+		string(CaseStatusFailed),
 	},
 }
 

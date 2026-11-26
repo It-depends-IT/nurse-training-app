@@ -4,17 +4,25 @@ import (
 	"backend/courses/controllers"
 	"backend/courses/repositories"
 	"backend/courses/services"
+	"log/slog"
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
 	"gorm.io/gorm"
 )
 
-func QuestionRoutes(api huma.API, db *gorm.DB) {
+func QuestionRoutes(
+	api huma.API,
+	db *gorm.DB,
+	publisher services.CertificatePublisher,
+	storage services.CertificateStorage,
+	logger *slog.Logger,
+) {
 	questionRepo := repositories.NewQuestionRepository(db)
 	caseRepo := repositories.NewCaseRepository(db)
 	progressRepo := repositories.NewUserCaseProgressRepository(db)
-	questionService := services.NewQuestionService(questionRepo, caseRepo, progressRepo)
+	certificateService := newCertificateService(db, publisher, storage)
+	questionService := services.NewQuestionService(questionRepo, caseRepo, progressRepo, certificateService, logger)
 	questionController := controllers.NewQuestionController(questionService)
 
 	questions := huma.NewGroup(api, "/modules/{moduleId}/cases/{caseId}/questions")
@@ -34,8 +42,9 @@ func QuestionRoutes(api huma.API, db *gorm.DB) {
 		Method:      http.MethodPost,
 		Path:        "/{questionId}/submit",
 		Summary:     "Answer the current question",
-		Description: "Answers the current question with one of its options. A wrong answer ends the case immediately, " +
-			"with an explanation of why it is wrong. A correct answer leads to the next question or completes the case. " +
+		Description: "Answers the current question with one of its options. A wrong answer fails the case immediately, " +
+			"with an explanation of why it is wrong; start the case again to retry it. " +
+			"A correct answer leads to the next question or completes the case. " +
 			"Responds with 409 when the question is not the current one.",
 		Errors: []int{http.StatusNotFound, http.StatusConflict, http.StatusUnprocessableEntity},
 	}, questionController.SubmitQuestion)

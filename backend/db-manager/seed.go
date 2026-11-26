@@ -1,6 +1,9 @@
 package main
 
 import (
+	"backend/shared/models"
+	"backend/shared/models/enums"
+	"backend/shared/password"
 	"fmt"
 	"log/slog"
 	"time"
@@ -8,10 +11,6 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
-
-	"backend/shared/models"
-	"backend/shared/models/enums"
-	"backend/shared/password"
 )
 
 // seedPassword is the password of every seeded user. Only for local development.
@@ -71,6 +70,7 @@ func seed(db *gorm.DB, logger *slog.Logger) error {
 			Title:              ptr("Basic Life Support"),
 			Description:        ptr("Recognising and responding to cardiac arrest"),
 			EstimatedStudyTime: ptr(int32(45)),
+			CertificateEnabled: true,
 		}
 		theory := models.Theory{
 			UUID:               uuid.New(),

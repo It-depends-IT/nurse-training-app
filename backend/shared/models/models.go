@@ -19,5 +19,6 @@ func All() []any {
 		&Question{},
 		&Option{},
 		&UserCaseProgress{},
+		&ModuleCertificate{},
 	}
 }
