@@ -47,7 +47,7 @@ func (ctrl *ModuleController) PostModule(ctx context.Context, in *BodyInput[dto.
 	return output(module), nil
 }
 
-func (ctrl *ModuleController) UpdateModule(ctx context.Context, in *IDBodyInput[dto.ModuleDto]) (*Output[models.Module], error) {
+func (ctrl *ModuleController) UpdateModule(ctx context.Context, in *IDBodyInput[dto.ModuleUpdateDto]) (*Output[models.Module], error) {
 	module := in.Body.ToModel(in.ID)
 
 	if err := ctrl.Service.UpdateModule(permissions(ctx), &module, in.Body.IssueExistingCertificates); err != nil {

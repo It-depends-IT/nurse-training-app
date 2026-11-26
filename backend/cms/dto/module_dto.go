@@ -14,7 +14,7 @@ type ModuleDto struct {
 	CertificateEnabled bool      `json:"certificate_enabled,omitempty" default:"false" doc:"Email users a certificate once they complete every case of the module"`
 }
 
-type ModuleUpdateInput struct {
+type ModuleUpdateDto struct {
 	ModuleDto
 	IssueExistingCertificates bool `json:"issue_existing_certificates,omitempty" default:"false" doc:"When certificate_enabled is true, also issue certificates to users who already completed every case of the module. Users who already have one don't get another."`
 }
