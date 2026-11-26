@@ -4,6 +4,7 @@ import (
 	"backend/shared/models"
 	"backend/shared/models/enums"
 	"backend/shared/rbac"
+	"strings"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -47,37 +48,67 @@ func inCompany(db *gorm.DB, permissions rbac.Permissions, column string, rows co
 	return db.Where(column+" IN (?)", rows(newDB(db), permissions.CompanyUUID))
 }
 
+// reference is a UUID that a written row references, with the rows of the
+// company it has to be one of. A nil UUID references nothing.
+type reference struct {
+	rows companyRows
+	id   *uuid.UUID
+}
+
+func ref(rows companyRows, id *uuid.UUID) reference {
+	return reference{rows: rows, id: id}
+}
+
 // checkInCompany makes sure a written row only references rows of the user's
-// company. A reference to another company is reported as a foreign key
-// violation, so it doesn't reveal that the row exists.
-func checkInCompany(db *gorm.DB, permissions rbac.Permissions, rows companyRows, id *uuid.UUID) error {
-	if permissions.GeneralAdmin || id == nil {
+// company, in a single query. A reference to another company is reported as a
+// foreign key violation, so it doesn't reveal that the row exists.
+func checkInCompany(db *gorm.DB, permissions rbac.Permissions, refs ...reference) error {
+	if permissions.GeneralAdmin {
 		return nil
 	}
 
-	var count int64
-	if err := rows(newDB(db), permissions.CompanyUUID).Where("uuid = ?", *id).Count(&count).Error; err != nil {
+	conditions := []string{}
+	args := []any{}
+	for _, ref := range refs {
+		if ref.id == nil {
+			continue
+		}
+		conditions = append(conditions, "? IN (?)")
+		args = append(args, *ref.id, ref.rows(newDB(db), permissions.CompanyUUID))
+	}
+	if len(conditions) == 0 {
+		return nil
+	}
+
+	var valid bool
+	if err := newDB(db).Raw("SELECT "+strings.Join(conditions, " AND "), args...).Scan(&valid).Error; err != nil {
 		return err
 	}
-	if count == 0 {
+	if !valid {
 		return gorm.ErrForeignKeyViolated
 	}
 	return nil
 }
 
-// withoutGeneralAdmins keeps users who aren't general admins from changing or
-// deleting general admins that belong to their company.
-func withoutGeneralAdmins(db *gorm.DB, permissions rbac.Permissions) *gorm.DB {
+// withoutProtectedUsers keeps users from changing or deleting admins they
+// couldn't assign the role of: general admins can only be changed by general
+// admins, and company admins only by company admins.
+func withoutProtectedUsers(db *gorm.DB, permissions rbac.Permissions) *gorm.DB {
 	if permissions.GeneralAdmin {
 		return db
 	}
 
-	generalAdmins := newDB(db).Model(&models.UserRole{}).
+	protected := []enums.RoleType{enums.RoleTypeGeneralAdmin}
+	if !permissions.IsCompanyAdminOf(permissions.CompanyUUID) {
+		protected = append(protected, enums.RoleTypeCompanyAdmin)
+	}
+
+	admins := newDB(db).Model(&models.UserRole{}).
 		Select("user_roles.user_uuid").
 		Joins("JOIN roles ON roles.uuid = user_roles.role_uuid").
-		Where("roles.type = ?", enums.RoleTypeGeneralAdmin)
+		Where("roles.type IN ?", protected)
 
-	return db.Where("uuid NOT IN (?)", generalAdmins)
+	return db.Where("uuid NOT IN (?)", admins)
 }
 
 // newDB returns db without the conditions of the query it is part of, to

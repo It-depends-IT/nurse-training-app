@@ -50,20 +50,16 @@ type TOTPSetup struct {
 }
 
 type AuthService struct {
-	Users     *repositories.UserRepository
-	Passkeys  *repositories.PasskeyRepository
-	Roles     *repositories.RoleRepository
-	UserRoles *repositories.UserRoleRepository
-	Tokens    *authtoken.Manager
+	Users    *repositories.UserRepository
+	Passkeys *repositories.PasskeyRepository
+	Tokens   *authtoken.Manager
 }
 
-func NewAuthService(users *repositories.UserRepository, passkeys *repositories.PasskeyRepository, roles *repositories.RoleRepository, userRoles *repositories.UserRoleRepository, tokens *authtoken.Manager) *AuthService {
+func NewAuthService(users *repositories.UserRepository, passkeys *repositories.PasskeyRepository, tokens *authtoken.Manager) *AuthService {
 	return &AuthService{
-		Users:     users,
-		Passkeys:  passkeys,
-		Roles:     roles,
-		UserRoles: userRoles,
-		Tokens:    tokens,
+		Users:    users,
+		Passkeys: passkeys,
+		Tokens:   tokens,
 	}
 }
 
@@ -166,7 +162,7 @@ func (s *AuthService) LoginTwoFactor(challenge, code string) (LoginResult, error
 }
 
 func (s *AuthService) issueToken(user models.User) (LoginResult, error) {
-	permissions, err := s.UserRoles.GetPermissions(user)
+	permissions, err := s.Tokens.Permissions(user)
 	if err != nil {
 		return LoginResult{}, err
 	}

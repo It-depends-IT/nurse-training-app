@@ -20,6 +20,7 @@ func RoleRoutes(api huma.API, db *gorm.DB, tokens *authtoken.Manager) {
 	roles := huma.NewGroup(api, "/companies/{companyId}/roles")
 	roles.UseSimpleModifier(huma.OperationTags("Roles"))
 	httpapi.RequireAuth(roles, tokens)
+	httpapi.LoadPermissions(roles, tokens)
 
 	huma.Register(roles, huma.Operation{
 		OperationID: "GetRoles",

@@ -1,6 +1,7 @@
 package controllers
 
 import (
+	"backend/cms/services"
 	"backend/shared/httpapi"
 	"backend/shared/rbac"
 	"context"
@@ -49,6 +50,8 @@ func dbError(err error, resource string) error {
 		return huma.Error409Conflict(resource + " already exists")
 	case errors.Is(err, gorm.ErrForeignKeyViolated):
 		return huma.Error422UnprocessableEntity("a referenced resource does not exist")
+	case errors.Is(err, services.ErrCompanyChange):
+		return huma.Error422UnprocessableEntity(err.Error())
 	default:
 		return huma.Error500InternalServerError("internal server error")
 	}

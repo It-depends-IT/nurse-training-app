@@ -28,7 +28,7 @@ func NewRoleService(repo *repositories.RoleRepository) *RoleService {
 }
 
 func (s *RoleService) GetRoles(permissions rbac.Permissions, companyId uuid.UUID) ([]models.Role, error) {
-	if !permissions.CanIn(companyId, enums.PermissionResourceRoles, enums.PermissionAccessRead) {
+	if !permissions.Can(companyId, enums.PermissionResourceRoles, enums.PermissionAccessRead) {
 		return nil, ErrForbidden
 	}
 
@@ -36,7 +36,7 @@ func (s *RoleService) GetRoles(permissions rbac.Permissions, companyId uuid.UUID
 }
 
 func (s *RoleService) GetRole(permissions rbac.Permissions, companyId uuid.UUID, id uuid.UUID) (models.Role, error) {
-	if !permissions.CanIn(companyId, enums.PermissionResourceRoles, enums.PermissionAccessRead) {
+	if !permissions.Can(companyId, enums.PermissionResourceRoles, enums.PermissionAccessRead) {
 		return models.Role{}, ErrForbidden
 	}
 
@@ -46,7 +46,7 @@ func (s *RoleService) GetRole(permissions rbac.Permissions, companyId uuid.UUID,
 func (s *RoleService) CreateRole(permissions rbac.Permissions, role *models.Role) error {
 	companyId := *role.CompanyUUID
 
-	if !permissions.CanIn(companyId, enums.PermissionResourceRoles, enums.PermissionAccessWrite) {
+	if !permissions.Can(companyId, enums.PermissionResourceRoles, enums.PermissionAccessWrite) {
 		return ErrForbidden
 	}
 	if err := validatePermissions(role.Permissions); err != nil {
@@ -62,7 +62,7 @@ func (s *RoleService) CreateRole(permissions rbac.Permissions, role *models.Role
 func (s *RoleService) UpdateRole(permissions rbac.Permissions, role *models.Role) error {
 	companyId := *role.CompanyUUID
 
-	if !permissions.CanIn(companyId, enums.PermissionResourceRoles, enums.PermissionAccessWrite) {
+	if !permissions.Can(companyId, enums.PermissionResourceRoles, enums.PermissionAccessWrite) {
 		return ErrForbidden
 	}
 	if err := validatePermissions(role.Permissions); err != nil {
@@ -85,7 +85,7 @@ func (s *RoleService) UpdateRole(permissions rbac.Permissions, role *models.Role
 }
 
 func (s *RoleService) DeleteRole(permissions rbac.Permissions, companyId uuid.UUID, id uuid.UUID) error {
-	if !permissions.CanIn(companyId, enums.PermissionResourceRoles, enums.PermissionAccessWrite) {
+	if !permissions.Can(companyId, enums.PermissionResourceRoles, enums.PermissionAccessWrite) {
 		return ErrForbidden
 	}
 
@@ -123,7 +123,7 @@ func canGrant(permissions rbac.Permissions, companyId uuid.UUID, role models.Rol
 		return permissions.IsCompanyAdminOf(companyId)
 	default:
 		for _, permission := range role.Permissions {
-			if !permissions.CanIn(companyId, permission.Resource, permission.Access) {
+			if !permissions.Can(companyId, permission.Resource, permission.Access) {
 				return false
 			}
 		}

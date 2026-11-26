@@ -24,7 +24,7 @@ func (repo *TheoryRepository) scoped(permissions rbac.Permissions) *gorm.DB {
 
 // checkReferences makes sure the theory only references rows of the user's company.
 func (repo *TheoryRepository) checkReferences(permissions rbac.Permissions, theory *models.Theory) error {
-	return checkInCompany(repo.DB, permissions, moduleUUIDs, &theory.ModuleUUID)
+	return checkInCompany(repo.DB, permissions, ref(moduleUUIDs, &theory.ModuleUUID))
 }
 
 func (repo *TheoryRepository) GetTheories(permissions rbac.Permissions) ([]models.Theory, error) {

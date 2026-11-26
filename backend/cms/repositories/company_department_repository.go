@@ -24,7 +24,7 @@ func (repo *CompanyDepartmentRepository) scoped(permissions rbac.Permissions) *g
 
 // checkReferences makes sure the company department only references rows of the user's company.
 func (repo *CompanyDepartmentRepository) checkReferences(permissions rbac.Permissions, department *models.CompanyDepartment) error {
-	return checkInCompany(repo.DB, permissions, companyUUIDs, &department.CompanyUUID)
+	return checkInCompany(repo.DB, permissions, ref(companyUUIDs, &department.CompanyUUID))
 }
 
 func (repo *CompanyDepartmentRepository) GetCompanyDepartments(permissions rbac.Permissions) ([]models.CompanyDepartment, error) {

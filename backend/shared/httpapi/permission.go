@@ -8,6 +8,25 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 )
 
+func LoadPermissions(group *huma.Group, tokens *authtoken.Manager) {
+	group.UseMiddleware(func(ctx huma.Context, next func(huma.Context)) {
+		auth, ok := CurrentAuth(ctx.Context())
+		if !ok {
+			_ = huma.WriteErr(group, ctx, http.StatusUnauthorized, "not authenticated")
+			return
+		}
+
+		permissions, err := tokens.Permissions(auth.User)
+		if err != nil {
+			_ = huma.WriteErr(group, ctx, http.StatusInternalServerError, "internal server error")
+			return
+		}
+		auth.Permissions = permissions
+
+		next(huma.WithValue(ctx, authKey{}, auth))
+	})
+}
+
 func RequirePermission(group *huma.Group, resource enums.PermissionResource) {
 	requireAuthorization(group, func(ctx huma.Context, auth authtoken.Auth) bool {
 		access := enums.PermissionAccessWrite
@@ -15,7 +34,7 @@ func RequirePermission(group *huma.Group, resource enums.PermissionResource) {
 			access = enums.PermissionAccessRead
 		}
 
-		return auth.Permissions.Can(resource, access)
+		return auth.Permissions.Can(auth.User.CompanyUUID, resource, access)
 	})
 }
 

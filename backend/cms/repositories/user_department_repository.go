@@ -39,10 +39,11 @@ func (repo *UserDepartmentRepository) GetUserDepartmentByID(permissions rbac.Per
 }
 
 func (repo *UserDepartmentRepository) CreateUserDepartment(permissions rbac.Permissions, department *models.UserDepartment) error {
-	if err := checkInCompany(repo.DB, permissions, userUUIDs, &department.UserUUID); err != nil {
-		return err
-	}
-	if err := checkInCompany(repo.DB, permissions, departmentUUIDs, &department.DepartmentUUID); err != nil {
+	err := checkInCompany(repo.DB, permissions,
+		ref(userUUIDs, &department.UserUUID),
+		ref(departmentUUIDs, &department.DepartmentUUID),
+	)
+	if err != nil {
 		return err
 	}
 

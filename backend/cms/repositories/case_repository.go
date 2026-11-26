@@ -24,10 +24,10 @@ func (repo *CaseRepository) scoped(permissions rbac.Permissions) *gorm.DB {
 
 // checkReferences makes sure the case only references rows of the user's company.
 func (repo *CaseRepository) checkReferences(permissions rbac.Permissions, caseModel *models.Case) error {
-	if err := checkInCompany(repo.DB, permissions, moduleUUIDs, &caseModel.ModuleUUID); err != nil {
-		return err
-	}
-	return checkInCompany(repo.DB, permissions, questionUUIDs, caseModel.StartQuestionUUID)
+	return checkInCompany(repo.DB, permissions,
+		ref(moduleUUIDs, &caseModel.ModuleUUID),
+		ref(questionUUIDs, caseModel.StartQuestionUUID),
+	)
 }
 
 func (repo *CaseRepository) GetCases(permissions rbac.Permissions) ([]models.Case, error) {

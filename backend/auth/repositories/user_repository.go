@@ -2,7 +2,6 @@ package repositories
 
 import (
 	"backend/shared/models"
-	"backend/shared/rbac"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -34,15 +33,12 @@ func (repo *UserRepository) GetUserByEmail(email string) (models.User, error) {
 	return user, err
 }
 
-// CreateUser creates the user with the roles their company marked as default.
-func (repo *UserRepository) CreateUser(user *models.User) error {
-	return repo.DB.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Create(user).Error; err != nil {
-			return err
-		}
+//TODO do email verification so users can get there roles automatically instead of waiting on a admin
 
-		return rbac.AssignDefaultRoles(tx, *user)
-	})
+// CreateUser creates a self-registered user. They don't get the company's
+// default roles, since nothing proves that they own their email address.
+func (repo *UserRepository) CreateUser(user *models.User) error {
+	return repo.DB.Create(user).Error
 }
 
 func (repo *UserRepository) UpdateTOTP(id uuid.UUID, secret *string, enabled bool) error {

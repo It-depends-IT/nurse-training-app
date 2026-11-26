@@ -24,10 +24,10 @@ func (repo *OptionRepository) scoped(permissions rbac.Permissions) *gorm.DB {
 
 // checkReferences makes sure the option only references rows of the user's company.
 func (repo *OptionRepository) checkReferences(permissions rbac.Permissions, option *models.Option) error {
-	if err := checkInCompany(repo.DB, permissions, questionUUIDs, &option.QuestionUUID); err != nil {
-		return err
-	}
-	return checkInCompany(repo.DB, permissions, questionUUIDs, option.NextQuestionUUID)
+	return checkInCompany(repo.DB, permissions,
+		ref(questionUUIDs, &option.QuestionUUID),
+		ref(questionUUIDs, option.NextQuestionUUID),
+	)
 }
 
 func (repo *OptionRepository) GetOptions(permissions rbac.Permissions) ([]models.Option, error) {

@@ -172,12 +172,11 @@ func (m *Manager) Authenticate(token string) (Auth, error) {
 		return Auth{}, ErrInactiveUser
 	}
 
-	permissions, err := rbac.Load(m.DB, user)
-	if err != nil {
-		return Auth{}, err
-	}
+	return Auth{User: user, Claims: claims}, nil
+}
 
-	return Auth{User: user, Claims: claims, Permissions: permissions}, nil
+func (m *Manager) Permissions(user models.User) (rbac.Permissions, error) {
+	return rbac.Load(m.DB, user)
 }
 
 func (m *Manager) Revoke(claims Claims) error {

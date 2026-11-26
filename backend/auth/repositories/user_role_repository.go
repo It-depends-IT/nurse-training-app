@@ -30,12 +30,6 @@ func (repo *UserRoleRepository) GetUserRoles(userId uuid.UUID) ([]models.Role, e
 	return roles, err
 }
 
-// GetPermissions resolves the effective permissions of the user from all of
-// their roles.
-func (repo *UserRoleRepository) GetPermissions(user models.User) (rbac.Permissions, error) {
-	return rbac.Load(repo.DB, user)
-}
-
 func (repo *UserRoleRepository) CreateUserRole(userRole *models.UserRole) error {
 	return repo.DB.Create(userRole).Error
 }

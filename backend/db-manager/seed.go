@@ -136,9 +136,6 @@ func seed(db *gorm.DB, logger *slog.Logger) error {
 			Type:        enums.RoleTypeCustom,
 			IsDefault:   true,
 		}
-		nursePermissions := []models.RolePermission{
-			{RoleUUID: nurseRole.UUID, Resource: enums.PermissionResourceCourses, Access: enums.PermissionAccessWrite},
-		}
 
 		startedAt := time.Now()
 		deadline := startedAt.AddDate(0, 0, 14)
@@ -163,7 +160,6 @@ func seed(db *gorm.DB, logger *slog.Logger) error {
 				{UserUUID: nurse.UUID, DepartmentUUID: department.UUID},
 			}},
 			{"roles", &nurseRole},
-			{"role permissions", &nursePermissions},
 			{"user roles", &[]models.UserRole{
 				{UserUUID: admin.UUID, RoleUUID: generalAdmin.UUID},
 				{UserUUID: nurse.UUID, RoleUUID: nurseRole.UUID},

@@ -13,7 +13,6 @@ const (
 	PermissionResourceQuestions        PermissionResource = "QUESTIONS"
 	PermissionResourceOptions          PermissionResource = "OPTIONS"
 	PermissionResourceUserCaseProgress PermissionResource = "USER_CASE_PROGRESS"
-	PermissionResourceCourses          PermissionResource = "COURSES"
 	PermissionResourceRoles            PermissionResource = "ROLES"
 )
 
@@ -30,7 +29,6 @@ var PermissionResourceEnum = Enum{
 		string(PermissionResourceQuestions),
 		string(PermissionResourceOptions),
 		string(PermissionResourceUserCaseProgress),
-		string(PermissionResourceCourses),
 		string(PermissionResourceRoles),
 	},
 }

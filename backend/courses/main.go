@@ -8,7 +8,6 @@ import (
 	"backend/shared/health"
 	"backend/shared/httpapi"
 	"backend/shared/logging"
-	"backend/shared/models/enums"
 	"backend/shared/queue"
 	"backend/shared/storage"
 	"context"
@@ -96,7 +95,6 @@ func newRouter(
 	api := humagin.New(r, httpapi.Config("Courses API", "0.1.0", "Course content API for trainees", "/api/courses"))
 	courses := huma.NewGroup(api, "/api/courses")
 	httpapi.RequireAuth(courses, tokens)
-	httpapi.RequirePermission(courses, enums.PermissionResourceCourses)
 
 	routes.ModuleRoutes(courses, db)
 	routes.TheoryRoutes(courses, db)

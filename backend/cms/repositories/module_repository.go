@@ -24,7 +24,7 @@ func (repo *ModuleRepository) scoped(permissions rbac.Permissions) *gorm.DB {
 
 // checkReferences makes sure the module only references rows of the user's company.
 func (repo *ModuleRepository) checkReferences(permissions rbac.Permissions, module *models.Module) error {
-	return checkInCompany(repo.DB, permissions, departmentUUIDs, &module.DepartmentUUID)
+	return checkInCompany(repo.DB, permissions, ref(departmentUUIDs, &module.DepartmentUUID))
 }
 
 func (repo *ModuleRepository) GetModules(permissions rbac.Permissions) ([]models.Module, error) {

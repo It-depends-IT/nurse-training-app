@@ -72,8 +72,6 @@ func Load(db *gorm.DB, user models.User) (Permissions, error) {
 	return permissions, nil
 }
 
-// AssignDefaultRoles gives a new user the roles their company marked as
-// default.
 func AssignDefaultRoles(db *gorm.DB, user models.User) error {
 	roleIds := []uuid.UUID{}
 
@@ -93,18 +91,14 @@ func AssignDefaultRoles(db *gorm.DB, user models.User) error {
 	return db.Create(&userRoles).Error
 }
 
-func (p Permissions) Can(resource enums.PermissionResource, access enums.PermissionAccess) bool {
-	if p.GeneralAdmin || p.CompanyAdmin {
-		return true
-	}
-	return p.Resources[resource].Includes(access)
-}
-
-func (p Permissions) CanIn(companyId uuid.UUID, resource enums.PermissionResource, access enums.PermissionAccess) bool {
+func (p Permissions) Can(companyId uuid.UUID, resource enums.PermissionResource, access enums.PermissionAccess) bool {
 	if p.GeneralAdmin {
 		return true
 	}
-	return companyId == p.CompanyUUID && p.Can(resource, access)
+	if companyId != p.CompanyUUID {
+		return false
+	}
+	return p.CompanyAdmin || p.Resources[resource].Includes(access)
 }
 
 func (p Permissions) IsCompanyAdminOf(companyId uuid.UUID) bool {

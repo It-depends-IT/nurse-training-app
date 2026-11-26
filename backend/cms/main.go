@@ -82,6 +82,7 @@ func newRouter(db *gorm.DB, tokens *authtoken.Manager, publisher *queue.Publishe
 	api := humagin.New(r, httpapi.Config("CMS API", "0.1.0", "Content management API", "/api/cms"))
 	cms := huma.NewGroup(api, "/api/cms")
 	httpapi.RequireAuth(cms, tokens)
+	httpapi.LoadPermissions(cms, tokens)
 
 	routes.UserRoutes(cms, db)
 	routes.TheoryRoutes(cms, db)

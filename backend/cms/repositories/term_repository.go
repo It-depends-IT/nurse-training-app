@@ -24,7 +24,7 @@ func (repo *TermRepository) scoped(permissions rbac.Permissions) *gorm.DB {
 
 // checkReferences makes sure the term only references rows of the user's company.
 func (repo *TermRepository) checkReferences(permissions rbac.Permissions, term *models.Term) error {
-	return checkInCompany(repo.DB, permissions, caseUUIDs, &term.CaseUUID)
+	return checkInCompany(repo.DB, permissions, ref(caseUUIDs, &term.CaseUUID))
 }
 
 func (repo *TermRepository) GetTerms(permissions rbac.Permissions) ([]models.Term, error) {

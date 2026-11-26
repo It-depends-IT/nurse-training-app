@@ -24,13 +24,11 @@ func (repo *UserCaseProgressRepository) scoped(permissions rbac.Permissions) *go
 
 // checkReferences makes sure the progress only references rows of the user's company.
 func (repo *UserCaseProgressRepository) checkReferences(permissions rbac.Permissions, progress *models.UserCaseProgress) error {
-	if err := checkInCompany(repo.DB, permissions, userUUIDs, &progress.UserUUID); err != nil {
-		return err
-	}
-	if err := checkInCompany(repo.DB, permissions, caseUUIDs, &progress.CaseUUID); err != nil {
-		return err
-	}
-	return checkInCompany(repo.DB, permissions, questionUUIDs, progress.CurrentQuestionUUID)
+	return checkInCompany(repo.DB, permissions,
+		ref(userUUIDs, &progress.UserUUID),
+		ref(caseUUIDs, &progress.CaseUUID),
+		ref(questionUUIDs, progress.CurrentQuestionUUID),
+	)
 }
 
 func (repo *UserCaseProgressRepository) GetUserCaseProgress(permissions rbac.Permissions) ([]models.UserCaseProgress, error) {

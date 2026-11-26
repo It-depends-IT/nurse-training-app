@@ -32,7 +32,7 @@ func NewUserRoleService(userRoles *repositories.UserRoleRepository, users *repos
 }
 
 func (s *UserRoleService) GetUserRoles(permissions rbac.Permissions, companyId uuid.UUID, userId uuid.UUID) ([]models.Role, error) {
-	if !permissions.CanIn(companyId, enums.PermissionResourceRoles, enums.PermissionAccessRead) {
+	if !permissions.Can(companyId, enums.PermissionResourceRoles, enums.PermissionAccessRead) {
 		return nil, ErrForbidden
 	}
 	if err := s.checkCompanyUser(companyId, userId); err != nil {
@@ -43,7 +43,7 @@ func (s *UserRoleService) GetUserRoles(permissions rbac.Permissions, companyId u
 }
 
 func (s *UserRoleService) CreateUserRole(permissions rbac.Permissions, companyId uuid.UUID, userRole *models.UserRole) error {
-	if !permissions.CanIn(companyId, enums.PermissionResourceRoles, enums.PermissionAccessWrite) {
+	if !permissions.Can(companyId, enums.PermissionResourceRoles, enums.PermissionAccessWrite) {
 		return ErrForbidden
 	}
 	if err := s.checkCompanyUser(companyId, userRole.UserUUID); err != nil {
@@ -65,7 +65,7 @@ func (s *UserRoleService) CreateUserRole(permissions rbac.Permissions, companyId
 }
 
 func (s *UserRoleService) DeleteUserRole(permissions rbac.Permissions, companyId uuid.UUID, userId uuid.UUID, roleId uuid.UUID) error {
-	if !permissions.CanIn(companyId, enums.PermissionResourceRoles, enums.PermissionAccessWrite) {
+	if !permissions.Can(companyId, enums.PermissionResourceRoles, enums.PermissionAccessWrite) {
 		return ErrForbidden
 	}
 	if err := s.checkCompanyUser(companyId, userId); err != nil {

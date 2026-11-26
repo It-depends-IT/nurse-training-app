@@ -14,7 +14,7 @@ type UserInput struct {
 	NameLast    *string          `json:"name_last,omitempty" nullable:"true" maxLength:"255"`
 	Email       string           `json:"email" format:"email" maxLength:"255"`
 	Status      enums.UserStatus `json:"status"`
-	CompanyUUID uuid.UUID        `json:"company_uuid"`
+	CompanyUUID uuid.UUID        `json:"company_uuid" doc:"Can't be changed after the user is created"`
 }
 
 func (in UserInput) model(id uuid.UUID) models.User {

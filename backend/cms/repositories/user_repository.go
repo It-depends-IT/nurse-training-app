@@ -40,7 +40,7 @@ func (repo *UserRepository) GetUser(permissions rbac.Permissions, id uuid.UUID) 
 
 // CreateUser creates the user with the roles their company marked as default.
 func (repo *UserRepository) CreateUser(permissions rbac.Permissions, user *models.User) error {
-	if err := checkInCompany(repo.DB, permissions, companyUUIDs, &user.CompanyUUID); err != nil {
+	if err := checkInCompany(repo.DB, permissions, ref(companyUUIDs, &user.CompanyUUID)); err != nil {
 		return err
 	}
 
@@ -53,16 +53,14 @@ func (repo *UserRepository) CreateUser(permissions rbac.Permissions, user *model
 	})
 }
 
+// UpdateUser never changes the user's company: users can't move to another
+// company.
 func (repo *UserRepository) UpdateUser(permissions rbac.Permissions, user *models.User) error {
-	if err := checkInCompany(repo.DB, permissions, companyUUIDs, &user.CompanyUUID); err != nil {
-		return err
-	}
-
-	db := withoutGeneralAdmins(repo.scoped(permissions), permissions)
-	return updateAll(db, user, "created", "password_hash", "totp_secret", "totp_enabled")
+	db := withoutProtectedUsers(repo.scoped(permissions), permissions)
+	return updateAll(db, user, "created", "company_uuid", "password_hash", "totp_secret", "totp_enabled")
 }
 
 func (repo *UserRepository) DeleteUser(permissions rbac.Permissions, id uuid.UUID) error {
-	db := withoutGeneralAdmins(repo.scoped(permissions), permissions)
+	db := withoutProtectedUsers(repo.scoped(permissions), permissions)
 	return deleteWhere(db, &models.User{}, "uuid = ?", id)
 }

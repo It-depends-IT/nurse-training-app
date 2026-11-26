@@ -140,7 +140,9 @@ Protected operations are registered on a group that has `httpapi.RequireAuth` ap
 
 ### Authorization (RBAC)
 
-Every resource group is protected by a permission, right after the group is created. The group (or a parent) must also use `httpapi.RequireAuth`.
+RBAC only applies to `cms` and to the role endpoints of `auth`. `courses` only needs `httpapi.RequireAuth` and scopes every query to the current user.
+
+Every CMS resource group is protected by a permission, right after the group is created. The group (or a parent) must also use `httpapi.RequireAuth` followed by `httpapi.LoadPermissions`. `RequireAuth` doesn't load permissions, so a request that never checks them doesn't pay for the query; without `LoadPermissions` the user has no permissions and every check fails.
 
 ```go
 modules := huma.NewGroup(api, "/modules")
@@ -152,7 +154,10 @@ httpapi.RequirePermission(modules, enums.PermissionResourceModules)
 - Resources live in `enums.PermissionResource`. Add a value there when a new resource needs its own permission.
 - Endpoints only general admins may use (e.g. managing companies) use `httpapi.RequireGeneralAdmin` instead.
 - Roles, permissions and role assignments are managed by the `auth` service under `/companies/{companyId}/...`. Tenant scoping and the rule that users can only grant permissions they have themselves are enforced in its services.
-- `RequirePermission` doesn't know which company a row belongs to. CMS repositories take the user's `rbac.Permissions` and limit every query to their company with the helpers in `repositories/scope.go`: `inCompany` for reads, updates and deletes, and `checkInCompany` for every UUID a written row references. General admins aren't limited.
+- `rbac.Permissions.Can` always takes the company the access is for, so a company admin is never treated as an admin of another company. `RequirePermission` checks the user's own company.
+- `RequirePermission` doesn't know which company a row belongs to. CMS repositories take the user's `rbac.Permissions` and limit every query to their company with the helpers in `repositories/scope.go`: `inCompany` for reads, updates and deletes, and `checkInCompany` for every UUID a written row references. General admins aren't limited. `withoutProtectedUsers` keeps users from changing or deleting admins whose role they couldn't assign: general admins can only be changed by general admins, company admins only by company admins.
+- Users can't move to another company: `PUT /users/{id}` rejects a different `company_uuid` with `422`.
+- Default roles (`is_default`) are only assigned to users created in the CMS. Self-registered users get no roles until an admin assigns them, since registering doesn't prove that they own their email address.
 - Built-in roles: a **general admin** can do everything in every company, a **company admin** everything in their own company. Every other role is a custom role of one company and grants only its configured permissions.
 
 ## Controllers

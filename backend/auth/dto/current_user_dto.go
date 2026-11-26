@@ -20,9 +20,9 @@ func NewCurrentUserDto(user models.User, permissions rbac.Permissions) CurrentUs
 		resource := enums.PermissionResource(value)
 
 		switch {
-		case permissions.Can(resource, enums.PermissionAccessWrite):
+		case permissions.Can(user.CompanyUUID, resource, enums.PermissionAccessWrite):
 			resources = append(resources, RolePermissionDto{Resource: resource, Access: enums.PermissionAccessWrite})
-		case permissions.Can(resource, enums.PermissionAccessRead):
+		case permissions.Can(user.CompanyUUID, resource, enums.PermissionAccessRead):
 			resources = append(resources, RolePermissionDto{Resource: resource, Access: enums.PermissionAccessRead})
 		}
 	}
