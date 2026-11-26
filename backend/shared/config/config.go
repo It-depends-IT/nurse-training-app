@@ -43,31 +43,38 @@ type SMTPConfig struct {
 func Load() (Config, error) {
 	_ = godotenv.Load(".env", "../../.env")
 
+	var env envReader
 	cfg := Config{
-		Port:        os.Getenv("PORT"),
-		DatabaseURL: os.Getenv("DATABASE_URL"),
-		JWTSecret:   os.Getenv("JWT_SECRET"),
+		Port:        env.get("PORT"),
+		DatabaseURL: env.get("DATABASE_URL"),
+		JWTSecret:   env.get("JWT_SECRET"),
 
-		WebAuthnRPID: os.Getenv("WEBAUTHN_RP_ID"),
+		WebAuthnRPID: env.get("WEBAUTHN_RP_ID"),
 
-		RabbitMQURL: os.Getenv("RABBITMQ_URL"),
+		RabbitMQURL: env.get("RABBITMQ_URL"),
 		SMTP: SMTPConfig{
-			Host:     os.Getenv("SMTP_HOST"),
-			Username: os.Getenv("SMTP_USERNAME"),
-			Password: os.Getenv("SMTP_PASSWORD"),
-			From:     os.Getenv("SMTP_FROM"),
-			TLS:      os.Getenv("SMTP_TLS"),
+			Host:     env.get("SMTP_HOST"),
+			Username: env.get("SMTP_USERNAME"),
+			Password: env.get("SMTP_PASSWORD"),
+			From:     env.get("SMTP_FROM"),
+			TLS:      env.get("SMTP_TLS"),
 		},
 		S3: S3Config{
-			Endpoint:        os.Getenv("S3_ENDPOINT"),
-			Region:          os.Getenv("S3_REGION"),
-			Bucket:          os.Getenv("S3_BUCKET"),
-			AccessKeyID:     os.Getenv("S3_ACCESS_KEY_ID"),
-			SecretAccessKey: os.Getenv("S3_SECRET_ACCESS_KEY"),
+			Endpoint:        env.get("S3_ENDPOINT"),
+			Region:          env.get("S3_REGION"),
+			Bucket:          env.get("S3_BUCKET"),
+			AccessKeyID:     env.get("S3_ACCESS_KEY_ID"),
+			SecretAccessKey: env.get("S3_SECRET_ACCESS_KEY"),
 		},
 	}
+	webAuthnOrigins := env.get("WEBAUTHN_RP_ORIGINS")
+	smtpPort := env.get("SMTP_PORT")
+	s3UsePathStyle := env.get("S3_USE_PATH_STYLE")
+	if env.err != nil {
+		return cfg, env.err
+	}
 
-	for _, origin := range strings.Split(os.Getenv("WEBAUTHN_RP_ORIGINS"), ",") {
+	for _, origin := range strings.Split(webAuthnOrigins, ",") {
 		if origin = strings.TrimSpace(origin); origin != "" {
 			cfg.WebAuthnOrigins = append(cfg.WebAuthnOrigins, origin)
 		}
@@ -83,11 +90,11 @@ func Load() (Config, error) {
 		cfg.WebAuthnOrigins = []string{"https://localhost"}
 	}
 	if cfg.DatabaseURL == "" {
-		return cfg, fmt.Errorf("DATABASE_URL is not set")
+		return cfg, fmt.Errorf("DATABASE_URL or DATABASE_URL_FILE is not set")
 	}
 
 	cfg.SMTP.Port = 587
-	if raw := os.Getenv("SMTP_PORT"); raw != "" {
+	if raw := smtpPort; raw != "" {
 		port, err := strconv.Atoi(raw)
 		if err != nil {
 			return cfg, fmt.Errorf("SMTP_PORT is not a number: %w", err)
@@ -105,7 +112,7 @@ func Load() (Config, error) {
 	if cfg.S3.Region == "" {
 		cfg.S3.Region = "us-east-1"
 	}
-	if raw := os.Getenv("S3_USE_PATH_STYLE"); raw != "" {
+	if raw := s3UsePathStyle; raw != "" {
 		usePathStyle, err := strconv.ParseBool(raw)
 		if err != nil {
 			return cfg, fmt.Errorf("S3_USE_PATH_STYLE is not a boolean: %w", err)
@@ -114,4 +121,31 @@ func Load() (Config, error) {
 	}
 
 	return cfg, nil
+}
+
+type envReader struct {
+	err error
+}
+
+func (e *envReader) get(name string) string {
+	path := os.Getenv(name + "_FILE")
+	if path == "" {
+		return os.Getenv(name)
+	}
+	if _, ok := os.LookupEnv(name); ok {
+		e.fail(fmt.Errorf("%s and %s_FILE are both set", name, name))
+		return ""
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		e.fail(fmt.Errorf("reading %s_FILE: %w", name, err))
+		return ""
+	}
+	return strings.TrimRight(string(data), "\r\n")
+}
+
+func (e *envReader) fail(err error) {
+	if e.err == nil {
+		e.err = err
+	}
 }

@@ -340,6 +340,7 @@ Every API is served under `/api/<service>`, which is how HAProxy routes requests
 ## Configuration
 
 - Configuration comes from environment variables, loaded through `backend/shared/config` (which also reads `.env` files for local development). Add new variables to `config.Config`, `.env.example` and `docker-compose.yml`.
+- Every variable read by `config.Load()` can also be given as `<NAME>_FILE`, the path of a file holding the value (trailing newlines are stripped). Kubernetes uses this to mount secrets as files, e.g. `DATABASE_URL_FILE` and `JWT_SECRET_FILE`. Setting both `<NAME>` and `<NAME>_FILE` is an error. Read new variables with `env.get` so they support this too.
 - `config.Load()` only fails on `DATABASE_URL` or malformed values. Each service checks what it needs itself: `authtoken.NewManager` requires a `JWT_SECRET` of at least 32 characters, `storage.New` requires `S3_BUCKET`, and `cms`, `courses` and `queue-worker` check `RABBITMQ_URL` and SMTP settings in `main.go`.
 - Optional variables have defaults (`PORT` defaults to `8080`, `SMTP_PORT` to `587`, `S3_REGION` to `us-east-1`).
 - Never hard-code credentials or connection strings.
