@@ -171,6 +171,7 @@ func (repo *CaseRepository) GetCase(moduleId uuid.UUID, id uuid.UUID) (models.Ca
 - Nullable columns are pointer types (`*string`, `*int32`, `*uuid.UUID`); required columns are value types with `not null`.
 - JSON tags use `snake_case`; relation fields use `omitempty`.
 - Each model defines `TableName()` explicitly and is registered in `models.All()`.
+- Each struct used in the controller to recieve or send data must be added under the dto folder with their respective `ToModel()` function.
 
 ## Naming
 
