@@ -54,6 +54,7 @@ jobs:
           - courses
           - db-manager
           - docs
+          - queue-worker
     with:
       project: ${{ matrix.project }}
 

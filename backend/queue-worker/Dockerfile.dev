@@ -1,11 +1,22 @@
 FROM golang:1.26-alpine
 
+RUN addgroup -S app \
+ && adduser -S -G app app \
+ && mkdir -p /src \
+ && chown -R app:app /go /src
+
+USER app
+
 RUN go install github.com/air-verse/air@v1.62.0
 
 WORKDIR /src
 
-COPY shared/go.mod shared/go.sum ./shared/
-COPY queue-worker/go.mod queue-worker/go.sum ./queue-worker/
-RUN cd queue-worker && go mod download
+COPY --chown=app:app shared/go.mod shared/go.sum ./shared/
+COPY --chown=app:app queue-worker/go.mod queue-worker/go.sum ./queue-worker/
+WORKDIR /src/queue-worker
+RUN go mod download
+WORKDIR /src
+
+HEALTHCHECK NONE
 
 CMD ["air", "-c", "queue-worker/.air.toml"]
