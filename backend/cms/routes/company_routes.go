@@ -4,6 +4,7 @@ import (
 	"backend/cms/controllers"
 	"backend/cms/repositories"
 	"backend/cms/services"
+	"backend/shared/httpapi"
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -17,6 +18,7 @@ func CompanyRoutes(api huma.API, db *gorm.DB) {
 
 	companies := huma.NewGroup(api, "/companies")
 	companies.UseSimpleModifier(huma.OperationTags("Companies"))
+	httpapi.RequireGeneralAdmin(companies)
 
 	huma.Register(companies, huma.Operation{
 		OperationID: "GetCompanies",

@@ -1,6 +1,7 @@
 package controllers
 
 import (
+	"backend/auth/dto"
 	"backend/auth/services"
 	"backend/shared/models"
 	"context"
@@ -28,11 +29,11 @@ type LoginTwoFactorRequest struct {
 }
 
 type LoginResponse struct {
-	TwoFactorRequired bool         `json:"two_factor_required" doc:"Credentials were valid, but a TOTP code is needed. Send it with challenge_token to /login/2fa."`
-	ChallengeToken    string       `json:"challenge_token,omitempty" doc:"Short-lived token for /login/2fa, set when two_factor_required is true"`
-	User              *models.User `json:"user,omitempty"`
-	ExpiresAt         *time.Time   `json:"expires_at,omitempty"`
-	Token             string       `json:"token,omitempty" doc:"JWT, to send as a bearer token in the Authorization header"`
+	TwoFactorRequired bool                `json:"two_factor_required" doc:"Credentials were valid, but a TOTP code is needed. Send it with challenge_token to /login/2fa."`
+	ChallengeToken    string              `json:"challenge_token,omitempty" doc:"Short-lived token for /login/2fa, set when two_factor_required is true"`
+	User              *dto.CurrentUserDto `json:"user,omitempty"`
+	ExpiresAt         *time.Time          `json:"expires_at,omitempty"`
+	Token             string              `json:"token,omitempty" doc:"JWT, to send as a bearer token in the Authorization header"`
 }
 
 type CodeRequest struct {
@@ -91,8 +92,10 @@ func (ctrl *AuthController) LoginTwoFactor(ctx context.Context, in *BodyInput[Lo
 }
 
 func loginResponse(result services.LoginResult) LoginResponse {
+	user := dto.NewCurrentUserDto(result.User, result.Permissions)
+
 	return LoginResponse{
-		User:      &result.User,
+		User:      &user,
 		ExpiresAt: &result.Claims.ExpiresAt.Time,
 		Token:     result.Token,
 	}
@@ -106,8 +109,10 @@ func (ctrl *AuthController) Logout(ctx context.Context, _ *struct{}) (*struct{},
 	return nil, nil
 }
 
-func (ctrl *AuthController) Me(ctx context.Context, _ *struct{}) (*Output[models.User], error) {
-	return output(currentAuth(ctx).User), nil
+func (ctrl *AuthController) Me(ctx context.Context, _ *struct{}) (*Output[dto.CurrentUserDto], error) {
+	auth := currentAuth(ctx)
+
+	return output(dto.NewCurrentUserDto(auth.User, auth.Permissions)), nil
 }
 
 func (ctrl *AuthController) SetupTOTP(ctx context.Context, _ *struct{}) (*Output[TOTPSetupResponse], error) {

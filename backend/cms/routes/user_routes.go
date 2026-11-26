@@ -4,6 +4,8 @@ import (
 	"backend/cms/controllers"
 	"backend/cms/repositories"
 	"backend/cms/services"
+	"backend/shared/httpapi"
+	"backend/shared/models/enums"
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -17,6 +19,7 @@ func UserRoutes(api huma.API, db *gorm.DB) {
 
 	users := huma.NewGroup(api, "/users")
 	users.UseSimpleModifier(huma.OperationTags("Users"))
+	httpapi.RequirePermission(users, enums.PermissionResourceUsers)
 
 	huma.Register(users, huma.Operation{
 		OperationID: "GetUsers",

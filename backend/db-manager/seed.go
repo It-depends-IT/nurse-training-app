@@ -124,6 +124,22 @@ func seed(db *gorm.DB, logger *slog.Logger) error {
 				Explanation: ptr("A patient who is unresponsive and not breathing normally is in cardiac arrest. Start chest compressions immediately.")},
 		}
 
+		var generalAdmin models.Role
+		if err := tx.Where("type = ?", enums.RoleTypeGeneralAdmin).First(&generalAdmin).Error; err != nil {
+			return fmt.Errorf("find general admin role: %w", err)
+		}
+		nurseRole := models.Role{
+			UUID:        uuid.New(),
+			CompanyUUID: &company.UUID,
+			Name:        "Nurse",
+			Description: ptr("Follows courses"),
+			Type:        enums.RoleTypeCustom,
+			IsDefault:   true,
+		}
+		nursePermissions := []models.RolePermission{
+			{RoleUUID: nurseRole.UUID, Resource: enums.PermissionResourceCourses, Access: enums.PermissionAccessWrite},
+		}
+
 		startedAt := time.Now()
 		deadline := startedAt.AddDate(0, 0, 14)
 		progress := models.UserCaseProgress{
@@ -145,6 +161,12 @@ func seed(db *gorm.DB, logger *slog.Logger) error {
 			{"user departments", &[]models.UserDepartment{
 				{UserUUID: admin.UUID, DepartmentUUID: department.UUID},
 				{UserUUID: nurse.UUID, DepartmentUUID: department.UUID},
+			}},
+			{"roles", &nurseRole},
+			{"role permissions", &nursePermissions},
+			{"user roles", &[]models.UserRole{
+				{UserUUID: admin.UUID, RoleUUID: generalAdmin.UUID},
+				{UserUUID: nurse.UUID, RoleUUID: nurseRole.UUID},
 			}},
 			{"module", &module},
 			{"theory", &theory},

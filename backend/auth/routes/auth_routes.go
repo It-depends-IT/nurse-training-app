@@ -15,7 +15,9 @@ import (
 func AuthRoutes(api huma.API, db *gorm.DB, tokens *authtoken.Manager) {
 	userRepo := repositories.NewUserRepository(db)
 	passkeyRepo := repositories.NewPasskeyRepository(db)
-	authService := services.NewAuthService(userRepo, passkeyRepo, tokens)
+	roleRepo := repositories.NewRoleRepository(db)
+	userRoleRepo := repositories.NewUserRoleRepository(db)
+	authService := services.NewAuthService(userRepo, passkeyRepo, roleRepo, userRoleRepo, tokens)
 	authController := controllers.NewAuthController(authService)
 
 	public := huma.NewGroup(api)
@@ -69,6 +71,7 @@ func AuthRoutes(api huma.API, db *gorm.DB, tokens *authtoken.Manager) {
 		Method:      http.MethodGet,
 		Path:        "/me",
 		Summary:     "Get the current user",
+		Description: "Includes the user's effective permissions, merged from all of their roles.",
 	}, authController.Me)
 
 	huma.Register(authenticated, huma.Operation{

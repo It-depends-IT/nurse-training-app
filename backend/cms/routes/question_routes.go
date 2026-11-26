@@ -4,6 +4,8 @@ import (
 	"backend/cms/controllers"
 	"backend/cms/repositories"
 	"backend/cms/services"
+	"backend/shared/httpapi"
+	"backend/shared/models/enums"
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -17,6 +19,7 @@ func QuestionRoutes(api huma.API, db *gorm.DB) {
 
 	questions := huma.NewGroup(api, "/questions")
 	questions.UseSimpleModifier(huma.OperationTags("Questions"))
+	httpapi.RequirePermission(questions, enums.PermissionResourceQuestions)
 
 	huma.Register(questions, huma.Operation{
 		OperationID: "GetQuestions",

@@ -31,18 +31,20 @@ type PasskeyCeremony[T any] struct {
 }
 
 type PasskeyService struct {
-	Passkeys *repositories.PasskeyRepository
-	Users    *repositories.UserRepository
-	Tokens   *authtoken.Manager
-	WebAuthn *webauthn.WebAuthn
+	Passkeys  *repositories.PasskeyRepository
+	Users     *repositories.UserRepository
+	UserRoles *repositories.UserRoleRepository
+	Tokens    *authtoken.Manager
+	WebAuthn  *webauthn.WebAuthn
 }
 
-func NewPasskeyService(passkeys *repositories.PasskeyRepository, users *repositories.UserRepository, tokens *authtoken.Manager, webAuthn *webauthn.WebAuthn) *PasskeyService {
+func NewPasskeyService(passkeys *repositories.PasskeyRepository, users *repositories.UserRepository, userRoles *repositories.UserRoleRepository, tokens *authtoken.Manager, webAuthn *webauthn.WebAuthn) *PasskeyService {
 	return &PasskeyService{
-		Passkeys: passkeys,
-		Users:    users,
-		Tokens:   tokens,
-		WebAuthn: webAuthn,
+		Passkeys:  passkeys,
+		Users:     users,
+		UserRoles: userRoles,
+		Tokens:    tokens,
+		WebAuthn:  webAuthn,
 	}
 }
 
@@ -235,12 +237,17 @@ func (s *PasskeyService) FinishLogin(token string, response []byte) (LoginResult
 		return LoginResult{}, err
 	}
 
+	permissions, err := s.UserRoles.GetPermissions(owner.user)
+	if err != nil {
+		return LoginResult{}, err
+	}
+
 	accessToken, accessClaims, err := s.Tokens.Issue(owner.user.UUID)
 	if err != nil {
 		return LoginResult{}, err
 	}
 
-	return LoginResult{User: owner.user, Token: accessToken, Claims: accessClaims}, nil
+	return LoginResult{User: owner.user, Permissions: permissions, Token: accessToken, Claims: accessClaims}, nil
 }
 
 func (s *PasskeyService) revokeCeremony(claims authtoken.Claims) error {

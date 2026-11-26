@@ -4,6 +4,8 @@ import (
 	"backend/cms/controllers"
 	"backend/cms/repositories"
 	"backend/cms/services"
+	"backend/shared/httpapi"
+	"backend/shared/models/enums"
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -17,6 +19,7 @@ func OptionRoutes(api huma.API, db *gorm.DB) {
 
 	options := huma.NewGroup(api, "/options")
 	options.UseSimpleModifier(huma.OperationTags("Options"))
+	httpapi.RequirePermission(options, enums.PermissionResourceOptions)
 
 	huma.Register(options, huma.Operation{
 		OperationID: "GetOptions",

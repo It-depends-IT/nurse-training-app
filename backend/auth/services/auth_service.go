@@ -6,6 +6,7 @@ import (
 	"backend/shared/models"
 	"backend/shared/models/enums"
 	"backend/shared/password"
+	"backend/shared/rbac"
 	"errors"
 	"strings"
 
@@ -38,6 +39,7 @@ type LoginResult struct {
 	TwoFactorRequired bool
 	ChallengeToken    string
 	User              models.User
+	Permissions       rbac.Permissions
 	Token             string
 	Claims            authtoken.Claims
 }
@@ -48,16 +50,20 @@ type TOTPSetup struct {
 }
 
 type AuthService struct {
-	Users    *repositories.UserRepository
-	Passkeys *repositories.PasskeyRepository
-	Tokens   *authtoken.Manager
+	Users     *repositories.UserRepository
+	Passkeys  *repositories.PasskeyRepository
+	Roles     *repositories.RoleRepository
+	UserRoles *repositories.UserRoleRepository
+	Tokens    *authtoken.Manager
 }
 
-func NewAuthService(users *repositories.UserRepository, passkeys *repositories.PasskeyRepository, tokens *authtoken.Manager) *AuthService {
+func NewAuthService(users *repositories.UserRepository, passkeys *repositories.PasskeyRepository, roles *repositories.RoleRepository, userRoles *repositories.UserRoleRepository, tokens *authtoken.Manager) *AuthService {
 	return &AuthService{
-		Users:    users,
-		Passkeys: passkeys,
-		Tokens:   tokens,
+		Users:     users,
+		Passkeys:  passkeys,
+		Roles:     roles,
+		UserRoles: userRoles,
+		Tokens:    tokens,
 	}
 }
 
@@ -78,6 +84,12 @@ func (s *AuthService) Register(in RegisterInput) (models.User, error) {
 		return models.User{}, err
 	}
 
+	// New users get the roles the company marked as default.
+	roles, err := s.Roles.GetDefaultRoles(company.UUID)
+	if err != nil {
+		return models.User{}, err
+	}
+
 	user := models.User{
 		NameFirst:    in.NameFirst,
 		NameLast:     in.NameLast,
@@ -86,7 +98,7 @@ func (s *AuthService) Register(in RegisterInput) (models.User, error) {
 		CompanyUUID:  company.UUID,
 		PasswordHash: &hash,
 	}
-	if err := s.Users.CreateUser(&user); err != nil {
+	if err := s.Users.CreateUser(&user, roles); err != nil {
 		return models.User{}, err
 	}
 
@@ -160,12 +172,17 @@ func (s *AuthService) LoginTwoFactor(challenge, code string) (LoginResult, error
 }
 
 func (s *AuthService) issueToken(user models.User) (LoginResult, error) {
+	permissions, err := s.UserRoles.GetPermissions(user)
+	if err != nil {
+		return LoginResult{}, err
+	}
+
 	token, claims, err := s.Tokens.Issue(user.UUID)
 	if err != nil {
 		return LoginResult{}, err
 	}
 
-	return LoginResult{User: user, Token: token, Claims: claims}, nil
+	return LoginResult{User: user, Permissions: permissions, Token: token, Claims: claims}, nil
 }
 
 func (s *AuthService) Logout(auth authtoken.Auth) error {

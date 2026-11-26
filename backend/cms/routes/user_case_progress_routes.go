@@ -4,6 +4,8 @@ import (
 	"backend/cms/controllers"
 	"backend/cms/repositories"
 	"backend/cms/services"
+	"backend/shared/httpapi"
+	"backend/shared/models/enums"
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -17,6 +19,7 @@ func UserCaseProgressRoutes(api huma.API, db *gorm.DB) {
 
 	progress := huma.NewGroup(api, "/user-case-progress")
 	progress.UseSimpleModifier(huma.OperationTags("User case progress"))
+	httpapi.RequirePermission(progress, enums.PermissionResourceUserCaseProgress)
 
 	huma.Register(progress, huma.Operation{
 		OperationID: "GetUserCaseProgress",

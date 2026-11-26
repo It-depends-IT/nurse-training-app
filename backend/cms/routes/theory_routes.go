@@ -4,6 +4,8 @@ import (
 	"backend/cms/controllers"
 	"backend/cms/repositories"
 	"backend/cms/services"
+	"backend/shared/httpapi"
+	"backend/shared/models/enums"
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -17,6 +19,7 @@ func TheoryRoutes(api huma.API, db *gorm.DB) {
 
 	theories := huma.NewGroup(api, "/theories")
 	theories.UseSimpleModifier(huma.OperationTags("Theories"))
+	httpapi.RequirePermission(theories, enums.PermissionResourceTheories)
 
 	huma.Register(theories, huma.Operation{
 		OperationID: "GetTheories",

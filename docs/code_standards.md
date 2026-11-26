@@ -13,7 +13,8 @@ backend/
 │   ├── config/             # Environment configuration loading
 │   ├── database/           # DB connection / teardown
 │   ├── logging/            # slog logger factory
-│   └── models/             # GORM models (single source of truth for the schema)
+│   ├── models/             # GORM models (single source of truth for the schema)
+│   └── rbac/               # Resolves a user's effective permissions from their roles
 └── <service>/
     ├── Dockerfile
     ├── go.mod              # module backend/<service>, replace backend/shared => ../shared
@@ -93,6 +94,22 @@ func CaseRoutes(r *gin.Engine, db *gorm.DB) {
 ```
 
 Each `<Resource>Routes` function is called from `main.go`.
+
+### Authorization (RBAC)
+
+Every resource group is protected by a permission, right after the group is created. The group (or a parent) must also use `httpapi.RequireAuth`.
+
+```go
+modules := huma.NewGroup(api, "/modules")
+modules.UseSimpleModifier(huma.OperationTags("Modules"))
+httpapi.RequirePermission(modules, enums.PermissionResourceModules)
+```
+
+- `RequirePermission` needs read access by default and write access for `POST`, `PUT`, `PATCH` and `DELETE`; write access includes read access.
+- Resources live in `enums.PermissionResource`. Add a value there when a new resource needs its own permission.
+- Endpoints only general admins may use (e.g. managing companies) use `httpapi.RequireGeneralAdmin` instead.
+- Roles, permissions and role assignments are managed by the `auth` service under `/companies/{companyId}/...`. Tenant scoping and the rule that users can only grant permissions they have themselves are enforced in its services.
+- Built-in roles: a **general admin** can do everything in every company, a **tenant admin** everything in their own company. Every other role is a custom role of one company and grants only its configured permissions.
 
 ## Controllers
 
@@ -309,7 +326,7 @@ settings:
 2. Create `repositories/<resource>_repository.go` with the struct, constructor and query methods.
 3. Create `services/<resource>_service.go` wrapping the repository.
 4. Create `controllers/<resource>_controller.go` with input parsing and the error mapping above.
-5. Create `routes/<resource>_routes.go` wiring the layers and registering endpoints.
+5. Create `routes/<resource>_routes.go` wiring the layers, protecting the group with `httpapi.RequirePermission` and registering endpoints.
 6. Call `routes.<Resource>Routes(r, db)` in `main.go`.
 7. Add Bruno requests for every new endpoint.
 8. Run `gofmt` and make sure the service builds.

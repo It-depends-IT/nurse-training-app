@@ -33,8 +33,20 @@ func (repo *UserRepository) GetUserByEmail(email string) (models.User, error) {
 	return user, err
 }
 
-func (repo *UserRepository) CreateUser(user *models.User) error {
-	return repo.DB.Create(user).Error
+func (repo *UserRepository) CreateUser(user *models.User, roles []models.Role) error {
+	return repo.DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(user).Error; err != nil {
+			return err
+		}
+
+		for _, role := range roles {
+			if err := tx.Create(&models.UserRole{UserUUID: user.UUID, RoleUUID: role.UUID}).Error; err != nil {
+				return err
+			}
+		}
+
+		return nil
+	})
 }
 
 func (repo *UserRepository) UpdateTOTP(id uuid.UUID, secret *string, enabled bool) error {

@@ -8,13 +8,15 @@ import (
 
 	"gorm.io/gorm"
 
+	"backend/shared/models"
 	"backend/shared/models/enums"
 )
 
-// migrate runs the migration in three phases:
+// migrate runs the migration in four phases:
 //  1. create the enum types (and add any new enum values).
 //  2. create/alter the tables without foreign keys.
 //  3. add missing foreign key constraints.
+//  4. create the built-in roles.
 //
 // Splitting tables and constraints allows circular references between tables.
 func migrate(db *gorm.DB, enumTypes []enums.Enum, values []any, logger *slog.Logger) error {
@@ -28,6 +30,10 @@ func migrate(db *gorm.DB, enumTypes []enums.Enum, values []any, logger *slog.Log
 
 	if err := migrateConstraints(db, values, logger); err != nil {
 		return fmt.Errorf("constraints: %w", err)
+	}
+
+	if err := migrateSystemRoles(db, logger); err != nil {
+		return fmt.Errorf("system roles: %w", err)
 	}
 
 	return nil
@@ -108,6 +114,35 @@ func migrateConstraints(db *gorm.DB, values []any, logger *slog.Logger) error {
 				return fmt.Errorf("create %s on %s: %w", name, stmt.Schema.Table, err)
 			}
 			logger.Info("created constraint", "table", stmt.Schema.Table, "constraint", name)
+		}
+	}
+
+	return nil
+}
+
+// migrateSystemRoles makes sure the built-in roles exist. They have no company
+// and no permissions; their type alone decides what they can do.
+func migrateSystemRoles(db *gorm.DB, logger *slog.Logger) error {
+	roles := []models.Role{
+		{
+			Name:        "General admin",
+			Description: ptr("Full access to every company"),
+			Type:        enums.RoleTypeGeneralAdmin,
+		},
+		{
+			Name:        "Tenant admin",
+			Description: ptr("Full access to the user's own company"),
+			Type:        enums.RoleTypeTenantAdmin,
+		},
+	}
+
+	for _, role := range roles {
+		res := db.Where("type = ?", role.Type).Where("company_uuid IS NULL").FirstOrCreate(&role)
+		if res.Error != nil {
+			return fmt.Errorf("create %s: %w", role.Type, res.Error)
+		}
+		if res.RowsAffected > 0 {
+			logger.Info("created system role", "role", role.Type)
 		}
 	}
 
