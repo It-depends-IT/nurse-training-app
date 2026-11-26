@@ -17,9 +17,9 @@ backend/
 │   ├── logging/            # slog logger factory
 │   ├── models/             # GORM models (single source of truth for the schema)
 │   │   └── enums/          # Postgres enum types
-│   ├── password/           # Password hashing
 │   ├── queue/              # RabbitMQ topology, messages, publisher and consumer loop
 │   ├── storage/            # S3 object storage
+│   ├── util/               # Password hashing, password reset tokens, Dutch date formatting
 │   └── rbac/               # Resolves a user's effective permissions from their roles
 ├── auth/                   # Registration, login, 2FA, passkeys, password reset
 ├── cms/                    # Content management (CRUD for every resource)
@@ -493,7 +493,7 @@ Work that shouldn't block a request, such as sending email, goes through RabbitM
 
 1. `POST /api/auth/password/forgot` creates a `password_resets` row (valid for 1 hour) and publishes a `PasswordResetMessage` to the `password-resets` queue. It always responds `204`, also for unknown or inactive email addresses, so it can't be used to find out who has an account. At most one reset is created per user per minute.
    The request's `Origin` header is stored on the row only when it exactly matches one of `WEBAUTHN_RP_ORIGINS` (the origins the frontend is served from). Never build links from an unchecked request header: anyone can request a reset for any email address, so an attacker could otherwise send a genuine reset email whose link hands the token to their own site.
-2. `queue-worker` generates the token, stores only its SHA-256 hash (`backend/shared/password`), emails it to the user and sets `sent_at`. With a stored origin the email links to `<origin>/reset-password?token=<token>`, and always contains the token itself as well. Generating it in the worker keeps the token out of the queue. A redelivered message that wasn't marked as sent yet replaces the token, so only the last email works.
+2. `queue-worker` generates the token, stores only its SHA-256 hash (`util.NewPasswordResetToken`), emails it to the user and sets `sent_at`. With a stored origin the email links to `<origin>/reset-password?token=<token>`, and always contains the token itself as well. Generating it in the worker keeps the token out of the queue. A redelivered message that wasn't marked as sent yet replaces the token, so only the last email works.
 3. `POST /api/auth/password/reset` takes the token, `password` and `password_confirmation`. It sets the password and marks the reset, and every other open reset of the user, as used in one transaction. It also sets the user's `password_changed_at`. An unknown, expired or used token is `401`; a confirmation that doesn't match is `422`.
 4. `authtoken.Authenticate` rejects tokens issued before `password_changed_at` (`IssuedBeforePasswordChange`), so a reset logs out every existing session in every service. `LoginTwoFactor` rejects 2FA challenges issued before it, since they prove the old password. Anything else that changes a password must set `password_changed_at` too, and `cms` must never overwrite it (it is omitted from `UpdateUser`).
 

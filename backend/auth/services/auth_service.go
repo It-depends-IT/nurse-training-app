@@ -5,8 +5,8 @@ import (
 	"backend/shared/authtoken"
 	"backend/shared/models"
 	"backend/shared/models/enums"
-	"backend/shared/password"
 	"backend/shared/rbac"
+	"backend/shared/util"
 	"errors"
 	"strings"
 
@@ -75,7 +75,7 @@ func (s *AuthService) Register(in RegisterInput) (models.User, error) {
 		return models.User{}, err
 	}
 
-	hash, err := password.Hash(in.Password)
+	hash, err := util.HashPassword(in.Password)
 	if err != nil {
 		return models.User{}, err
 	}
@@ -104,7 +104,7 @@ func (s *AuthService) Login(email, pass string) (LoginResult, error) {
 		return LoginResult{}, err
 	}
 
-	if ok, err := password.Verify(pass, *user.PasswordHash); err != nil || !ok {
+	if ok, err := util.VerifyPassword(pass, *user.PasswordHash); err != nil || !ok {
 		return LoginResult{}, ErrInvalidCredentials
 	}
 	if user.Status == enums.UserStatusInactive {

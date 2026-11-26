@@ -4,8 +4,8 @@ import (
 	"backend/auth/repositories"
 	"backend/shared/models"
 	"backend/shared/models/enums"
-	"backend/shared/password"
 	"backend/shared/queue"
+	"backend/shared/util"
 	"context"
 	"errors"
 	"fmt"
@@ -114,7 +114,7 @@ func (s *PasswordResetService) ResetPassword(token, newPassword, confirmation st
 
 	now := time.Now().UTC()
 
-	reset, err := s.Repo.GetValidPasswordReset(password.HashToken(token), now)
+	reset, err := s.Repo.GetValidPasswordReset(util.HashPasswordResetToken(token), now)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return ErrInvalidPasswordReset
 	}
@@ -122,7 +122,7 @@ func (s *PasswordResetService) ResetPassword(token, newPassword, confirmation st
 		return err
 	}
 
-	hash, err := password.Hash(newPassword)
+	hash, err := util.HashPassword(newPassword)
 	if err != nil {
 		return err
 	}

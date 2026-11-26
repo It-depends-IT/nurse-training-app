@@ -5,7 +5,7 @@ import (
 	"backend/shared/authtoken"
 	"backend/shared/models"
 	"backend/shared/models/enums"
-	"backend/shared/password"
+	"backend/shared/util"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -61,7 +61,7 @@ func (s *PasskeyService) BeginRegistration(user models.User, pass, code string) 
 	if user.PasswordHash == nil {
 		return PasskeyCeremony[protocol.CredentialCreation]{}, ErrInvalidPassword
 	}
-	if ok, err := password.Verify(pass, *user.PasswordHash); err != nil || !ok {
+	if ok, err := util.VerifyPassword(pass, *user.PasswordHash); err != nil || !ok {
 		return PasskeyCeremony[protocol.CredentialCreation]{}, ErrInvalidPassword
 	}
 	if !totp.Validate(code, *user.TOTPSecret) {

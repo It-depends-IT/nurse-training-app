@@ -4,7 +4,7 @@ import (
 	"backend/queue-worker/mailer"
 	"backend/queue-worker/repositories"
 	"backend/shared/models"
-	"backend/shared/password"
+	"backend/shared/util"
 	"context"
 	"errors"
 	"fmt"
@@ -56,7 +56,7 @@ func (s *PasswordResetService) SendPasswordReset(ctx context.Context, id uuid.UU
 		return false, ErrPasswordResetExpired
 	}
 
-	token, hash := password.NewToken()
+	token, hash := util.NewPasswordResetToken()
 
 	err = s.Repo.SetPasswordResetToken(id, hash)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -108,7 +108,7 @@ func passwordResetEmail(reset models.PasswordReset, token string) mailer.Message
 
 	body := strings.Join(append(lines,
 		"",
-		"De code is geldig tot "+dutchDateTime(reset.ExpiresAt)+" en kan één keer worden gebruikt.",
+		"De code is geldig tot "+util.DutchDateTime(reset.ExpiresAt)+" en kan één keer worden gebruikt.",
 		"",
 		"Heeft u dit niet aangevraagd? Dan kunt u deze e-mail negeren; uw wachtwoord blijft ongewijzigd.",
 	), "\n")
