@@ -100,8 +100,7 @@ func CaseRoutes(api huma.API, db *gorm.DB) {
 	caseService := services.NewCaseService(caseRepo)
 	caseController := controllers.NewCaseController(caseService)
 
-	cases := huma.NewGroup(api, "/cases")
-	cases.UseSimpleModifier(huma.OperationTags("Cases"))
+	cases := r.Group("/modules/:moduleId/cases")
 
 	huma.Register(cases, huma.Operation{
 		OperationID: "GetCase",
