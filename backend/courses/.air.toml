@@ -1,9 +1,9 @@
 root = "."
-tmp_dir = "courses/tmp"
+tmp_dir = "/tmp/air"
 
 [build]
-  cmd = "cd courses && go build -o ./tmp/app ."
-  bin = "./courses/tmp/app"
+  cmd = "cd courses && go build -o /tmp/air/app ."
+  bin = "/tmp/air/app"
   include_dir = ["courses", "shared"]
   include_ext = ["go"]
   exclude_dir = ["courses/tmp"]

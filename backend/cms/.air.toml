@@ -1,9 +1,9 @@
 root = "."
-tmp_dir = "cms/tmp"
+tmp_dir = "/tmp/air"
 
 [build]
-  cmd = "cd cms && go build -o ./tmp/app ."
-  bin = "./cms/tmp/app"
+  cmd = "cd cms && go build -o /tmp/air/app ."
+  bin = "/tmp/air/app"
   include_dir = ["cms", "shared"]
   include_ext = ["go"]
   exclude_dir = ["cms/tmp"]
