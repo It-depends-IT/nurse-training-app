@@ -21,6 +21,10 @@ func currentAuth(ctx context.Context) authtoken.Auth {
 	return auth
 }
 
+func currentClient(ctx context.Context) authtoken.Client {
+	return httpapi.CurrentClient(ctx)
+}
+
 func authError(err error) error {
 	switch {
 	case errors.Is(err, services.ErrInvalidCredentials),

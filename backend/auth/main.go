@@ -99,9 +99,11 @@ func newRouter(
 
 	api := humagin.New(r, httpapi.Config("Auth API", "0.1.0", "Authentication API", "/api/auth"))
 	auth := huma.NewGroup(api, "/api/auth")
+	httpapi.TrackClient(auth)
 
 	routes.AuthRoutes(auth, db, tokens)
 	routes.PasskeyRoutes(auth, db, tokens, webAuthn)
+	routes.SessionRoutes(auth, db, tokens)
 	routes.RoleRoutes(auth, db, tokens)
 	routes.UserRoleRoutes(auth, db, tokens)
 	routes.PasswordResetRoutes(auth, db, publisher, webAuthn.Config.RPOrigins)

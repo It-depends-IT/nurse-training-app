@@ -12,6 +12,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 const (
@@ -29,6 +30,11 @@ const (
 
 const MinSecretLength = 32
 
+const (
+	maxIPAddressLength = 45
+	maxUserAgentLength = 512
+)
+
 var (
 	ErrInvalidToken = errors.New("invalid token")
 	ErrRevokedToken = errors.New("token has been revoked")
@@ -43,6 +49,11 @@ type Claims struct {
 
 func (c Claims) UserID() (uuid.UUID, error) {
 	return uuid.Parse(c.Subject)
+}
+
+type Client struct {
+	IPAddress string
+	UserAgent string
 }
 
 type Auth struct {
@@ -68,23 +79,50 @@ func NewManager(db *gorm.DB, secret string) (*Manager, error) {
 	}, nil
 }
 
-func (m *Manager) Issue(userID uuid.UUID) (string, Claims, error) {
-	return m.issue(userID.String(), purposeAccess, nil, m.TTL)
+func (m *Manager) Issue(userID uuid.UUID, method enums.LoginMethod, client Client) (string, Claims, error) {
+	token, claims, err := m.sign(userID.String(), purposeAccess, nil, m.TTL)
+	if err != nil {
+		return "", Claims{}, err
+	}
+
+	jti, err := uuid.Parse(claims.ID)
+	if err != nil {
+		return "", Claims{}, err
+	}
+
+	if err := m.DB.Where("expires_at <= ?", time.Now().UTC()).Delete(&models.Token{}).Error; err != nil {
+		return "", Claims{}, err
+	}
+
+	record := models.Token{
+		UUID:        jti,
+		UserUUID:    userID,
+		LoginMethod: method,
+		IPAddress:   truncate(client.IPAddress, maxIPAddressLength),
+		UserAgent:   truncate(client.UserAgent, maxUserAgentLength),
+		Created:     claims.IssuedAt.Time.UTC(),
+		ExpiresAt:   claims.ExpiresAt.Time.UTC(),
+	}
+	if err := m.DB.Omit(clause.Associations).Create(&record).Error; err != nil {
+		return "", Claims{}, err
+	}
+
+	return token, claims, nil
 }
 
 func (m *Manager) IssueTwoFactorChallenge(userID uuid.UUID) (string, Claims, error) {
-	return m.issue(userID.String(), purposeTwoFactor, nil, ChallengeTTL)
+	return m.sign(userID.String(), purposeTwoFactor, nil, ChallengeTTL)
 }
 
 func (m *Manager) IssuePasskeyRegistration(userID uuid.UUID, session json.RawMessage) (string, Claims, error) {
-	return m.issue(userID.String(), purposePasskeyRegistration, session, ChallengeTTL)
+	return m.sign(userID.String(), purposePasskeyRegistration, session, ChallengeTTL)
 }
 
 func (m *Manager) IssuePasskeyLogin(session json.RawMessage) (string, Claims, error) {
-	return m.issue("", purposePasskeyLogin, session, ChallengeTTL)
+	return m.sign("", purposePasskeyLogin, session, ChallengeTTL)
 }
 
-func (m *Manager) issue(subject, purpose string, session json.RawMessage, ttl time.Duration) (string, Claims, error) {
+func (m *Manager) sign(subject, purpose string, session json.RawMessage, ttl time.Duration) (string, Claims, error) {
 	now := time.Now()
 	claims := Claims{
 		RegisteredClaims: jwt.RegisteredClaims{
@@ -105,8 +143,39 @@ func (m *Manager) issue(subject, purpose string, session json.RawMessage, ttl ti
 	return token, claims, nil
 }
 
+func truncate(value string, length int) *string {
+	if value == "" {
+		return nil
+	}
+	if runes := []rune(value); len(runes) > length {
+		value = string(runes[:length])
+	}
+	return &value
+}
+
 func (m *Manager) Verify(token string) (Claims, error) {
-	return m.verify(token, purposeAccess)
+	claims, err := m.verify(token, purposeAccess)
+	if err != nil {
+		return Claims{}, err
+	}
+
+	jti, err := uuid.Parse(claims.ID)
+	if err != nil {
+		return Claims{}, ErrInvalidToken
+	}
+
+	var active int64
+	if err := m.DB.Model(&models.Token{}).
+		Where("uuid = ?", jti).
+		Where("revoked_at IS NULL").
+		Count(&active).Error; err != nil {
+		return Claims{}, err
+	}
+	if active == 0 {
+		return Claims{}, ErrRevokedToken
+	}
+
+	return claims, nil
 }
 
 func (m *Manager) VerifyTwoFactorChallenge(token string) (Claims, error) {
@@ -135,19 +204,6 @@ func (m *Manager) verify(token, purpose string) (Claims, error) {
 	}
 	if claims.Purpose != purpose {
 		return Claims{}, ErrInvalidToken
-	}
-
-	jti, err := uuid.Parse(claims.ID)
-	if err != nil {
-		return Claims{}, ErrInvalidToken
-	}
-
-	var revoked int64
-	if err := m.DB.Model(&models.RevokedToken{}).Where("jti = ?", jti).Count(&revoked).Error; err != nil {
-		return Claims{}, err
-	}
-	if revoked > 0 {
-		return Claims{}, ErrRevokedToken
 	}
 
 	return claims, nil
@@ -198,9 +254,15 @@ func (m *Manager) Revoke(claims Claims) error {
 		return ErrInvalidToken
 	}
 
-	if err := m.DB.Where("expires_at <= ?", time.Now()).Delete(&models.RevokedToken{}).Error; err != nil {
-		return err
+	res := m.DB.Model(&models.Token{}).
+		Where("uuid = ?", jti).
+		Where("revoked_at IS NULL").
+		Update("revoked_at", time.Now().UTC())
+	if res.Error != nil {
+		return res.Error
 	}
-
-	return m.DB.Create(&models.RevokedToken{JTI: jti, ExpiresAt: claims.ExpiresAt.Time}).Error
+	if res.RowsAffected == 0 {
+		return ErrRevokedToken
+	}
+	return nil
 }

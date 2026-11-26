@@ -135,6 +135,8 @@ func CaseRoutes(api huma.API, db *gorm.DB) {
 
 Protected operations are registered on a group that has `httpapi.RequireAuth` applied. It validates the bearer token, rejects revoked tokens and inactive users with `401`, and adds the security requirement to the OpenAPI spec.
 
+Every access token `authtoken.Manager` issues is recorded in the `tokens` table together with the login method (password or passkey) and the client's IP address and User-Agent, which `httpapi.TrackClient` puts in the request context. An access token is only accepted while its row exists and `revoked_at` is null, so logging out, ending a session and resetting a password all revoke by setting `revoked_at`. Expired rows are deleted when a new token is issued. The short-lived 2FA and passkey challenge tokens aren't stored; they are only checked by signature, purpose and expiry.
+
 - `cms` and `courses` protect their whole `/api/<service>` group in `main.go`.
 - `auth` creates a `public` and an `authenticated` group per route file and registers each operation on the right one.
 

@@ -35,7 +35,7 @@ func (ctrl *AuthController) Register(ctx context.Context, in *dto.BodyInput[dto.
 }
 
 func (ctrl *AuthController) Login(ctx context.Context, in *dto.BodyInput[dto.LoginRequest]) (*dto.Output[dto.LoginResponse], error) {
-	result, err := ctrl.Service.Login(in.Body.Email, in.Body.Password)
+	result, err := ctrl.Service.Login(in.Body.Email, in.Body.Password, currentClient(ctx))
 	if err != nil {
 		return nil, authError(err)
 	}
@@ -48,7 +48,7 @@ func (ctrl *AuthController) Login(ctx context.Context, in *dto.BodyInput[dto.Log
 }
 
 func (ctrl *AuthController) LoginTwoFactor(ctx context.Context, in *dto.BodyInput[dto.LoginTwoFactorRequest]) (*dto.Output[dto.LoginResponse], error) {
-	result, err := ctrl.Service.LoginTwoFactor(in.Body.ChallengeToken, in.Body.Code)
+	result, err := ctrl.Service.LoginTwoFactor(in.Body.ChallengeToken, in.Body.Code, currentClient(ctx))
 	if err != nil {
 		return nil, authError(err)
 	}

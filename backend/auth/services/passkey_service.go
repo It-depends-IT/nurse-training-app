@@ -138,10 +138,6 @@ func (s *PasskeyService) FinishRegistration(user models.User, token, name string
 		return models.Passkey{}, ErrInvalidPasskey
 	}
 
-	if err := s.revokeCeremony(claims); err != nil {
-		return models.Passkey{}, err
-	}
-
 	credentialJSON, err := json.Marshal(credential)
 	if err != nil {
 		return models.Passkey{}, err
@@ -181,7 +177,7 @@ func (s *PasskeyService) BeginLogin() (PasskeyCeremony[protocol.CredentialAssert
 	return PasskeyCeremony[protocol.CredentialAssertion]{Options: assertion, Token: token}, nil
 }
 
-func (s *PasskeyService) FinishLogin(token string, response []byte) (LoginResult, error) {
+func (s *PasskeyService) FinishLogin(token string, response []byte, client authtoken.Client) (LoginResult, error) {
 	claims, err := s.Tokens.VerifyPasskeyLogin(token)
 	if errors.Is(err, authtoken.ErrInvalidToken) || errors.Is(err, authtoken.ErrRevokedToken) {
 		return LoginResult{}, ErrInvalidPasskeyToken
@@ -222,10 +218,6 @@ func (s *PasskeyService) FinishLogin(token string, response []byte) (LoginResult
 		return LoginResult{}, ErrInactiveUser
 	}
 
-	if err := s.revokeCeremony(claims); err != nil {
-		return LoginResult{}, err
-	}
-
 	// Store the new sign count and flags.
 	credentialJSON, err := json.Marshal(credential)
 	if err != nil {
@@ -240,20 +232,12 @@ func (s *PasskeyService) FinishLogin(token string, response []byte) (LoginResult
 		return LoginResult{}, err
 	}
 
-	accessToken, accessClaims, err := s.Tokens.Issue(owner.user.UUID)
+	accessToken, accessClaims, err := s.Tokens.Issue(owner.user.UUID, enums.LoginMethodPasskey, client)
 	if err != nil {
 		return LoginResult{}, err
 	}
 
 	return LoginResult{User: owner.user, Permissions: permissions, Token: accessToken, Claims: accessClaims}, nil
-}
-
-func (s *PasskeyService) revokeCeremony(claims authtoken.Claims) error {
-	err := s.Tokens.Revoke(claims)
-	if errors.Is(err, gorm.ErrDuplicatedKey) {
-		return ErrInvalidPasskeyToken
-	}
-	return err
 }
 
 func (s *PasskeyService) passkeyUser(user models.User) (*passkeyUser, error) {

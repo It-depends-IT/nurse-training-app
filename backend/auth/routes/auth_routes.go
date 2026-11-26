@@ -56,7 +56,7 @@ func AuthRoutes(api huma.API, db *gorm.DB, tokens *authtoken.Manager) {
 		Path:        "/login/2fa",
 		Summary:     "Complete a 2FA login",
 		Description: "Exchanges the challenge_token from /login and a TOTP code for a token. " +
-			"The challenge token expires after 5 minutes and can only be used once.",
+			"The challenge token expires after 5 minutes.",
 		Errors: []int{http.StatusUnauthorized, http.StatusForbidden},
 	}, authController.LoginTwoFactor)
 

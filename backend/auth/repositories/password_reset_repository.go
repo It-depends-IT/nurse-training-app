@@ -65,7 +65,13 @@ func (repo *PasswordResetRepository) UsePasswordReset(reset models.PasswordReset
 			return err
 		}
 
-		// password_changed_at ends every session issued before the reset.
+		if err := tx.Model(&models.Token{}).
+			Where("user_uuid = ?", reset.UserUUID).
+			Where("revoked_at IS NULL").
+			Update("revoked_at", usedAt).Error; err != nil {
+			return err
+		}
+
 		res = tx.Model(&models.User{}).
 			Where("uuid = ?", reset.UserUUID).
 			Updates(map[string]any{
