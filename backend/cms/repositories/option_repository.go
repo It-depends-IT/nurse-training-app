@@ -53,6 +53,17 @@ func (repo *OptionRepository) CreateOption(permissions rbac.Permissions, option 
 	return repo.DB.Create(option).Error
 }
 
+func (repo *OptionRepository) BulkCreate(options []*models.Option) error {
+	return repo.DB.Transaction(func(tx *gorm.DB) error {
+		for _, option := range options {
+			if err := tx.Create(option).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
 func (repo *OptionRepository) UpdateOption(permissions rbac.Permissions, option *models.Option) error {
 	if err := repo.checkReferences(permissions, option); err != nil {
 		return err

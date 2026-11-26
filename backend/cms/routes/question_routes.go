@@ -14,7 +14,9 @@ import (
 
 func QuestionRoutes(api huma.API, db *gorm.DB) {
 	questionRepo := repositories.NewQuestionRepository(db)
-	questionService := services.NewQuestionService(questionRepo)
+	optionRepo := repositories.NewOptionRepository(db)
+	optionService := services.NewOptionService(optionRepo)
+	questionService := services.NewQuestionService(questionRepo, optionService)
 	questionController := controllers.NewQuestionController(questionService)
 
 	questions := huma.NewGroup(api, "/questions")
@@ -61,4 +63,21 @@ func QuestionRoutes(api huma.API, db *gorm.DB) {
 		DefaultStatus: http.StatusNoContent,
 		Errors:        []int{http.StatusNotFound},
 	}, questionController.DeleteQuestion)
+
+	huma.Register(questions, huma.Operation{
+		OperationID: "GetQuestionComplete",
+		Method:      http.MethodGet,
+		Path:        "/{id}/complete",
+		Summary:     "Get a complete question",
+		Errors:      []int{http.StatusNotFound},
+	}, questionController.GetQuestionComplete)
+
+	huma.Register(questions, huma.Operation{
+		OperationID:   "PostQuestionComplete",
+		Method:        http.MethodPost,
+		Path:          "",
+		Summary:       "Create a complete question",
+		DefaultStatus: http.StatusCreated,
+		Errors:        []int{http.StatusConflict},
+	}, questionController.PostQuestionComplete)
 }

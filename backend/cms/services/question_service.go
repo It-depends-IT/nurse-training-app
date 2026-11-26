@@ -1,20 +1,24 @@
 package services
 
 import (
+	"backend/cms/dto"
 	"backend/cms/repositories"
 	"backend/shared/models"
 	"backend/shared/rbac"
 
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 )
 
 type QuestionService struct {
-	Repo *repositories.QuestionRepository
+	Repo          *repositories.QuestionRepository
+	OptionService *OptionService
 }
 
-func NewQuestionService(repo *repositories.QuestionRepository) *QuestionService {
+func NewQuestionService(repo *repositories.QuestionRepository, optionService *OptionService) *QuestionService {
 	return &QuestionService{
-		Repo: repo,
+		Repo:          repo,
+		OptionService: optionService,
 	}
 }
 
@@ -36,4 +40,56 @@ func (s *QuestionService) UpdateQuestion(permissions rbac.Permissions, question 
 
 func (s *QuestionService) DeleteQuestion(permissions rbac.Permissions, id uuid.UUID) error {
 	return s.Repo.DeleteQuestion(permissions, id)
+}
+
+func (s *QuestionService) CreateQuestionComplete(in *dto.CompleteQuestionDto) (*dto.CompleteQuestionDto, error) {
+	question := in.ToModelComplete(uuid.Nil, in.Options)
+
+	err := s.Repo.DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(&question).Error; err != nil {
+			return err
+		}
+		if err := tx.Create(&in.Options).Error; err != nil {
+			return err
+		}
+		return nil
+	})
+
+	if err != nil {
+		return nil, err
+	}
+
+	in.UUID = question.UUID
+
+	return in, nil
+}
+
+func (s *QuestionService) GetQuestionComplete(id uuid.UUID) (*dto.CompleteQuestionDto, error) {
+	question, err := s.Repo.GetQuestion(id)
+	if err != nil {
+		return nil, err
+	}
+
+	options, err := s.OptionService.GetOptions()
+	if err != nil {
+		return nil, err
+	}
+
+	var resultOptions []models.Option
+	for _, opt := range options {
+		if opt.QuestionUUID == question.UUID {
+			resultOptions = append(resultOptions, opt)
+		}
+	}
+	
+	completeDto := dto.CompleteQuestionDto{
+		UUID:           question.UUID,
+		CaseUUID:       question.CaseUUID,
+		Description:    question.Description,
+		Type:           question.Type,
+		OptionSortType: question.OptionSortType,
+		Options:        resultOptions,
+	}
+
+	return &completeDto, nil
 }

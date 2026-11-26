@@ -30,6 +30,10 @@ func (s *OptionService) CreateOption(permissions rbac.Permissions, option *model
 	return s.Repo.CreateOption(permissions, option)
 }
 
+func (s *OptionService) BulkCreate(options []*models.Option) error {
+	return s.Repo.BulkCreate(options)
+}
+
 func (s *OptionService) UpdateOption(permissions rbac.Permissions, option *models.Option) error {
 	return s.Repo.UpdateOption(permissions, option)
 }

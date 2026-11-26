@@ -27,7 +27,7 @@ func (repo *QuestionRepository) checkReferences(permissions rbac.Permissions, qu
 }
 
 func (repo *QuestionRepository) GetQuestions(permissions rbac.Permissions) ([]models.Question, error) {
-	questions := []models.Question{}
+	var questions []models.Question
 
 	err := repo.scoped(permissions).Find(&questions).Error
 
@@ -48,6 +48,17 @@ func (repo *QuestionRepository) CreateQuestion(permissions rbac.Permissions, que
 	}
 
 	return repo.DB.Create(question).Error
+}
+
+func (repo *QuestionRepository) BulkCreate(questions []*models.Question) error {
+	return repo.DB.Transaction(func(tx *gorm.DB) error {
+		for _, question := range questions {
+			if err := tx.Create(question).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 func (repo *QuestionRepository) UpdateQuestion(permissions rbac.Permissions, question *models.Question) error {

@@ -64,3 +64,21 @@ func (ctrl *QuestionController) DeleteQuestion(ctx context.Context, in *IDInput)
 
 	return nil, nil
 }
+
+func (ctrl *QuestionController) GetQuestionComplete(ctx context.Context, in *IDInput) (*Output[dto.CompleteQuestionDto], error) {
+	complete, err := ctrl.Service.GetQuestionComplete(in.ID)
+	if err != nil {
+		return nil, dbError(err, "question")
+	}
+
+	return output(complete), nil
+}
+
+func (ctrl *QuestionController) PostQuestionComplete(ctx context.Context, in *BodyInput[dto.CompleteQuestionDto]) (*Output[dto.CompleteQuestionDto], error) {
+	complete, err := ctrl.Service.CreateQuestionComplete(in.Body)
+	if err != nil {
+		return nil, dbError(err, "question")
+	}
+
+	return output(complete), nil
+}
