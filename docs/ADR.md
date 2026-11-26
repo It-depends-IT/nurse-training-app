@@ -1,9 +1,10 @@
 # Architecture Decision Records
 
-- Chosen cloud platform
-- Chosen programming language
-- Chosen database
-- Chosen proxy
-- Why REST instead of hexagonal
-- Shift left
-- Why is the API as it is?
+- [ADR-001: Cloud Platform](./ADR/ADR-001.md)
+- [ADR-002: Core Language](./ADR/ADR-002.md)
+- [ADR-003: Database](./ADR/ADR-003.md)
+- [ADR-004: Proxy](./ADR/ADR-004.md)
+- [ADR-005: Project Structure & Architecture](./ADR/ADR-005.md)
+- [ADR-006: Shift left](./ADR/ADR-006.md)
+- [ADR-007: API](./ADR/ADR-007.md)
+- [ADR-008: Docker Workflows](./ADR/ADR-008.md)

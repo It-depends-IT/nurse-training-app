@@ -49,3 +49,11 @@ func Close(db *gorm.DB) error {
 	}
 	return sqlDB.Close()
 }
+
+func Ping(ctx context.Context, db *gorm.DB) error {
+	sqlDB, err := db.DB()
+	if err != nil {
+		return err
+	}
+	return sqlDB.PingContext(ctx)
+}

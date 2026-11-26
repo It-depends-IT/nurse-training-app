@@ -1,14 +1,26 @@
 FROM golang:1.26-alpine
 
+RUN addgroup -S app \
+ && adduser -S -G app app \
+ && mkdir -p /src \
+ && chown -R app:app /go /src
+
+USER app
+
 RUN go install github.com/air-verse/air@v1.62.0
 
 WORKDIR /src
 
-COPY shared/go.mod shared/go.sum ./shared/
-COPY courses/go.mod courses/go.sum ./courses/
-RUN cd courses && go mod download
+COPY --chown=app:app shared/go.mod shared/go.sum ./shared/
+COPY --chown=app:app courses/go.mod courses/go.sum ./courses/
+WORKDIR /src/courses
+RUN go mod download
+WORKDIR /src
 
 ENV PORT=8080
 EXPOSE 8080
+
+HEALTHCHECK --interval=10s --timeout=5s --start-period=120s --start-interval=2s --retries=3 \
+    CMD wget -q -O /dev/null "http://127.0.0.1:${PORT:-8080}/healthz" || exit 1
 
 CMD ["air", "-c", "courses/.air.toml"]

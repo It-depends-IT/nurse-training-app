@@ -5,6 +5,7 @@ import (
 	"backend/shared/authtoken"
 	"backend/shared/config"
 	"backend/shared/database"
+	"backend/shared/health"
 	"backend/shared/httpapi"
 	"backend/shared/logging"
 	"backend/shared/queue"
@@ -23,6 +24,8 @@ import (
 const serviceName = "cms"
 
 func main() {
+	health.RunProbeIfRequested()
+
 	logger := logging.New(serviceName)
 
 	cfg, err := config.Load()
@@ -70,7 +73,11 @@ func main() {
 }
 
 func newRouter(db *gorm.DB, tokens *authtoken.Manager, publisher *queue.Publisher, logger *slog.Logger) *gin.Engine {
-	r := gin.Default()
+	r := gin.New()
+	r.Use(gin.LoggerWithConfig(gin.LoggerConfig{SkipPaths: []string{health.Path}}), gin.Recovery())
+	r.GET(health.Path, gin.WrapH(health.Handler(map[string]health.Check{
+		"database": func(ctx context.Context) error { return database.Ping(ctx, db) },
+	})))
 
 	api := humagin.New(r, httpapi.Config("CMS API", "0.1.0", "Content management API", "/api/cms"))
 	cms := huma.NewGroup(api, "/api/cms")

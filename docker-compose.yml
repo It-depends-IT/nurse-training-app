@@ -119,9 +119,12 @@ services:
     ports:
       - "8000:8080"
     depends_on:
-      - auth
-      - cms
-      - courses
+      auth:
+        condition: service_healthy
+      cms:
+        condition: service_healthy
+      courses:
+        condition: service_healthy
     networks:
       - proxy
 
@@ -138,10 +141,14 @@ services:
     sysctls:
       - net.ipv4.ip_unprivileged_port_start=0
     depends_on:
-      - auth
-      - cms
-      - courses
-      - docs
+      auth:
+        condition: service_healthy
+      cms:
+        condition: service_healthy
+      courses:
+        condition: service_healthy
+      docs:
+        condition: service_healthy
     networks:
       - proxy
 

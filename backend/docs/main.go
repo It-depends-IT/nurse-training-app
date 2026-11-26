@@ -1,6 +1,7 @@
 package main
 
 import (
+	"backend/shared/health"
 	"backend/shared/logging"
 	"net/http"
 	"os"
@@ -18,6 +19,8 @@ const (
 )
 
 func main() {
+	health.RunProbeIfRequested()
+
 	logger := logging.New(serviceName)
 
 	raw := os.Getenv("DOCS_UPSTREAMS")
@@ -44,7 +47,9 @@ func main() {
 }
 
 func newRouter(agg *Aggregator) *gin.Engine {
-	r := gin.Default()
+	r := gin.New()
+	r.Use(gin.LoggerWithConfig(gin.LoggerConfig{SkipPaths: []string{health.Path}}), gin.Recovery())
+	r.GET(health.Path, gin.WrapH(health.Handler(nil)))
 
 	r.GET("/", func(c *gin.Context) { c.Redirect(http.StatusFound, "/api/docs") })
 	definitions := []definition{{Name: "All services", URL: "/api/docs/openapi.json"}}
