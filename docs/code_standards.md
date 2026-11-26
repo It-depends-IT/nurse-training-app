@@ -305,6 +305,37 @@ func (CaseType) EnumValues() []string { return CaseTypeEnum.Values }
 - Services never migrate. `db-manager` runs once before the services start: it creates enum types and adds new enum values, creates/alters tables, and then adds foreign keys, so tables may reference each other circularly.
 - Demo data lives in `db-manager/seed.go` and only runs with `SEED_DATABASE=true` on an empty database.
 
+### Enums
+
+Enums are Postgres enum types defined in `backend/shared/models/enums`, one file per enum:
+
+```go
+type CaseType string
+
+const (
+	CaseTypeCase CaseType = "CASE"
+	CaseTypeTest CaseType = "TEST"
+)
+
+var CaseTypeEnum = Enum{
+	Name: "case_type",
+	Values: []string{
+		string(CaseTypeCase),
+		string(CaseTypeTest),
+	},
+}
+
+func (CaseType) EnumValues() []string { return CaseTypeEnum.Values }
+```
+
+- Values are `UPPER_SNAKE_CASE`; the Postgres type name is `snake_case` and is used in the model's `gorm:"type:<name>"` tag.
+- Register the enum in `enums.All()` (for the migration) and with `registerEnum` in `httpapi.Config` (for the OpenAPI spec).
+
+### Migrations and seed data
+
+- Services never migrate. `db-manager` runs once before the services start: it creates enum types and adds new enum values, creates/alters tables, and then adds foreign keys, so tables may reference each other circularly.
+- Demo data lives in `db-manager/seed.go` and only runs with `SEED_DATABASE=true` on an empty database.
+
 ## Naming
 
 - Exported identifiers: `PascalCase`; unexported and local variables: `camelCase`.
@@ -486,10 +517,10 @@ Work that shouldn't block a request, such as sending email, goes through RabbitM
 1. Add or update the model in `backend/shared/models` and register it in `models.All()`. For a new enum, add it to `enums.All()` and `httpapi.Config`.
 2. Create `repositories/<resource>_repository.go` with the struct, constructor and query methods.
    <<<<<<< HEAD
-3. Create `services/<resource>_service.go` wrapping the repository.
-4. Create `controllers/<resource>_controller.go` with input parsing and the error mapping above.
-5. Create `routes/<resource>_routes.go` wiring the layers, protecting the group with `httpapi.RequirePermission` and registering endpoints.
-6. # Call `routes.<Resource>Routes(r, db)` in `main.go`.
+3. Create `services/<resource>_service.go` wrapping the repository, with sentinel errors for business rules.
+4. Create `controllers/<resource>_controller.go` with the input/response types and handlers, and map new sentinel errors in the service's error function.
+5. Create `routes/<resource>_routes.go` wiring the layers, protecting the group with `httpapi.RequirePermission` and registering the operations with `OperationID`, `Summary` and `Errors`.
+6. # Call `routes.<Resource>Routes(...)` in `newRouter` in `main.go`.
 7. Create `services/<resource>_service.go` wrapping the repository, with sentinel errors for business rules.
 8. Create `controllers/<resource>_controller.go` with the input/response types and handlers, and map new sentinel errors in the service's error function.
 9. Create `routes/<resource>_routes.go` wiring the layers and registering the operations with `OperationID`, `Summary` and `Errors`.
