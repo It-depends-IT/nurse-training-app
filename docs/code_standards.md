@@ -109,7 +109,7 @@ httpapi.RequirePermission(modules, enums.PermissionResourceModules)
 - Resources live in `enums.PermissionResource`. Add a value there when a new resource needs its own permission.
 - Endpoints only general admins may use (e.g. managing companies) use `httpapi.RequireGeneralAdmin` instead.
 - Roles, permissions and role assignments are managed by the `auth` service under `/companies/{companyId}/...`. Tenant scoping and the rule that users can only grant permissions they have themselves are enforced in its services.
-- Built-in roles: a **general admin** can do everything in every company, a **tenant admin** everything in their own company. Every other role is a custom role of one company and grants only its configured permissions.
+- Built-in roles: a **general admin** can do everything in every company, a **company admin** everything in their own company. Every other role is a custom role of one company and grants only its configured permissions.
 
 ## Controllers
 

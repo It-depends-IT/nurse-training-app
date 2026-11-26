@@ -119,8 +119,8 @@ func canGrant(permissions rbac.Permissions, companyId uuid.UUID, role models.Rol
 	switch role.Type {
 	case enums.RoleTypeGeneralAdmin:
 		return permissions.GeneralAdmin
-	case enums.RoleTypeTenantAdmin:
-		return permissions.IsTenantAdminOf(companyId)
+	case enums.RoleTypeCompanyAdmin:
+		return permissions.IsCompanyAdminOf(companyId)
 	default:
 		for _, permission := range role.Permissions {
 			if !permissions.CanIn(companyId, permission.Resource, permission.Access) {

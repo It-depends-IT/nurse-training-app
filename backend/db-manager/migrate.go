@@ -130,9 +130,9 @@ func migrateSystemRoles(db *gorm.DB, logger *slog.Logger) error {
 			Type:        enums.RoleTypeGeneralAdmin,
 		},
 		{
-			Name:        "Tenant admin",
+			Name:        "Company admin",
 			Description: ptr("Full access to the user's own company"),
-			Type:        enums.RoleTypeTenantAdmin,
+			Type:        enums.RoleTypeCompanyAdmin,
 		},
 	}
 

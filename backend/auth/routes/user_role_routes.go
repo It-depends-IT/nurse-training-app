@@ -37,7 +37,7 @@ func UserRoleRoutes(api huma.API, db *gorm.DB, tokens *authtoken.Manager) {
 		Path:        "",
 		Summary:     "Assign a role to a user",
 		Description: "Requires write access to roles in the company. Custom roles can only be assigned by users who have " +
-			"all of the role's permissions, the tenant admin role only by tenant admins and the general admin role " +
+			"all of the role's permissions, the company admin role only by company admins and the general admin role " +
 			"only by general admins.",
 		DefaultStatus: http.StatusCreated,
 		Errors:        []int{http.StatusForbidden, http.StatusNotFound, http.StatusConflict, http.StatusUnprocessableEntity},

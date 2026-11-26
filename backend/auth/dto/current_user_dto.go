@@ -10,7 +10,7 @@ type CurrentUserDto struct {
 	models.User
 
 	GeneralAdmin bool                `json:"general_admin" doc:"Full access to every company"`
-	TenantAdmin  bool                `json:"tenant_admin" doc:"Full access to the user's own company"`
+	CompanyAdmin bool                `json:"company_admin" doc:"Full access to the user's own company"`
 	Permissions  []RolePermissionDto `json:"permissions" doc:"Effective access per resource in the user's own company. Resources without access are left out."`
 }
 
@@ -30,7 +30,7 @@ func NewCurrentUserDto(user models.User, permissions rbac.Permissions) CurrentUs
 	return CurrentUserDto{
 		User:         user,
 		GeneralAdmin: permissions.GeneralAdmin,
-		TenantAdmin:  permissions.TenantAdmin,
+		CompanyAdmin: permissions.CompanyAdmin,
 		Permissions:  resources,
 	}
 }

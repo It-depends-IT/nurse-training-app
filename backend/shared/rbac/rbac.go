@@ -11,7 +11,7 @@ import (
 type Permissions struct {
 	CompanyUUID  uuid.UUID
 	GeneralAdmin bool
-	TenantAdmin  bool
+	CompanyAdmin bool
 	Resources    map[enums.PermissionResource]enums.PermissionAccess
 }
 
@@ -35,8 +35,8 @@ func Load(db *gorm.DB, user models.User) (Permissions, error) {
 		switch role.Type {
 		case enums.RoleTypeGeneralAdmin:
 			permissions.GeneralAdmin = true
-		case enums.RoleTypeTenantAdmin:
-			permissions.TenantAdmin = true
+		case enums.RoleTypeCompanyAdmin:
+			permissions.CompanyAdmin = true
 		case enums.RoleTypeCustom:
 			// A custom role of another company never grants anything here.
 			if role.CompanyUUID == nil || *role.CompanyUUID != user.CompanyUUID {
@@ -54,7 +54,7 @@ func Load(db *gorm.DB, user models.User) (Permissions, error) {
 }
 
 func (p Permissions) Can(resource enums.PermissionResource, access enums.PermissionAccess) bool {
-	if p.GeneralAdmin || p.TenantAdmin {
+	if p.GeneralAdmin || p.CompanyAdmin {
 		return true
 	}
 	return p.Resources[resource].Includes(access)
@@ -67,6 +67,6 @@ func (p Permissions) CanIn(companyId uuid.UUID, resource enums.PermissionResourc
 	return companyId == p.CompanyUUID && p.Can(resource, access)
 }
 
-func (p Permissions) IsTenantAdminOf(companyId uuid.UUID) bool {
-	return p.GeneralAdmin || (p.TenantAdmin && companyId == p.CompanyUUID)
+func (p Permissions) IsCompanyAdminOf(companyId uuid.UUID) bool {
+	return p.GeneralAdmin || (p.CompanyAdmin && companyId == p.CompanyUUID)
 }
