@@ -25,12 +25,17 @@ func AuthRoutes(api huma.API, db *gorm.DB, tokens *authtoken.Manager) {
 	authenticated.UseSimpleModifier(huma.OperationTags("Auth"))
 	httpapi.RequireAuth(authenticated, tokens)
 
+	withPermissions := huma.NewGroup(api)
+	withPermissions.UseSimpleModifier(huma.OperationTags("Auth"))
+	httpapi.RequireAuth(withPermissions, tokens)
+	httpapi.LoadPermissions(withPermissions, tokens)
+
 	huma.Register(public, huma.Operation{
 		OperationID:   "Register",
 		Method:        http.MethodPost,
 		Path:          "/register",
 		Summary:       "Register an account",
-		Description:   "Creates a user in the company whose domain matches the email address.",
+		Description:   "Creates a user in the company whose domain matches the email address. The user gets no roles until an admin assigns them.",
 		DefaultStatus: http.StatusCreated,
 		Errors:        []int{http.StatusConflict, http.StatusUnprocessableEntity},
 	}, authController.Register)
@@ -64,11 +69,12 @@ func AuthRoutes(api huma.API, db *gorm.DB, tokens *authtoken.Manager) {
 		DefaultStatus: http.StatusNoContent,
 	}, authController.Logout)
 
-	huma.Register(authenticated, huma.Operation{
+	huma.Register(withPermissions, huma.Operation{
 		OperationID: "Me",
 		Method:      http.MethodGet,
 		Path:        "/me",
 		Summary:     "Get the current user",
+		Description: "Includes the user's effective permissions, merged from all of their roles.",
 	}, authController.Me)
 
 	huma.Register(authenticated, huma.Operation{

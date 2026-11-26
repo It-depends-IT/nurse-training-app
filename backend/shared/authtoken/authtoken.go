@@ -3,6 +3,7 @@ package authtoken
 import (
 	"backend/shared/models"
 	"backend/shared/models/enums"
+	"backend/shared/rbac"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -45,8 +46,9 @@ func (c Claims) UserID() (uuid.UUID, error) {
 }
 
 type Auth struct {
-	User   models.User
-	Claims Claims
+	User        models.User
+	Claims      Claims
+	Permissions rbac.Permissions
 }
 
 type Manager struct {
@@ -171,6 +173,10 @@ func (m *Manager) Authenticate(token string) (Auth, error) {
 	}
 
 	return Auth{User: user, Claims: claims}, nil
+}
+
+func (m *Manager) Permissions(user models.User) (rbac.Permissions, error) {
+	return rbac.Load(m.DB, user)
 }
 
 func (m *Manager) Revoke(claims Claims) error {

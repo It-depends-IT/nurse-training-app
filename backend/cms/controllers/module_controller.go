@@ -43,7 +43,7 @@ func NewModuleController(service *services.ModuleService) *ModuleController {
 }
 
 func (ctrl *ModuleController) GetModules(ctx context.Context, _ *struct{}) (*Output[[]models.Module], error) {
-	modules, err := ctrl.Service.GetModules()
+	modules, err := ctrl.Service.GetModules(permissions(ctx))
 	if err != nil {
 		return nil, dbError(err, "module")
 	}
@@ -52,7 +52,7 @@ func (ctrl *ModuleController) GetModules(ctx context.Context, _ *struct{}) (*Out
 }
 
 func (ctrl *ModuleController) GetModule(ctx context.Context, in *IDInput) (*Output[models.Module], error) {
-	module, err := ctrl.Service.GetModule(in.ID)
+	module, err := ctrl.Service.GetModule(permissions(ctx), in.ID)
 	if err != nil {
 		return nil, dbError(err, "module")
 	}
@@ -63,7 +63,7 @@ func (ctrl *ModuleController) GetModule(ctx context.Context, in *IDInput) (*Outp
 func (ctrl *ModuleController) PostModule(ctx context.Context, in *BodyInput[ModuleInput]) (*Output[models.Module], error) {
 	module := in.Body.model(uuid.Nil)
 
-	if err := ctrl.Service.CreateModule(&module); err != nil {
+	if err := ctrl.Service.CreateModule(permissions(ctx), &module); err != nil {
 		return nil, dbError(err, "module")
 	}
 
@@ -73,7 +73,7 @@ func (ctrl *ModuleController) PostModule(ctx context.Context, in *BodyInput[Modu
 func (ctrl *ModuleController) UpdateModule(ctx context.Context, in *IDBodyInput[ModuleUpdateInput]) (*Output[models.Module], error) {
 	module := in.Body.model(in.ID)
 
-	if err := ctrl.Service.UpdateModule(&module, in.Body.IssueExistingCertificates); err != nil {
+	if err := ctrl.Service.UpdateModule(permissions(ctx), &module, in.Body.IssueExistingCertificates); err != nil {
 		return nil, dbError(err, "module")
 	}
 
@@ -81,7 +81,7 @@ func (ctrl *ModuleController) UpdateModule(ctx context.Context, in *IDBodyInput[
 }
 
 func (ctrl *ModuleController) DeleteModule(ctx context.Context, in *IDInput) (*struct{}, error) {
-	if err := ctrl.Service.DeleteModule(in.ID); err != nil {
+	if err := ctrl.Service.DeleteModule(permissions(ctx), in.ID); err != nil {
 		return nil, dbError(err, "module")
 	}
 

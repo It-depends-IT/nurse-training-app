@@ -1,0 +1,36 @@
+package dto
+
+import (
+	"backend/shared/models"
+	"backend/shared/models/enums"
+	"backend/shared/rbac"
+)
+
+type CurrentUserDto struct {
+	models.User
+
+	GeneralAdmin bool                `json:"general_admin" doc:"Full access to every company"`
+	CompanyAdmin bool                `json:"company_admin" doc:"Full access to the user's own company"`
+	Permissions  []RolePermissionDto `json:"permissions" doc:"Effective access per resource in the user's own company. Resources without access are left out."`
+}
+
+func NewCurrentUserDto(user models.User, permissions rbac.Permissions) CurrentUserDto {
+	resources := []RolePermissionDto{}
+	for _, value := range enums.PermissionResourceEnum.Values {
+		resource := enums.PermissionResource(value)
+
+		switch {
+		case permissions.Can(user.CompanyUUID, resource, enums.PermissionAccessWrite):
+			resources = append(resources, RolePermissionDto{Resource: resource, Access: enums.PermissionAccessWrite})
+		case permissions.Can(user.CompanyUUID, resource, enums.PermissionAccessRead):
+			resources = append(resources, RolePermissionDto{Resource: resource, Access: enums.PermissionAccessRead})
+		}
+	}
+
+	return CurrentUserDto{
+		User:         user,
+		GeneralAdmin: permissions.GeneralAdmin,
+		CompanyAdmin: permissions.CompanyAdmin,
+		Permissions:  resources,
+	}
+}

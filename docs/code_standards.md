@@ -19,7 +19,8 @@ backend/
 │   │   └── enums/          # Postgres enum types
 │   ├── password/           # Password hashing
 │   ├── queue/              # RabbitMQ topology, messages, publisher and consumer loop
-│   └── storage/            # S3 object storage
+│   ├── storage/            # S3 object storage
+│   └── rbac/               # Resolves a user's effective permissions from their roles
 ├── auth/                   # Registration, login, 2FA, passkeys
 ├── cms/                    # Content management (CRUD for every resource)
 ├── courses/                # Course content and progress for trainees
@@ -51,12 +52,12 @@ Requests flow strictly through four layers. A layer only talks to the layer dire
 routes  →  controllers  →  services  →  repositories  →  database (GORM)
 ```
 
-| Layer        | Responsibility | Must not |
-| ------------ | -------------- | -------- |
-| Routes       | Construct the dependency chain for a resource and register its Huma operations | Contain request handling logic |
-| Controllers  | Map typed Huma input to service calls and service results/errors to responses | Access the database or `gorm.DB` directly |
-| Services     | Business logic and orchestration | Know about Huma, Gin or HTTP status codes |
-| Repositories | Execute queries via GORM and return models | Contain business rules or HTTP concerns |
+| Layer        | Responsibility                                                                 | Must not                                  |
+| ------------ | ------------------------------------------------------------------------------ | ----------------------------------------- |
+| Routes       | Construct the dependency chain for a resource and register its Huma operations | Contain request handling logic            |
+| Controllers  | Map typed Huma input to service calls and service results/errors to responses  | Access the database or `gorm.DB` directly |
+| Services     | Business logic and orchestration                                               | Know about Huma, Gin or HTTP status codes |
+| Repositories | Execute queries via GORM and return models                                     | Contain business rules or HTTP concerns   |
 
 Even when a service method is a pure pass-through to the repository, it still exists, so business logic has a clear place to live later.
 
@@ -101,6 +102,7 @@ func CaseRoutes(api huma.API, db *gorm.DB) {
 
 	cases := huma.NewGroup(api, "/cases")
 	cases.UseSimpleModifier(huma.OperationTags("Cases"))
+	httpapi.RequirePermission(cases, enums.PermissionResourceCases)
 
 	huma.Register(cases, huma.Operation{
 		OperationID: "GetCase",
@@ -136,6 +138,28 @@ Protected operations are registered on a group that has `httpapi.RequireAuth` ap
 - `cms` and `courses` protect their whole `/api/<service>` group in `main.go`.
 - `auth` creates a `public` and an `authenticated` group per route file and registers each operation on the right one.
 
+### Authorization (RBAC)
+
+RBAC only applies to `cms` and to the role endpoints of `auth`. `courses` only needs `httpapi.RequireAuth` and scopes every query to the current user.
+
+Every CMS resource group is protected by a permission, right after the group is created. The group (or a parent) must also use `httpapi.RequireAuth` followed by `httpapi.LoadPermissions`. `RequireAuth` doesn't load permissions, so a request that never checks them doesn't pay for the query; without `LoadPermissions` the user has no permissions and every check fails.
+
+```go
+modules := huma.NewGroup(api, "/modules")
+modules.UseSimpleModifier(huma.OperationTags("Modules"))
+httpapi.RequirePermission(modules, enums.PermissionResourceModules)
+```
+
+- `RequirePermission` needs read access by default and write access for `POST`, `PUT`, `PATCH` and `DELETE`; write access includes read access.
+- Resources live in `enums.PermissionResource`. Add a value there when a new resource needs its own permission.
+- Endpoints only general admins may use (e.g. managing companies) use `httpapi.RequireGeneralAdmin` instead.
+- Roles, permissions and role assignments are managed by the `auth` service under `/companies/{companyId}/...`. Tenant scoping and the rule that users can only grant permissions they have themselves are enforced in its services.
+- `rbac.Permissions.Can` always takes the company the access is for, so a company admin is never treated as an admin of another company. `RequirePermission` checks the user's own company.
+- `RequirePermission` doesn't know which company a row belongs to. CMS repositories take the user's `rbac.Permissions` and limit every query to their company with the helpers in `repositories/scope.go`: `inCompany` for reads, updates and deletes, and `checkInCompany` for every UUID a written row references. General admins aren't limited. `withoutProtectedUsers` keeps users from changing or deleting admins whose role they couldn't assign: general admins can only be changed by general admins, company admins only by company admins.
+- Users can't move to another company: `PUT /users/{id}` rejects a different `company_uuid` with `422`.
+- Default roles (`is_default`) are only assigned to users created in the CMS. Self-registered users get no roles until an admin assigns them, since registering doesn't prove that they own their email address.
+- Built-in roles: a **general admin** can do everything in every company, a **company admin** everything in their own company. Every other role is a custom role of one company and grants only its configured permissions.
+
 ## Controllers
 
 Controllers are Huma handlers: `func(ctx context.Context, in *Input) (*Output, error)`. Huma parses and validates path parameters and bodies from the input struct, so controllers never parse request data themselves.
@@ -144,14 +168,14 @@ Controllers are Huma handlers: `func(ctx context.Context, in *Input) (*Output, e
 
 Handlers are methods on the controller named after the action and resource:
 
-| Method           | Action                         | Example                          |
-| ---------------- | ------------------------------ | -------------------------------- |
-| `Get<Resources>` | List                           | `GetModules`, `GetCases`         |
-| `Get<Resource>`  | Single item (`Get<Resource>ByID` when the name equals the list, e.g. `GetUserCaseProgressByID`, and for composite keys) | `GetModule`, `GetCase`, `GetUserDepartmentByID` |
-| `Post<Resource>` | Create                         | `PostCase`                       |
-| `Update<Resource>` | Replace (`PUT`)              | `UpdateCase`                     |
-| `Delete<Resource>` | Delete                       | `DeleteCase`                     |
-| `<Verb><Resource>` | Any other action             | `StartCase`, `SubmitQuestion`, `DownloadCertificate` |
+| Method             | Action                                                                                                                  | Example                                              |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| `Get<Resources>`   | List                                                                                                                    | `GetModules`, `GetCases`                             |
+| `Get<Resource>`    | Single item (`Get<Resource>ByID` when the name equals the list, e.g. `GetUserCaseProgressByID`, and for composite keys) | `GetModule`, `GetCase`, `GetUserDepartmentByID`      |
+| `Post<Resource>`   | Create                                                                                                                  | `PostCase`                                           |
+| `Update<Resource>` | Replace (`PUT`)                                                                                                         | `UpdateCase`                                         |
+| `Delete<Resource>` | Delete                                                                                                                  | `DeleteCase`                                         |
+| `<Verb><Resource>` | Any other action                                                                                                        | `StartCase`, `SubmitQuestion`, `DownloadCertificate` |
 
 ### Input and output types
 
@@ -189,21 +213,21 @@ func (ctrl *CaseController) GetCase(ctx context.Context, in *CaseIDInput) (*Outp
 
 Errors are returned as RFC 9457 `application/problem+json` through Huma's `huma.Error<code>...` helpers. Each service maps errors in a single function in `controllers.go`, and every handler passes service errors through it:
 
-| Service | Function | Used for |
-| ------- | -------- | -------- |
-| `cms`     | `dbError(err, resource)`  | Database errors |
-| `courses` | `apiError(err, resource)` | Database errors and service sentinel errors |
-| `auth`    | `authError(err)`, `passkeyError(err)` | Authentication and passkey errors |
+| Service   | Function                              | Used for                                    |
+| --------- | ------------------------------------- | ------------------------------------------- |
+| `cms`     | `dbError(err, resource)`              | Database errors                             |
+| `courses` | `apiError(err, resource)`             | Database errors and service sentinel errors |
+| `auth`    | `authError(err)`, `passkeyError(err)` | Authentication and passkey errors           |
 
-| Situation | Check | Status |
-| --------- | ----- | ------ |
-| Invalid path parameter or body | Huma validation | `422 Unprocessable Entity` (automatic) |
-| Missing or invalid token | `RequireAuth` | `401 Unauthorized` (automatic) |
-| Record not found | `errors.Is(err, gorm.ErrRecordNotFound)` | `404 Not Found`, `"<resource> not found"` |
-| Unique constraint violated | `errors.Is(err, gorm.ErrDuplicatedKey)` | `409 Conflict`, `"<resource> already exists"` |
-| Foreign key violated | `errors.Is(err, gorm.ErrForeignKeyViolated)` | `422 Unprocessable Entity` |
-| Business rule violated | `errors.Is(err, services.Err...)` | `409` for a conflicting state, `422` for invalid input, `401`/`403` for auth |
-| Anything else | `default` | `500 Internal Server Error`, `"internal server error"` |
+| Situation                      | Check                                        | Status                                                                       |
+| ------------------------------ | -------------------------------------------- | ---------------------------------------------------------------------------- |
+| Invalid path parameter or body | Huma validation                              | `422 Unprocessable Entity` (automatic)                                       |
+| Missing or invalid token       | `RequireAuth`                                | `401 Unauthorized` (automatic)                                               |
+| Record not found               | `errors.Is(err, gorm.ErrRecordNotFound)`     | `404 Not Found`, `"<resource> not found"`                                    |
+| Unique constraint violated     | `errors.Is(err, gorm.ErrDuplicatedKey)`      | `409 Conflict`, `"<resource> already exists"`                                |
+| Foreign key violated           | `errors.Is(err, gorm.ErrForeignKeyViolated)` | `422 Unprocessable Entity`                                                   |
+| Business rule violated         | `errors.Is(err, services.Err...)`            | `409` for a conflicting state, `422` for invalid input, `401`/`403` for auth |
+| Anything else                  | `default`                                    | `500 Internal Server Error`, `"internal server error"`                       |
 
 - `database.Connect` enables GORM's `TranslateError`, which is what makes `ErrDuplicatedKey` and `ErrForeignKeyViolated` available.
 - Messages are lowercase without a trailing period (`"case not found"`), following Go error string conventions.
@@ -256,6 +280,7 @@ func (repo *CaseRepository) GetCase(userId uuid.UUID, moduleId uuid.UUID, id uui
 - Add a `doc:` tag where the meaning of a field isn't obvious; it ends up in the OpenAPI spec. Pointer fields without `omitempty` are marked nullable in the spec automatically.
 - Named indexes follow `idx_<table>_<columns>` (`idx_module_certificates_user_module`).
 - Each model defines `TableName()` explicitly and is registered in `models.All()`.
+- Each struct used in the controller to recieve or send data must be added under the dto folder with their respective `ToModel()` function.
 
 ### Enums
 
@@ -401,8 +426,8 @@ request:
 
 Each request file is named after the operation's `OperationID` (`<Action><Resource>.yml`, PascalCase). The display `name` is the same words separated by spaces (`GetUserDepartmentByID.yml` → `Get User Department By ID`). Files are ordered with `seq`:
 
-| `seq` | File                   | `name`              | Method   | URL                              |
-| ----- | ---------------------- | ------------------- | -------- | -------------------------------- |
+| `seq` | File                   | `name`              | Method   | URL                                      |
+| ----- | ---------------------- | ------------------- | -------- | ---------------------------------------- |
 | 1     | `Get<Resources>.yml`   | `Get <Resources>`   | `GET`    | `{{<service>_base_url}}/<resources>`     |
 | 2     | `Get<Resource>.yml`    | `Get <Resource>`    | `GET`    | `{{<service>_base_url}}/<resources>/:id` |
 | 3     | `Post<Resource>.yml`   | `Post <Resource>`   | `POST`   | `{{<service>_base_url}}/<resources>`     |
@@ -454,6 +479,7 @@ Work that shouldn't block a request, such as sending email, goes through RabbitM
   - rejects malformed messages without requeueing.
 
   A message that is delivered 5 times is dead-lettered to `<queue>.dead`.
+
 - Files are stored in S3 through `backend/shared/storage` and recorded as an `Asset`, whose `path` is the object key. Object keys and asset paths are internal and are never returned to clients; serve files through an endpoint that checks ownership.
 
 ### Module certificates
@@ -469,7 +495,7 @@ Work that shouldn't block a request, such as sending email, goes through RabbitM
 2. Create `repositories/<resource>_repository.go` with the struct, constructor and query methods.
 3. Create `services/<resource>_service.go` wrapping the repository, with sentinel errors for business rules.
 4. Create `controllers/<resource>_controller.go` with the input/response types and handlers, and map new sentinel errors in the service's error function.
-5. Create `routes/<resource>_routes.go` wiring the layers and registering the operations with `OperationID`, `Summary` and `Errors`.
+5. Create `routes/<resource>_routes.go` wiring the layers, protecting the group with `httpapi.RequirePermission` and registering the operations with `OperationID`, `Summary` and `Errors`.
 6. Call `routes.<Resource>Routes(...)` in `newRouter` in `main.go`.
 7. Add Bruno requests for every new endpoint.
 8. Run `gofmt`, `go mod tidy` in each changed module, and make sure the service builds (`go build -o /dev/null ./...`, so no binary is written into the module directory).

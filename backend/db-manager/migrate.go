@@ -1,19 +1,22 @@
 package main
 
 import (
-	"backend/shared/models/enums"
 	"fmt"
 	"log/slog"
 	"sort"
 	"strings"
 
 	"gorm.io/gorm"
+
+	"backend/shared/models"
+	"backend/shared/models/enums"
 )
 
-// migrate runs the migration in three phases:
+// migrate runs the migration in four phases:
 //  1. create the enum types (and add any new enum values).
 //  2. create/alter the tables without foreign keys.
 //  3. add missing foreign key constraints.
+//  4. create the built-in roles.
 //
 // Splitting tables and constraints allows circular references between tables.
 func migrate(db *gorm.DB, enumTypes []enums.Enum, values []any, logger *slog.Logger) error {
@@ -27,6 +30,10 @@ func migrate(db *gorm.DB, enumTypes []enums.Enum, values []any, logger *slog.Log
 
 	if err := migrateConstraints(db, values, logger); err != nil {
 		return fmt.Errorf("constraints: %w", err)
+	}
+
+	if err := migrateSystemRoles(db, logger); err != nil {
+		return fmt.Errorf("system roles: %w", err)
 	}
 
 	return nil
@@ -88,14 +95,22 @@ func migrateConstraints(db *gorm.DB, values []any, logger *slog.Logger) error {
 			return fmt.Errorf("parse %T: %w", value, err)
 		}
 
-		names := make([]string, 0, len(stmt.Schema.Relationships.Relations))
+		// The table a constraint is created on, by constraint name.
+		tables := map[string]string{}
 		for _, rel := range stmt.Schema.Relationships.Relations {
 			if rel.Field.IgnoreMigration {
 				continue
 			}
-			if c := rel.ParseConstraint(); c != nil && c.Schema == stmt.Schema {
-				names = append(names, c.Name)
+			// Has-many relations (Role.Permissions) declare a constraint on the
+			// other table; gorm creates it on that table.
+			if c := rel.ParseConstraint(); c != nil {
+				tables[c.Name] = c.Schema.Table
 			}
+		}
+
+		names := make([]string, 0, len(tables))
+		for name := range tables {
+			names = append(names, name)
 		}
 		sort.Strings(names)
 
@@ -104,9 +119,38 @@ func migrateConstraints(db *gorm.DB, values []any, logger *slog.Logger) error {
 				continue
 			}
 			if err := migrator.CreateConstraint(value, name); err != nil {
-				return fmt.Errorf("create %s on %s: %w", name, stmt.Schema.Table, err)
+				return fmt.Errorf("create %s on %s: %w", name, tables[name], err)
 			}
-			logger.Info("created constraint", "table", stmt.Schema.Table, "constraint", name)
+			logger.Info("created constraint", "table", tables[name], "constraint", name)
+		}
+	}
+
+	return nil
+}
+
+// migrateSystemRoles makes sure the built-in roles exist. They have no company
+// and no permissions; their type alone decides what they can do.
+func migrateSystemRoles(db *gorm.DB, logger *slog.Logger) error {
+	roles := []models.Role{
+		{
+			Name:        "General admin",
+			Description: ptr("Full access to every company"),
+			Type:        enums.RoleTypeGeneralAdmin,
+		},
+		{
+			Name:        "Company admin",
+			Description: ptr("Full access to the user's own company"),
+			Type:        enums.RoleTypeCompanyAdmin,
+		},
+	}
+
+	for _, role := range roles {
+		res := db.Where("type = ?", role.Type).Where("company_uuid IS NULL").FirstOrCreate(&role)
+		if res.Error != nil {
+			return fmt.Errorf("create %s: %w", role.Type, res.Error)
+		}
+		if res.RowsAffected > 0 {
+			logger.Info("created system role", "role", role.Type)
 		}
 	}
 

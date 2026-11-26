@@ -6,6 +6,7 @@ import (
 	"backend/shared/models"
 	"backend/shared/models/enums"
 	"backend/shared/password"
+	"backend/shared/rbac"
 	"errors"
 	"strings"
 
@@ -38,6 +39,7 @@ type LoginResult struct {
 	TwoFactorRequired bool
 	ChallengeToken    string
 	User              models.User
+	Permissions       rbac.Permissions
 	Token             string
 	Claims            authtoken.Claims
 }
@@ -160,12 +162,17 @@ func (s *AuthService) LoginTwoFactor(challenge, code string) (LoginResult, error
 }
 
 func (s *AuthService) issueToken(user models.User) (LoginResult, error) {
+	permissions, err := s.Tokens.Permissions(user)
+	if err != nil {
+		return LoginResult{}, err
+	}
+
 	token, claims, err := s.Tokens.Issue(user.UUID)
 	if err != nil {
 		return LoginResult{}, err
 	}
 
-	return LoginResult{User: user, Token: token, Claims: claims}, nil
+	return LoginResult{User: user, Permissions: permissions, Token: token, Claims: claims}, nil
 }
 
 func (s *AuthService) Logout(auth authtoken.Auth) error {

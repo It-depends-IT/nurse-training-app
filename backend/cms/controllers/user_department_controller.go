@@ -29,7 +29,7 @@ func NewUserDepartmentController(service *services.UserDepartmentService) *UserD
 }
 
 func (ctrl *UserDepartmentController) GetUserDepartments(ctx context.Context, _ *struct{}) (*Output[[]models.UserDepartment], error) {
-	departments, err := ctrl.Service.GetUserDepartments()
+	departments, err := ctrl.Service.GetUserDepartments(permissions(ctx))
 	if err != nil {
 		return nil, dbError(err, "user department")
 	}
@@ -38,7 +38,7 @@ func (ctrl *UserDepartmentController) GetUserDepartments(ctx context.Context, _ 
 }
 
 func (ctrl *UserDepartmentController) GetUserDepartmentByID(ctx context.Context, in *UserDepartmentKey) (*Output[models.UserDepartment], error) {
-	department, err := ctrl.Service.GetUserDepartmentByID(in.UserID, in.DepartmentID)
+	department, err := ctrl.Service.GetUserDepartmentByID(permissions(ctx), in.UserID, in.DepartmentID)
 	if err != nil {
 		return nil, dbError(err, "user department")
 	}
@@ -52,7 +52,7 @@ func (ctrl *UserDepartmentController) PostUserDepartment(ctx context.Context, in
 		DepartmentUUID: in.Body.DepartmentUUID,
 	}
 
-	if err := ctrl.Service.CreateUserDepartment(&department); err != nil {
+	if err := ctrl.Service.CreateUserDepartment(permissions(ctx), &department); err != nil {
 		return nil, dbError(err, "user department")
 	}
 
@@ -60,7 +60,7 @@ func (ctrl *UserDepartmentController) PostUserDepartment(ctx context.Context, in
 }
 
 func (ctrl *UserDepartmentController) DeleteUserDepartment(ctx context.Context, in *UserDepartmentKey) (*struct{}, error) {
-	if err := ctrl.Service.DeleteUserDepartment(in.UserID, in.DepartmentID); err != nil {
+	if err := ctrl.Service.DeleteUserDepartment(permissions(ctx), in.UserID, in.DepartmentID); err != nil {
 		return nil, dbError(err, "user department")
 	}
 

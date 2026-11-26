@@ -3,6 +3,7 @@ package services
 import (
 	"backend/cms/repositories"
 	"backend/shared/models"
+	"backend/shared/rbac"
 
 	"github.com/google/uuid"
 )
@@ -17,18 +18,18 @@ func NewUserDepartmentService(repo *repositories.UserDepartmentRepository) *User
 	}
 }
 
-func (s *UserDepartmentService) GetUserDepartments() ([]models.UserDepartment, error) {
-	return s.Repo.GetUserDepartments()
+func (s *UserDepartmentService) GetUserDepartments(permissions rbac.Permissions) ([]models.UserDepartment, error) {
+	return s.Repo.GetUserDepartments(permissions)
 }
 
-func (s *UserDepartmentService) GetUserDepartmentByID(userID, departmentID uuid.UUID) (models.UserDepartment, error) {
-	return s.Repo.GetUserDepartmentByID(userID, departmentID)
+func (s *UserDepartmentService) GetUserDepartmentByID(permissions rbac.Permissions, userID, departmentID uuid.UUID) (models.UserDepartment, error) {
+	return s.Repo.GetUserDepartmentByID(permissions, userID, departmentID)
 }
 
-func (s *UserDepartmentService) CreateUserDepartment(department *models.UserDepartment) error {
-	return s.Repo.CreateUserDepartment(department)
+func (s *UserDepartmentService) CreateUserDepartment(permissions rbac.Permissions, department *models.UserDepartment) error {
+	return s.Repo.CreateUserDepartment(permissions, department)
 }
 
-func (s *UserDepartmentService) DeleteUserDepartment(userID, departmentID uuid.UUID) error {
-	return s.Repo.DeleteUserDepartment(userID, departmentID)
+func (s *UserDepartmentService) DeleteUserDepartment(permissions rbac.Permissions, userID, departmentID uuid.UUID) error {
+	return s.Repo.DeleteUserDepartment(permissions, userID, departmentID)
 }

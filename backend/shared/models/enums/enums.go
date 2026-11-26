@@ -12,5 +12,8 @@ func All() []Enum {
 		CaseStatusEnum,
 		QuestionTypeEnum,
 		OptionSortTypeEnum,
+		RoleTypeEnum,
+		PermissionResourceEnum,
+		PermissionAccessEnum,
 	}
 }

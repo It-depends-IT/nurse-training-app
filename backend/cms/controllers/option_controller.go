@@ -44,7 +44,7 @@ func NewOptionController(service *services.OptionService) *OptionController {
 }
 
 func (ctrl *OptionController) GetOptions(ctx context.Context, _ *struct{}) (*Output[[]models.Option], error) {
-	options, err := ctrl.Service.GetOptions()
+	options, err := ctrl.Service.GetOptions(permissions(ctx))
 	if err != nil {
 		return nil, dbError(err, "option")
 	}
@@ -53,7 +53,7 @@ func (ctrl *OptionController) GetOptions(ctx context.Context, _ *struct{}) (*Out
 }
 
 func (ctrl *OptionController) GetOption(ctx context.Context, in *IDInput) (*Output[models.Option], error) {
-	option, err := ctrl.Service.GetOption(in.ID)
+	option, err := ctrl.Service.GetOption(permissions(ctx), in.ID)
 	if err != nil {
 		return nil, dbError(err, "option")
 	}
@@ -64,7 +64,7 @@ func (ctrl *OptionController) GetOption(ctx context.Context, in *IDInput) (*Outp
 func (ctrl *OptionController) PostOption(ctx context.Context, in *BodyInput[OptionInput]) (*Output[models.Option], error) {
 	option := in.Body.model(uuid.Nil)
 
-	if err := ctrl.Service.CreateOption(&option); err != nil {
+	if err := ctrl.Service.CreateOption(permissions(ctx), &option); err != nil {
 		return nil, dbError(err, "option")
 	}
 
@@ -74,7 +74,7 @@ func (ctrl *OptionController) PostOption(ctx context.Context, in *BodyInput[Opti
 func (ctrl *OptionController) UpdateOption(ctx context.Context, in *IDBodyInput[OptionInput]) (*Output[models.Option], error) {
 	option := in.Body.model(in.ID)
 
-	if err := ctrl.Service.UpdateOption(&option); err != nil {
+	if err := ctrl.Service.UpdateOption(permissions(ctx), &option); err != nil {
 		return nil, dbError(err, "option")
 	}
 
@@ -82,7 +82,7 @@ func (ctrl *OptionController) UpdateOption(ctx context.Context, in *IDBodyInput[
 }
 
 func (ctrl *OptionController) DeleteOption(ctx context.Context, in *IDInput) (*struct{}, error) {
-	if err := ctrl.Service.DeleteOption(in.ID); err != nil {
+	if err := ctrl.Service.DeleteOption(permissions(ctx), in.ID); err != nil {
 		return nil, dbError(err, "option")
 	}
 

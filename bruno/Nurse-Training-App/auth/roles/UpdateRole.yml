@@ -1,0 +1,36 @@
+info:
+  name: Update Role
+  type: http
+  seq: 4
+
+http:
+  method: PUT
+  url: "{{auth_base_url}}/companies/:companyId/roles/:roleId"
+  params:
+    - name: companyId
+      value: ""
+      type: path
+    - name: roleId
+      value: ""
+      type: path
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Content editor",
+        "description": "Maintains modules and cases",
+        "is_default": false,
+        "permissions": [
+          { "resource": "MODULES", "access": "WRITE" },
+          { "resource": "CASES", "access": "WRITE" },
+          { "resource": "USERS", "access": "READ" }
+        ]
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

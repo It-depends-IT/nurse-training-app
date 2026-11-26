@@ -1,0 +1,26 @@
+info:
+  name: Delete User Role
+  type: http
+  seq: 5
+
+http:
+  method: DELETE
+  url: "{{auth_base_url}}/companies/:companyId/users/:userId/roles/:roleId"
+  params:
+    - name: companyId
+      value: ""
+      type: path
+    - name: userId
+      value: ""
+      type: path
+    - name: roleId
+      value: ""
+      type: path
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

@@ -33,6 +33,10 @@ func (repo *UserRepository) GetUserByEmail(email string) (models.User, error) {
 	return user, err
 }
 
+//TODO do email verification so users can get there roles automatically instead of waiting on a admin
+
+// CreateUser creates a self-registered user. They don't get the company's
+// default roles, since nothing proves that they own their email address.
 func (repo *UserRepository) CreateUser(user *models.User) error {
 	return repo.DB.Create(user).Error
 }

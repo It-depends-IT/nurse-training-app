@@ -2,6 +2,7 @@ package repositories
 
 import (
 	"backend/shared/models"
+	"backend/shared/rbac"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -17,26 +18,38 @@ func NewUserDepartmentRepository(db *gorm.DB) *UserDepartmentRepository {
 	}
 }
 
-func (repo *UserDepartmentRepository) GetUserDepartments() ([]models.UserDepartment, error) {
+func (repo *UserDepartmentRepository) scoped(permissions rbac.Permissions) *gorm.DB {
+	return inCompany(repo.DB, permissions, "user_uuid", userUUIDs)
+}
+
+func (repo *UserDepartmentRepository) GetUserDepartments(permissions rbac.Permissions) ([]models.UserDepartment, error) {
 	departments := []models.UserDepartment{}
 
-	err := repo.DB.Find(&departments).Error
+	err := repo.scoped(permissions).Find(&departments).Error
 
 	return departments, err
 }
 
-func (repo *UserDepartmentRepository) GetUserDepartmentByID(userID, departmentID uuid.UUID) (models.UserDepartment, error) {
+func (repo *UserDepartmentRepository) GetUserDepartmentByID(permissions rbac.Permissions, userID, departmentID uuid.UUID) (models.UserDepartment, error) {
 	var department models.UserDepartment
 
-	err := repo.DB.Where("user_uuid = ? AND department_uuid = ?", userID, departmentID).First(&department).Error
+	err := repo.scoped(permissions).Where("user_uuid = ? AND department_uuid = ?", userID, departmentID).First(&department).Error
 
 	return department, err
 }
 
-func (repo *UserDepartmentRepository) CreateUserDepartment(department *models.UserDepartment) error {
+func (repo *UserDepartmentRepository) CreateUserDepartment(permissions rbac.Permissions, department *models.UserDepartment) error {
+	err := checkInCompany(repo.DB, permissions,
+		ref(userUUIDs, &department.UserUUID),
+		ref(departmentUUIDs, &department.DepartmentUUID),
+	)
+	if err != nil {
+		return err
+	}
+
 	return repo.DB.Create(department).Error
 }
 
-func (repo *UserDepartmentRepository) DeleteUserDepartment(userID, departmentID uuid.UUID) error {
-	return deleteWhere(repo.DB, &models.UserDepartment{}, "user_uuid = ? AND department_uuid = ?", userID, departmentID)
+func (repo *UserDepartmentRepository) DeleteUserDepartment(permissions rbac.Permissions, userID, departmentID uuid.UUID) error {
+	return deleteWhere(repo.scoped(permissions), &models.UserDepartment{}, "user_uuid = ? AND department_uuid = ?", userID, departmentID)
 }

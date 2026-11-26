@@ -235,12 +235,17 @@ func (s *PasskeyService) FinishLogin(token string, response []byte) (LoginResult
 		return LoginResult{}, err
 	}
 
+	permissions, err := s.Tokens.Permissions(owner.user)
+	if err != nil {
+		return LoginResult{}, err
+	}
+
 	accessToken, accessClaims, err := s.Tokens.Issue(owner.user.UUID)
 	if err != nil {
 		return LoginResult{}, err
 	}
 
-	return LoginResult{User: owner.user, Token: accessToken, Claims: accessClaims}, nil
+	return LoginResult{User: owner.user, Permissions: permissions, Token: accessToken, Claims: accessClaims}, nil
 }
 
 func (s *PasskeyService) revokeCeremony(claims authtoken.Claims) error {

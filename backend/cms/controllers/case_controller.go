@@ -45,7 +45,7 @@ func NewCaseController(service *services.CaseService) *CaseController {
 }
 
 func (ctrl *CaseController) GetCases(ctx context.Context, _ *struct{}) (*Output[[]models.Case], error) {
-	cases, err := ctrl.Service.GetCases()
+	cases, err := ctrl.Service.GetCases(permissions(ctx))
 	if err != nil {
 		return nil, dbError(err, "case")
 	}
@@ -54,7 +54,7 @@ func (ctrl *CaseController) GetCases(ctx context.Context, _ *struct{}) (*Output[
 }
 
 func (ctrl *CaseController) GetCase(ctx context.Context, in *IDInput) (*Output[models.Case], error) {
-	caseModel, err := ctrl.Service.GetCase(in.ID)
+	caseModel, err := ctrl.Service.GetCase(permissions(ctx), in.ID)
 	if err != nil {
 		return nil, dbError(err, "case")
 	}
@@ -65,7 +65,7 @@ func (ctrl *CaseController) GetCase(ctx context.Context, in *IDInput) (*Output[m
 func (ctrl *CaseController) PostCase(ctx context.Context, in *BodyInput[CaseInput]) (*Output[models.Case], error) {
 	caseModel := in.Body.model(uuid.Nil)
 
-	if err := ctrl.Service.CreateCase(&caseModel); err != nil {
+	if err := ctrl.Service.CreateCase(permissions(ctx), &caseModel); err != nil {
 		return nil, dbError(err, "case")
 	}
 
@@ -75,7 +75,7 @@ func (ctrl *CaseController) PostCase(ctx context.Context, in *BodyInput[CaseInpu
 func (ctrl *CaseController) UpdateCase(ctx context.Context, in *IDBodyInput[CaseInput]) (*Output[models.Case], error) {
 	caseModel := in.Body.model(in.ID)
 
-	if err := ctrl.Service.UpdateCase(&caseModel); err != nil {
+	if err := ctrl.Service.UpdateCase(permissions(ctx), &caseModel); err != nil {
 		return nil, dbError(err, "case")
 	}
 
@@ -83,7 +83,7 @@ func (ctrl *CaseController) UpdateCase(ctx context.Context, in *IDBodyInput[Case
 }
 
 func (ctrl *CaseController) DeleteCase(ctx context.Context, in *IDInput) (*struct{}, error) {
-	if err := ctrl.Service.DeleteCase(in.ID); err != nil {
+	if err := ctrl.Service.DeleteCase(permissions(ctx), in.ID); err != nil {
 		return nil, dbError(err, "case")
 	}
 

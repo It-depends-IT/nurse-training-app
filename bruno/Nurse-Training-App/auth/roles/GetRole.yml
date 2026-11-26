@@ -1,0 +1,23 @@
+info:
+  name: Get Role
+  type: http
+  seq: 2
+
+http:
+  method: GET
+  url: "{{auth_base_url}}/companies/:companyId/roles/:roleId"
+  params:
+    - name: companyId
+      value: ""
+      type: path
+    - name: roleId
+      value: ""
+      type: path
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

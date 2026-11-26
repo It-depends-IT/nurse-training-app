@@ -83,6 +83,8 @@ func newRouter(db *gorm.DB, tokens *authtoken.Manager, webAuthn *webauthn.WebAut
 
 	routes.AuthRoutes(auth, db, tokens)
 	routes.PasskeyRoutes(auth, db, tokens, webAuthn)
+	routes.RoleRoutes(auth, db, tokens)
+	routes.UserRoleRoutes(auth, db, tokens)
 
 	return r
 }

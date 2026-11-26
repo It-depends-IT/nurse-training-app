@@ -1,6 +1,10 @@
 package controllers
 
 import (
+	"backend/cms/services"
+	"backend/shared/httpapi"
+	"backend/shared/rbac"
+	"context"
 	"errors"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -29,6 +33,11 @@ func output[T any](body T) *Output[T] {
 	return &Output[T]{Body: body}
 }
 
+func permissions(ctx context.Context) rbac.Permissions {
+	auth, _ := httpapi.CurrentAuth(ctx)
+	return auth.Permissions
+}
+
 // dbError maps repository errors to problem+json responses. Unexpected errors
 // are logged by gorm and returned without details.
 func dbError(err error, resource string) error {
@@ -39,6 +48,8 @@ func dbError(err error, resource string) error {
 		return huma.Error409Conflict(resource + " already exists")
 	case errors.Is(err, gorm.ErrForeignKeyViolated):
 		return huma.Error422UnprocessableEntity("a referenced resource does not exist")
+	case errors.Is(err, services.ErrCompanyChange):
+		return huma.Error422UnprocessableEntity(err.Error())
 	default:
 		return huma.Error500InternalServerError("internal server error")
 	}

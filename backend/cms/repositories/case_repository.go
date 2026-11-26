@@ -2,6 +2,7 @@ package repositories
 
 import (
 	"backend/shared/models"
+	"backend/shared/rbac"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -17,30 +18,49 @@ func NewCaseRepository(db *gorm.DB) *CaseRepository {
 	}
 }
 
-func (repo *CaseRepository) GetCases() ([]models.Case, error) {
+func (repo *CaseRepository) scoped(permissions rbac.Permissions) *gorm.DB {
+	return inCompany(repo.DB, permissions, "module_uuid", moduleUUIDs)
+}
+
+func (repo *CaseRepository) checkReferences(permissions rbac.Permissions, caseModel *models.Case) error {
+	return checkInCompany(repo.DB, permissions,
+		ref(moduleUUIDs, &caseModel.ModuleUUID),
+		ref(questionUUIDs, caseModel.StartQuestionUUID),
+	)
+}
+
+func (repo *CaseRepository) GetCases(permissions rbac.Permissions) ([]models.Case, error) {
 	cases := []models.Case{}
 
-	err := repo.DB.Find(&cases).Error
+	err := repo.scoped(permissions).Find(&cases).Error
 
 	return cases, err
 }
 
-func (repo *CaseRepository) GetCase(id uuid.UUID) (models.Case, error) {
+func (repo *CaseRepository) GetCase(permissions rbac.Permissions, id uuid.UUID) (models.Case, error) {
 	var caseModel models.Case
 
-	err := repo.DB.First(&caseModel, "uuid = ?", id).Error
+	err := repo.scoped(permissions).First(&caseModel, "uuid = ?", id).Error
 
 	return caseModel, err
 }
 
-func (repo *CaseRepository) CreateCase(caseModel *models.Case) error {
+func (repo *CaseRepository) CreateCase(permissions rbac.Permissions, caseModel *models.Case) error {
+	if err := repo.checkReferences(permissions, caseModel); err != nil {
+		return err
+	}
+
 	return repo.DB.Create(caseModel).Error
 }
 
-func (repo *CaseRepository) UpdateCase(caseModel *models.Case) error {
-	return updateAll(repo.DB, caseModel)
+func (repo *CaseRepository) UpdateCase(permissions rbac.Permissions, caseModel *models.Case) error {
+	if err := repo.checkReferences(permissions, caseModel); err != nil {
+		return err
+	}
+
+	return updateAll(repo.scoped(permissions), caseModel)
 }
 
-func (repo *CaseRepository) DeleteCase(id uuid.UUID) error {
-	return deleteWhere(repo.DB, &models.Case{}, "uuid = ?", id)
+func (repo *CaseRepository) DeleteCase(permissions rbac.Permissions, id uuid.UUID) error {
+	return deleteWhere(repo.scoped(permissions), &models.Case{}, "uuid = ?", id)
 }

@@ -4,6 +4,8 @@ import (
 	"backend/cms/controllers"
 	"backend/cms/repositories"
 	"backend/cms/services"
+	"backend/shared/httpapi"
+	"backend/shared/models/enums"
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -17,6 +19,7 @@ func CaseRoutes(api huma.API, db *gorm.DB) {
 
 	cases := huma.NewGroup(api, "/cases")
 	cases.UseSimpleModifier(huma.OperationTags("Cases"))
+	httpapi.RequirePermission(cases, enums.PermissionResourceCases)
 
 	huma.Register(cases, huma.Operation{
 		OperationID: "GetCases",

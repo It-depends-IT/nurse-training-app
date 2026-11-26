@@ -4,6 +4,8 @@ import (
 	"backend/cms/controllers"
 	"backend/cms/repositories"
 	"backend/cms/services"
+	"backend/shared/httpapi"
+	"backend/shared/models/enums"
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -17,6 +19,7 @@ func CompanyDepartmentRoutes(api huma.API, db *gorm.DB) {
 
 	companyDepartments := huma.NewGroup(api, "/company-departments")
 	companyDepartments.UseSimpleModifier(huma.OperationTags("Company departments"))
+	httpapi.RequirePermission(companyDepartments, enums.PermissionResourceDepartments)
 
 	huma.Register(companyDepartments, huma.Operation{
 		OperationID: "GetCompanyDepartments",

@@ -2,6 +2,7 @@ package repositories
 
 import (
 	"backend/shared/models"
+	"backend/shared/rbac"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -17,30 +18,50 @@ func NewUserCaseProgressRepository(db *gorm.DB) *UserCaseProgressRepository {
 	}
 }
 
-func (repo *UserCaseProgressRepository) GetUserCaseProgress() ([]models.UserCaseProgress, error) {
+func (repo *UserCaseProgressRepository) scoped(permissions rbac.Permissions) *gorm.DB {
+	return inCompany(repo.DB, permissions, "user_uuid", userUUIDs)
+}
+
+func (repo *UserCaseProgressRepository) checkReferences(permissions rbac.Permissions, progress *models.UserCaseProgress) error {
+	return checkInCompany(repo.DB, permissions,
+		ref(userUUIDs, &progress.UserUUID),
+		ref(caseUUIDs, &progress.CaseUUID),
+		ref(questionUUIDs, progress.CurrentQuestionUUID),
+	)
+}
+
+func (repo *UserCaseProgressRepository) GetUserCaseProgress(permissions rbac.Permissions) ([]models.UserCaseProgress, error) {
 	progresses := []models.UserCaseProgress{}
 
-	err := repo.DB.Find(&progresses).Error
+	err := repo.scoped(permissions).Find(&progresses).Error
 
 	return progresses, err
 }
 
-func (repo *UserCaseProgressRepository) GetUserCaseProgressByID(userID, caseID uuid.UUID) (models.UserCaseProgress, error) {
+func (repo *UserCaseProgressRepository) GetUserCaseProgressByID(permissions rbac.Permissions, userID, caseID uuid.UUID) (models.UserCaseProgress, error) {
 	var progress models.UserCaseProgress
 
-	err := repo.DB.Where("user_uuid = ? AND case_uuid = ?", userID, caseID).First(&progress).Error
+	err := repo.scoped(permissions).Where("user_uuid = ? AND case_uuid = ?", userID, caseID).First(&progress).Error
 
 	return progress, err
 }
 
-func (repo *UserCaseProgressRepository) CreateUserCaseProgress(progress *models.UserCaseProgress) error {
+func (repo *UserCaseProgressRepository) CreateUserCaseProgress(permissions rbac.Permissions, progress *models.UserCaseProgress) error {
+	if err := repo.checkReferences(permissions, progress); err != nil {
+		return err
+	}
+
 	return repo.DB.Create(progress).Error
 }
 
-func (repo *UserCaseProgressRepository) UpdateUserCaseProgress(progress *models.UserCaseProgress) error {
-	return updateAll(repo.DB, progress)
+func (repo *UserCaseProgressRepository) UpdateUserCaseProgress(permissions rbac.Permissions, progress *models.UserCaseProgress) error {
+	if err := repo.checkReferences(permissions, progress); err != nil {
+		return err
+	}
+
+	return updateAll(repo.scoped(permissions), progress)
 }
 
-func (repo *UserCaseProgressRepository) DeleteUserCaseProgress(userID, caseID uuid.UUID) error {
-	return deleteWhere(repo.DB, &models.UserCaseProgress{}, "user_uuid = ? AND case_uuid = ?", userID, caseID)
+func (repo *UserCaseProgressRepository) DeleteUserCaseProgress(permissions rbac.Permissions, userID, caseID uuid.UUID) error {
+	return deleteWhere(repo.scoped(permissions), &models.UserCaseProgress{}, "user_uuid = ? AND case_uuid = ?", userID, caseID)
 }

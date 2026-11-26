@@ -4,6 +4,8 @@ import (
 	"backend/cms/controllers"
 	"backend/cms/repositories"
 	"backend/cms/services"
+	"backend/shared/httpapi"
+	"backend/shared/models/enums"
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -17,6 +19,7 @@ func UserRoutes(api huma.API, db *gorm.DB) {
 
 	users := huma.NewGroup(api, "/users")
 	users.UseSimpleModifier(huma.OperationTags("Users"))
+	httpapi.RequirePermission(users, enums.PermissionResourceUsers)
 
 	huma.Register(users, huma.Operation{
 		OperationID: "GetUsers",
@@ -47,7 +50,8 @@ func UserRoutes(api huma.API, db *gorm.DB) {
 		Method:      http.MethodPut,
 		Path:        "/{id}",
 		Summary:     "Replace an user",
-		Errors:      []int{http.StatusNotFound, http.StatusConflict},
+		Description: "The company_uuid must stay the same: users can't move to another company.",
+		Errors:      []int{http.StatusNotFound, http.StatusConflict, http.StatusUnprocessableEntity},
 	}, userController.UpdateUser)
 
 	huma.Register(users, huma.Operation{

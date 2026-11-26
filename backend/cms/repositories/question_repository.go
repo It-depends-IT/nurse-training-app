@@ -2,6 +2,7 @@ package repositories
 
 import (
 	"backend/shared/models"
+	"backend/shared/rbac"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -17,30 +18,46 @@ func NewQuestionRepository(db *gorm.DB) *QuestionRepository {
 	}
 }
 
-func (repo *QuestionRepository) GetQuestions() ([]models.Question, error) {
+func (repo *QuestionRepository) scoped(permissions rbac.Permissions) *gorm.DB {
+	return inCompany(repo.DB, permissions, "case_uuid", caseUUIDs)
+}
+
+func (repo *QuestionRepository) checkReferences(permissions rbac.Permissions, question *models.Question) error {
+	return checkInCompany(repo.DB, permissions, ref(caseUUIDs, &question.CaseUUID))
+}
+
+func (repo *QuestionRepository) GetQuestions(permissions rbac.Permissions) ([]models.Question, error) {
 	questions := []models.Question{}
 
-	err := repo.DB.Find(&questions).Error
+	err := repo.scoped(permissions).Find(&questions).Error
 
 	return questions, err
 }
 
-func (repo *QuestionRepository) GetQuestion(id uuid.UUID) (models.Question, error) {
+func (repo *QuestionRepository) GetQuestion(permissions rbac.Permissions, id uuid.UUID) (models.Question, error) {
 	var question models.Question
 
-	err := repo.DB.First(&question, "uuid = ?", id).Error
+	err := repo.scoped(permissions).First(&question, "uuid = ?", id).Error
 
 	return question, err
 }
 
-func (repo *QuestionRepository) CreateQuestion(question *models.Question) error {
+func (repo *QuestionRepository) CreateQuestion(permissions rbac.Permissions, question *models.Question) error {
+	if err := repo.checkReferences(permissions, question); err != nil {
+		return err
+	}
+
 	return repo.DB.Create(question).Error
 }
 
-func (repo *QuestionRepository) UpdateQuestion(question *models.Question) error {
-	return updateAll(repo.DB, question)
+func (repo *QuestionRepository) UpdateQuestion(permissions rbac.Permissions, question *models.Question) error {
+	if err := repo.checkReferences(permissions, question); err != nil {
+		return err
+	}
+
+	return updateAll(repo.scoped(permissions), question)
 }
 
-func (repo *QuestionRepository) DeleteQuestion(id uuid.UUID) error {
-	return deleteWhere(repo.DB, &models.Question{}, "uuid = ?", id)
+func (repo *QuestionRepository) DeleteQuestion(permissions rbac.Permissions, id uuid.UUID) error {
+	return deleteWhere(repo.scoped(permissions), &models.Question{}, "uuid = ?", id)
 }

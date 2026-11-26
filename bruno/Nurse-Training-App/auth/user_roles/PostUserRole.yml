@@ -1,0 +1,29 @@
+info:
+  name: Post User Role
+  type: http
+  seq: 3
+
+http:
+  method: POST
+  url: "{{auth_base_url}}/companies/:companyId/users/:userId/roles"
+  params:
+    - name: companyId
+      value: ""
+      type: path
+    - name: userId
+      value: ""
+      type: path
+  body:
+    type: json
+    data: |-
+      {
+        "role_uuid": ""
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

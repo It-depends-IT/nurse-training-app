@@ -62,7 +62,7 @@ func NewUserCaseProgressController(service *services.UserCaseProgressService) *U
 }
 
 func (ctrl *UserCaseProgressController) GetUserCaseProgress(ctx context.Context, _ *struct{}) (*Output[[]models.UserCaseProgress], error) {
-	progresses, err := ctrl.Service.GetUserCaseProgress()
+	progresses, err := ctrl.Service.GetUserCaseProgress(permissions(ctx))
 	if err != nil {
 		return nil, dbError(err, "user case progress")
 	}
@@ -71,7 +71,7 @@ func (ctrl *UserCaseProgressController) GetUserCaseProgress(ctx context.Context,
 }
 
 func (ctrl *UserCaseProgressController) GetUserCaseProgressByID(ctx context.Context, in *UserCaseProgressKey) (*Output[models.UserCaseProgress], error) {
-	progress, err := ctrl.Service.GetUserCaseProgressByID(in.UserID, in.CaseID)
+	progress, err := ctrl.Service.GetUserCaseProgressByID(permissions(ctx), in.UserID, in.CaseID)
 	if err != nil {
 		return nil, dbError(err, "user case progress")
 	}
@@ -82,7 +82,7 @@ func (ctrl *UserCaseProgressController) GetUserCaseProgressByID(ctx context.Cont
 func (ctrl *UserCaseProgressController) PostUserCaseProgress(ctx context.Context, in *BodyInput[CreateUserCaseProgressInput]) (*Output[models.UserCaseProgress], error) {
 	progress := in.Body.model(in.Body.UserUUID, in.Body.CaseUUID, in.Body.Status)
 
-	if err := ctrl.Service.CreateUserCaseProgress(&progress); err != nil {
+	if err := ctrl.Service.CreateUserCaseProgress(permissions(ctx), &progress); err != nil {
 		return nil, dbError(err, "user case progress")
 	}
 
@@ -92,7 +92,7 @@ func (ctrl *UserCaseProgressController) PostUserCaseProgress(ctx context.Context
 func (ctrl *UserCaseProgressController) UpdateUserCaseProgress(ctx context.Context, in *UpdateUserCaseProgressRequest) (*Output[models.UserCaseProgress], error) {
 	progress := in.Body.model(in.UserID, in.CaseID, in.Body.Status)
 
-	if err := ctrl.Service.UpdateUserCaseProgress(&progress); err != nil {
+	if err := ctrl.Service.UpdateUserCaseProgress(permissions(ctx), &progress); err != nil {
 		return nil, dbError(err, "user case progress")
 	}
 
@@ -100,7 +100,7 @@ func (ctrl *UserCaseProgressController) UpdateUserCaseProgress(ctx context.Conte
 }
 
 func (ctrl *UserCaseProgressController) DeleteUserCaseProgress(ctx context.Context, in *UserCaseProgressKey) (*struct{}, error) {
-	if err := ctrl.Service.DeleteUserCaseProgress(in.UserID, in.CaseID); err != nil {
+	if err := ctrl.Service.DeleteUserCaseProgress(permissions(ctx), in.UserID, in.CaseID); err != nil {
 		return nil, dbError(err, "user case progress")
 	}
 

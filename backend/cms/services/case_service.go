@@ -3,6 +3,7 @@ package services
 import (
 	"backend/cms/repositories"
 	"backend/shared/models"
+	"backend/shared/rbac"
 
 	"github.com/google/uuid"
 )
@@ -17,22 +18,22 @@ func NewCaseService(repo *repositories.CaseRepository) *CaseService {
 	}
 }
 
-func (s *CaseService) GetCases() ([]models.Case, error) {
-	return s.Repo.GetCases()
+func (s *CaseService) GetCases(permissions rbac.Permissions) ([]models.Case, error) {
+	return s.Repo.GetCases(permissions)
 }
 
-func (s *CaseService) GetCase(id uuid.UUID) (models.Case, error) {
-	return s.Repo.GetCase(id)
+func (s *CaseService) GetCase(permissions rbac.Permissions, id uuid.UUID) (models.Case, error) {
+	return s.Repo.GetCase(permissions, id)
 }
 
-func (s *CaseService) CreateCase(caseModel *models.Case) error {
-	return s.Repo.CreateCase(caseModel)
+func (s *CaseService) CreateCase(permissions rbac.Permissions, caseModel *models.Case) error {
+	return s.Repo.CreateCase(permissions, caseModel)
 }
 
-func (s *CaseService) UpdateCase(caseModel *models.Case) error {
-	return s.Repo.UpdateCase(caseModel)
+func (s *CaseService) UpdateCase(permissions rbac.Permissions, caseModel *models.Case) error {
+	return s.Repo.UpdateCase(permissions, caseModel)
 }
 
-func (s *CaseService) DeleteCase(id uuid.UUID) error {
-	return s.Repo.DeleteCase(id)
+func (s *CaseService) DeleteCase(permissions rbac.Permissions, id uuid.UUID) error {
+	return s.Repo.DeleteCase(permissions, id)
 }

@@ -34,7 +34,7 @@ func NewTermController(service *services.TermService) *TermController {
 }
 
 func (ctrl *TermController) GetTerms(ctx context.Context, _ *struct{}) (*Output[[]models.Term], error) {
-	terms, err := ctrl.Service.GetTerms()
+	terms, err := ctrl.Service.GetTerms(permissions(ctx))
 	if err != nil {
 		return nil, dbError(err, "term")
 	}
@@ -43,7 +43,7 @@ func (ctrl *TermController) GetTerms(ctx context.Context, _ *struct{}) (*Output[
 }
 
 func (ctrl *TermController) GetTerm(ctx context.Context, in *IDInput) (*Output[models.Term], error) {
-	term, err := ctrl.Service.GetTerm(in.ID)
+	term, err := ctrl.Service.GetTerm(permissions(ctx), in.ID)
 	if err != nil {
 		return nil, dbError(err, "term")
 	}
@@ -54,7 +54,7 @@ func (ctrl *TermController) GetTerm(ctx context.Context, in *IDInput) (*Output[m
 func (ctrl *TermController) PostTerm(ctx context.Context, in *BodyInput[TermInput]) (*Output[models.Term], error) {
 	term := in.Body.model(uuid.Nil)
 
-	if err := ctrl.Service.CreateTerm(&term); err != nil {
+	if err := ctrl.Service.CreateTerm(permissions(ctx), &term); err != nil {
 		return nil, dbError(err, "term")
 	}
 
@@ -64,7 +64,7 @@ func (ctrl *TermController) PostTerm(ctx context.Context, in *BodyInput[TermInpu
 func (ctrl *TermController) UpdateTerm(ctx context.Context, in *IDBodyInput[TermInput]) (*Output[models.Term], error) {
 	term := in.Body.model(in.ID)
 
-	if err := ctrl.Service.UpdateTerm(&term); err != nil {
+	if err := ctrl.Service.UpdateTerm(permissions(ctx), &term); err != nil {
 		return nil, dbError(err, "term")
 	}
 
@@ -72,7 +72,7 @@ func (ctrl *TermController) UpdateTerm(ctx context.Context, in *IDBodyInput[Term
 }
 
 func (ctrl *TermController) DeleteTerm(ctx context.Context, in *IDInput) (*struct{}, error) {
-	if err := ctrl.Service.DeleteTerm(in.ID); err != nil {
+	if err := ctrl.Service.DeleteTerm(permissions(ctx), in.ID); err != nil {
 		return nil, dbError(err, "term")
 	}
 
