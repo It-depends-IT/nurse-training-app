@@ -21,9 +21,8 @@ func NewUserRoleRepository(db *gorm.DB) *UserRoleRepository {
 func (repo *UserRoleRepository) GetUserRoles(userId uuid.UUID) ([]models.Role, error) {
 	roles := []models.Role{}
 
-	err := repo.DB.Preload("Permissions").
-		Joins("JOIN user_roles ON user_roles.role_uuid = roles.uuid").
-		Where("user_roles.user_uuid = ?", userId).
+	err := rbac.UserRoles(repo.DB, userId).
+		Preload("Permissions").
 		Order("roles.type").
 		Order("roles.name").
 		Find(&roles).Error

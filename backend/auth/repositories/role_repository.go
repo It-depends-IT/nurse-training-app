@@ -41,14 +41,6 @@ func (repo *RoleRepository) GetRole(companyId uuid.UUID, id uuid.UUID) (models.R
 	return role, err
 }
 
-func (repo *RoleRepository) GetDefaultRoles(companyId uuid.UUID) ([]models.Role, error) {
-	roles := []models.Role{}
-
-	err := repo.DB.Where("company_uuid = ?", companyId).Where("is_default = ?", true).Find(&roles).Error
-
-	return roles, err
-}
-
 func (repo *RoleRepository) CreateRole(role *models.Role) error {
 	return repo.DB.Create(role).Error
 }

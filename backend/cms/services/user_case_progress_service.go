@@ -3,6 +3,7 @@ package services
 import (
 	"backend/cms/repositories"
 	"backend/shared/models"
+	"backend/shared/rbac"
 
 	"github.com/google/uuid"
 )
@@ -17,22 +18,22 @@ func NewUserCaseProgressService(repo *repositories.UserCaseProgressRepository) *
 	}
 }
 
-func (s *UserCaseProgressService) GetUserCaseProgress() ([]models.UserCaseProgress, error) {
-	return s.Repo.GetUserCaseProgress()
+func (s *UserCaseProgressService) GetUserCaseProgress(permissions rbac.Permissions) ([]models.UserCaseProgress, error) {
+	return s.Repo.GetUserCaseProgress(permissions)
 }
 
-func (s *UserCaseProgressService) GetUserCaseProgressByID(userID, caseID uuid.UUID) (models.UserCaseProgress, error) {
-	return s.Repo.GetUserCaseProgressByID(userID, caseID)
+func (s *UserCaseProgressService) GetUserCaseProgressByID(permissions rbac.Permissions, userID, caseID uuid.UUID) (models.UserCaseProgress, error) {
+	return s.Repo.GetUserCaseProgressByID(permissions, userID, caseID)
 }
 
-func (s *UserCaseProgressService) CreateUserCaseProgress(progress *models.UserCaseProgress) error {
-	return s.Repo.CreateUserCaseProgress(progress)
+func (s *UserCaseProgressService) CreateUserCaseProgress(permissions rbac.Permissions, progress *models.UserCaseProgress) error {
+	return s.Repo.CreateUserCaseProgress(permissions, progress)
 }
 
-func (s *UserCaseProgressService) UpdateUserCaseProgress(progress *models.UserCaseProgress) error {
-	return s.Repo.UpdateUserCaseProgress(progress)
+func (s *UserCaseProgressService) UpdateUserCaseProgress(permissions rbac.Permissions, progress *models.UserCaseProgress) error {
+	return s.Repo.UpdateUserCaseProgress(permissions, progress)
 }
 
-func (s *UserCaseProgressService) DeleteUserCaseProgress(userID, caseID uuid.UUID) error {
-	return s.Repo.DeleteUserCaseProgress(userID, caseID)
+func (s *UserCaseProgressService) DeleteUserCaseProgress(permissions rbac.Permissions, userID, caseID uuid.UUID) error {
+	return s.Repo.DeleteUserCaseProgress(permissions, userID, caseID)
 }

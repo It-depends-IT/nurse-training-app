@@ -3,6 +3,7 @@ package services
 import (
 	"backend/cms/repositories"
 	"backend/shared/models"
+	"backend/shared/rbac"
 
 	"github.com/google/uuid"
 )
@@ -17,22 +18,22 @@ func NewUserService(repo *repositories.UserRepository) *UserService {
 	}
 }
 
-func (s *UserService) GetUsers() ([]models.User, error) {
-	return s.Repo.GetUsers()
+func (s *UserService) GetUsers(permissions rbac.Permissions) ([]models.User, error) {
+	return s.Repo.GetUsers(permissions)
 }
 
-func (s *UserService) GetUser(id uuid.UUID) (models.User, error) {
-	return s.Repo.GetUser(id)
+func (s *UserService) GetUser(permissions rbac.Permissions, id uuid.UUID) (models.User, error) {
+	return s.Repo.GetUser(permissions, id)
 }
 
-func (s *UserService) CreateUser(user *models.User) error {
-	return s.Repo.CreateUser(user)
+func (s *UserService) CreateUser(permissions rbac.Permissions, user *models.User) error {
+	return s.Repo.CreateUser(permissions, user)
 }
 
-func (s *UserService) UpdateUser(user *models.User) error {
-	return s.Repo.UpdateUser(user)
+func (s *UserService) UpdateUser(permissions rbac.Permissions, user *models.User) error {
+	return s.Repo.UpdateUser(permissions, user)
 }
 
-func (s *UserService) DeleteUser(id uuid.UUID) error {
-	return s.Repo.DeleteUser(id)
+func (s *UserService) DeleteUser(permissions rbac.Permissions, id uuid.UUID) error {
+	return s.Repo.DeleteUser(permissions, id)
 }

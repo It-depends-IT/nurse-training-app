@@ -3,6 +3,7 @@ package services
 import (
 	"backend/cms/repositories"
 	"backend/shared/models"
+	"backend/shared/rbac"
 
 	"github.com/google/uuid"
 )
@@ -17,22 +18,22 @@ func NewOptionService(repo *repositories.OptionRepository) *OptionService {
 	}
 }
 
-func (s *OptionService) GetOptions() ([]models.Option, error) {
-	return s.Repo.GetOptions()
+func (s *OptionService) GetOptions(permissions rbac.Permissions) ([]models.Option, error) {
+	return s.Repo.GetOptions(permissions)
 }
 
-func (s *OptionService) GetOption(id uuid.UUID) (models.Option, error) {
-	return s.Repo.GetOption(id)
+func (s *OptionService) GetOption(permissions rbac.Permissions, id uuid.UUID) (models.Option, error) {
+	return s.Repo.GetOption(permissions, id)
 }
 
-func (s *OptionService) CreateOption(option *models.Option) error {
-	return s.Repo.CreateOption(option)
+func (s *OptionService) CreateOption(permissions rbac.Permissions, option *models.Option) error {
+	return s.Repo.CreateOption(permissions, option)
 }
 
-func (s *OptionService) UpdateOption(option *models.Option) error {
-	return s.Repo.UpdateOption(option)
+func (s *OptionService) UpdateOption(permissions rbac.Permissions, option *models.Option) error {
+	return s.Repo.UpdateOption(permissions, option)
 }
 
-func (s *OptionService) DeleteOption(id uuid.UUID) error {
-	return s.Repo.DeleteOption(id)
+func (s *OptionService) DeleteOption(permissions rbac.Permissions, id uuid.UUID) error {
+	return s.Repo.DeleteOption(permissions, id)
 }

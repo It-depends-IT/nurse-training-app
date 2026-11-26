@@ -9,7 +9,7 @@ import (
 )
 
 type RoleDto struct {
-	Name        string              `json:"name" minLength:"1" maxLength:"255"`
+	Name        string              `json:"name" minLength:"1" maxLength:"255" pattern:"\\S" patternDescription:"not blank"`
 	Description *string             `json:"description,omitempty" nullable:"true"`
 	IsDefault   bool                `json:"is_default" doc:"Assign the role to users who register in this company"`
 	Permissions []RolePermissionDto `json:"permissions" doc:"Access per resource. Write access includes read access."`

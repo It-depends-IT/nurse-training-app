@@ -3,6 +3,7 @@ package services
 import (
 	"backend/cms/repositories"
 	"backend/shared/models"
+	"backend/shared/rbac"
 	"log/slog"
 
 	"github.com/google/uuid"
@@ -26,20 +27,20 @@ func NewModuleService(
 	}
 }
 
-func (s *ModuleService) GetModules() ([]models.Module, error) {
-	return s.Repo.GetModules()
+func (s *ModuleService) GetModules(permissions rbac.Permissions) ([]models.Module, error) {
+	return s.Repo.GetModules(permissions)
 }
 
-func (s *ModuleService) GetModule(id uuid.UUID) (models.Module, error) {
-	return s.Repo.GetModule(id)
+func (s *ModuleService) GetModule(permissions rbac.Permissions, id uuid.UUID) (models.Module, error) {
+	return s.Repo.GetModule(permissions, id)
 }
 
-func (s *ModuleService) CreateModule(module *models.Module) error {
-	return s.Repo.CreateModule(module)
+func (s *ModuleService) CreateModule(permissions rbac.Permissions, module *models.Module) error {
+	return s.Repo.CreateModule(permissions, module)
 }
 
-func (s *ModuleService) UpdateModule(module *models.Module, issueExistingCertificates bool) error {
-	if err := s.Repo.UpdateModule(module); err != nil {
+func (s *ModuleService) UpdateModule(permissions rbac.Permissions, module *models.Module, issueExistingCertificates bool) error {
+	if err := s.Repo.UpdateModule(permissions, module); err != nil {
 		return err
 	}
 
@@ -56,6 +57,6 @@ func (s *ModuleService) UpdateModule(module *models.Module, issueExistingCertifi
 	return nil
 }
 
-func (s *ModuleService) DeleteModule(id uuid.UUID) error {
-	return s.Repo.DeleteModule(id)
+func (s *ModuleService) DeleteModule(permissions rbac.Permissions, id uuid.UUID) error {
+	return s.Repo.DeleteModule(permissions, id)
 }

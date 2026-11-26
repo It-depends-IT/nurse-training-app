@@ -3,6 +3,7 @@ package services
 import (
 	"backend/cms/repositories"
 	"backend/shared/models"
+	"backend/shared/rbac"
 
 	"github.com/google/uuid"
 )
@@ -17,22 +18,22 @@ func NewTermService(repo *repositories.TermRepository) *TermService {
 	}
 }
 
-func (s *TermService) GetTerms() ([]models.Term, error) {
-	return s.Repo.GetTerms()
+func (s *TermService) GetTerms(permissions rbac.Permissions) ([]models.Term, error) {
+	return s.Repo.GetTerms(permissions)
 }
 
-func (s *TermService) GetTerm(id uuid.UUID) (models.Term, error) {
-	return s.Repo.GetTerm(id)
+func (s *TermService) GetTerm(permissions rbac.Permissions, id uuid.UUID) (models.Term, error) {
+	return s.Repo.GetTerm(permissions, id)
 }
 
-func (s *TermService) CreateTerm(term *models.Term) error {
-	return s.Repo.CreateTerm(term)
+func (s *TermService) CreateTerm(permissions rbac.Permissions, term *models.Term) error {
+	return s.Repo.CreateTerm(permissions, term)
 }
 
-func (s *TermService) UpdateTerm(term *models.Term) error {
-	return s.Repo.UpdateTerm(term)
+func (s *TermService) UpdateTerm(permissions rbac.Permissions, term *models.Term) error {
+	return s.Repo.UpdateTerm(permissions, term)
 }
 
-func (s *TermService) DeleteTerm(id uuid.UUID) error {
-	return s.Repo.DeleteTerm(id)
+func (s *TermService) DeleteTerm(permissions rbac.Permissions, id uuid.UUID) error {
+	return s.Repo.DeleteTerm(permissions, id)
 }

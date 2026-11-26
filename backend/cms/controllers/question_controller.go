@@ -37,7 +37,7 @@ func NewQuestionController(service *services.QuestionService) *QuestionControlle
 }
 
 func (ctrl *QuestionController) GetQuestions(ctx context.Context, _ *struct{}) (*Output[[]models.Question], error) {
-	questions, err := ctrl.Service.GetQuestions()
+	questions, err := ctrl.Service.GetQuestions(permissions(ctx))
 	if err != nil {
 		return nil, dbError(err, "question")
 	}
@@ -46,7 +46,7 @@ func (ctrl *QuestionController) GetQuestions(ctx context.Context, _ *struct{}) (
 }
 
 func (ctrl *QuestionController) GetQuestion(ctx context.Context, in *IDInput) (*Output[models.Question], error) {
-	question, err := ctrl.Service.GetQuestion(in.ID)
+	question, err := ctrl.Service.GetQuestion(permissions(ctx), in.ID)
 	if err != nil {
 		return nil, dbError(err, "question")
 	}
@@ -57,7 +57,7 @@ func (ctrl *QuestionController) GetQuestion(ctx context.Context, in *IDInput) (*
 func (ctrl *QuestionController) PostQuestion(ctx context.Context, in *BodyInput[QuestionInput]) (*Output[models.Question], error) {
 	question := in.Body.model(uuid.Nil)
 
-	if err := ctrl.Service.CreateQuestion(&question); err != nil {
+	if err := ctrl.Service.CreateQuestion(permissions(ctx), &question); err != nil {
 		return nil, dbError(err, "question")
 	}
 
@@ -67,7 +67,7 @@ func (ctrl *QuestionController) PostQuestion(ctx context.Context, in *BodyInput[
 func (ctrl *QuestionController) UpdateQuestion(ctx context.Context, in *IDBodyInput[QuestionInput]) (*Output[models.Question], error) {
 	question := in.Body.model(in.ID)
 
-	if err := ctrl.Service.UpdateQuestion(&question); err != nil {
+	if err := ctrl.Service.UpdateQuestion(permissions(ctx), &question); err != nil {
 		return nil, dbError(err, "question")
 	}
 
@@ -75,7 +75,7 @@ func (ctrl *QuestionController) UpdateQuestion(ctx context.Context, in *IDBodyIn
 }
 
 func (ctrl *QuestionController) DeleteQuestion(ctx context.Context, in *IDInput) (*struct{}, error) {
-	if err := ctrl.Service.DeleteQuestion(in.ID); err != nil {
+	if err := ctrl.Service.DeleteQuestion(permissions(ctx), in.ID); err != nil {
 		return nil, dbError(err, "question")
 	}
 

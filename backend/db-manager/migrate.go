@@ -95,14 +95,22 @@ func migrateConstraints(db *gorm.DB, values []any, logger *slog.Logger) error {
 			return fmt.Errorf("parse %T: %w", value, err)
 		}
 
-		names := make([]string, 0, len(stmt.Schema.Relationships.Relations))
+		// The table a constraint is created on, by constraint name.
+		tables := map[string]string{}
 		for _, rel := range stmt.Schema.Relationships.Relations {
 			if rel.Field.IgnoreMigration {
 				continue
 			}
-			if c := rel.ParseConstraint(); c != nil && c.Schema == stmt.Schema {
-				names = append(names, c.Name)
+			// Has-many relations (Role.Permissions) declare a constraint on the
+			// other table; gorm creates it on that table.
+			if c := rel.ParseConstraint(); c != nil {
+				tables[c.Name] = c.Schema.Table
 			}
+		}
+
+		names := make([]string, 0, len(tables))
+		for name := range tables {
+			names = append(names, name)
 		}
 		sort.Strings(names)
 
@@ -111,9 +119,9 @@ func migrateConstraints(db *gorm.DB, values []any, logger *slog.Logger) error {
 				continue
 			}
 			if err := migrator.CreateConstraint(value, name); err != nil {
-				return fmt.Errorf("create %s on %s: %w", name, stmt.Schema.Table, err)
+				return fmt.Errorf("create %s on %s: %w", name, tables[name], err)
 			}
-			logger.Info("created constraint", "table", stmt.Schema.Table, "constraint", name)
+			logger.Info("created constraint", "table", tables[name], "constraint", name)
 		}
 	}
 

@@ -2,6 +2,7 @@ package repositories
 
 import (
 	"backend/shared/models"
+	"backend/shared/rbac"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -33,19 +34,14 @@ func (repo *UserRepository) GetUserByEmail(email string) (models.User, error) {
 	return user, err
 }
 
-func (repo *UserRepository) CreateUser(user *models.User, roles []models.Role) error {
+// CreateUser creates the user with the roles their company marked as default.
+func (repo *UserRepository) CreateUser(user *models.User) error {
 	return repo.DB.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Create(user).Error; err != nil {
 			return err
 		}
 
-		for _, role := range roles {
-			if err := tx.Create(&models.UserRole{UserUUID: user.UUID, RoleUUID: role.UUID}).Error; err != nil {
-				return err
-			}
-		}
-
-		return nil
+		return rbac.AssignDefaultRoles(tx, *user)
 	})
 }
 

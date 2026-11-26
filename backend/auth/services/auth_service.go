@@ -84,12 +84,6 @@ func (s *AuthService) Register(in RegisterInput) (models.User, error) {
 		return models.User{}, err
 	}
 
-	// New users get the roles the company marked as default.
-	roles, err := s.Roles.GetDefaultRoles(company.UUID)
-	if err != nil {
-		return models.User{}, err
-	}
-
 	user := models.User{
 		NameFirst:    in.NameFirst,
 		NameLast:     in.NameLast,
@@ -98,7 +92,7 @@ func (s *AuthService) Register(in RegisterInput) (models.User, error) {
 		CompanyUUID:  company.UUID,
 		PasswordHash: &hash,
 	}
-	if err := s.Users.CreateUser(&user, roles); err != nil {
+	if err := s.Users.CreateUser(&user); err != nil {
 		return models.User{}, err
 	}
 

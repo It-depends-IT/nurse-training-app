@@ -100,7 +100,9 @@ func CaseRoutes(api huma.API, db *gorm.DB) {
 	caseService := services.NewCaseService(caseRepo)
 	caseController := controllers.NewCaseController(caseService)
 
-	cases := r.Group("/modules/:moduleId/cases")
+	cases := huma.NewGroup(api, "/cases")
+	cases.UseSimpleModifier(huma.OperationTags("Cases"))
+	httpapi.RequirePermission(cases, enums.PermissionResourceCases)
 
 	huma.Register(cases, huma.Operation{
 		OperationID: "GetCase",
@@ -150,6 +152,7 @@ httpapi.RequirePermission(modules, enums.PermissionResourceModules)
 - Resources live in `enums.PermissionResource`. Add a value there when a new resource needs its own permission.
 - Endpoints only general admins may use (e.g. managing companies) use `httpapi.RequireGeneralAdmin` instead.
 - Roles, permissions and role assignments are managed by the `auth` service under `/companies/{companyId}/...`. Tenant scoping and the rule that users can only grant permissions they have themselves are enforced in its services.
+- `RequirePermission` doesn't know which company a row belongs to. CMS repositories take the user's `rbac.Permissions` and limit every query to their company with the helpers in `repositories/scope.go`: `inCompany` for reads, updates and deletes, and `checkInCompany` for every UUID a written row references. General admins aren't limited.
 - Built-in roles: a **general admin** can do everything in every company, a **company admin** everything in their own company. Every other role is a custom role of one company and grants only its configured permissions.
 
 ## Controllers
@@ -273,37 +276,6 @@ func (repo *CaseRepository) GetCase(userId uuid.UUID, moduleId uuid.UUID, id uui
 - Named indexes follow `idx_<table>_<columns>` (`idx_module_certificates_user_module`).
 - Each model defines `TableName()` explicitly and is registered in `models.All()`.
 - Each struct used in the controller to recieve or send data must be added under the dto folder with their respective `ToModel()` function.
-
-### Enums
-
-Enums are Postgres enum types defined in `backend/shared/models/enums`, one file per enum:
-
-```go
-type CaseType string
-
-const (
-	CaseTypeCase CaseType = "CASE"
-	CaseTypeTest CaseType = "TEST"
-)
-
-var CaseTypeEnum = Enum{
-	Name: "case_type",
-	Values: []string{
-		string(CaseTypeCase),
-		string(CaseTypeTest),
-	},
-}
-
-func (CaseType) EnumValues() []string { return CaseTypeEnum.Values }
-```
-
-- Values are `UPPER_SNAKE_CASE`; the Postgres type name is `snake_case` and is used in the model's `gorm:"type:<name>"` tag.
-- Register the enum in `enums.All()` (for the migration) and with `registerEnum` in `httpapi.Config` (for the OpenAPI spec).
-
-### Migrations and seed data
-
-- Services never migrate. `db-manager` runs once before the services start: it creates enum types and adds new enum values, creates/alters tables, and then adds foreign keys, so tables may reference each other circularly.
-- Demo data lives in `db-manager/seed.go` and only runs with `SEED_DATABASE=true` on an empty database.
 
 ### Enums
 
@@ -516,18 +488,12 @@ Work that shouldn't block a request, such as sending email, goes through RabbitM
 
 1. Add or update the model in `backend/shared/models` and register it in `models.All()`. For a new enum, add it to `enums.All()` and `httpapi.Config`.
 2. Create `repositories/<resource>_repository.go` with the struct, constructor and query methods.
-   <<<<<<< HEAD
 3. Create `services/<resource>_service.go` wrapping the repository, with sentinel errors for business rules.
 4. Create `controllers/<resource>_controller.go` with the input/response types and handlers, and map new sentinel errors in the service's error function.
 5. Create `routes/<resource>_routes.go` wiring the layers, protecting the group with `httpapi.RequirePermission` and registering the operations with `OperationID`, `Summary` and `Errors`.
-6. # Call `routes.<Resource>Routes(...)` in `newRouter` in `main.go`.
-7. Create `services/<resource>_service.go` wrapping the repository, with sentinel errors for business rules.
-8. Create `controllers/<resource>_controller.go` with the input/response types and handlers, and map new sentinel errors in the service's error function.
-9. Create `routes/<resource>_routes.go` wiring the layers and registering the operations with `OperationID`, `Summary` and `Errors`.
-10. Call `routes.<Resource>Routes(...)` in `newRouter` in `main.go`.
-    > > > > > > > f356322 (Feat/course certificates (#10))
-11. Add Bruno requests for every new endpoint.
-12. Run `gofmt`, `go mod tidy` in each changed module, and make sure the service builds (`go build -o /dev/null ./...`, so no binary is written into the module directory).
+6. Call `routes.<Resource>Routes(...)` in `newRouter` in `main.go`.
+7. Add Bruno requests for every new endpoint.
+8. Run `gofmt`, `go mod tidy` in each changed module, and make sure the service builds (`go build -o /dev/null ./...`, so no binary is written into the module directory).
 
 ## Checklist: adding a new service
 
