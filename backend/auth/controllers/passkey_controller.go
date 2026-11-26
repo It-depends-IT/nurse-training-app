@@ -56,7 +56,7 @@ func (ctrl *PasskeyController) FinishPasskeyRegistration(ctx context.Context, in
 	return output(passkey), nil
 }
 
-func (ctrl *PasskeyController) BeginPasskeyLogin(_ *struct{}) (*Output[dto.BeginPasskeyLoginResponse], error) {
+func (ctrl *PasskeyController) BeginPasskeyLogin(ctx context.Context, _ *struct{}) (*Output[dto.BeginPasskeyLoginResponse], error) {
 	ceremony, err := ctrl.Service.BeginLogin()
 	if err != nil {
 		return nil, authError(err)
@@ -65,7 +65,7 @@ func (ctrl *PasskeyController) BeginPasskeyLogin(_ *struct{}) (*Output[dto.Begin
 	return output(dto.BeginPasskeyLoginResponse{ChallengeToken: ceremony.Token, Options: ceremony.Options}), nil
 }
 
-func (ctrl *PasskeyController) FinishPasskeyLogin(in *BodyInput[dto.FinishPasskeyLoginRequest]) (*Output[dto.LoginResponse], error) {
+func (ctrl *PasskeyController) FinishPasskeyLogin(ctx context.Context, in *BodyInput[dto.FinishPasskeyLoginRequest]) (*Output[dto.LoginResponse], error) {
 	result, err := ctrl.Service.FinishLogin(in.Body.ChallengeToken, in.Body.Credential)
 	if err != nil {
 		return nil, authError(err)

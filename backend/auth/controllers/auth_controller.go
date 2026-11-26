@@ -20,7 +20,7 @@ func NewAuthController(service *services.AuthService) *AuthController {
 	}
 }
 
-func (ctrl *AuthController) Register(in *BodyInput[dto.RegisterRequest]) (*Output[models.User], error) {
+func (ctrl *AuthController) Register(ctx context.Context, in *BodyInput[dto.RegisterRequest]) (*Output[models.User], error) {
 	user, err := ctrl.Service.Register(services.RegisterInput{
 		Email:     in.Body.Email,
 		Password:  in.Body.Password,
@@ -34,7 +34,7 @@ func (ctrl *AuthController) Register(in *BodyInput[dto.RegisterRequest]) (*Outpu
 	return output(user), nil
 }
 
-func (ctrl *AuthController) Login(in *BodyInput[dto.LoginRequest]) (*Output[dto.LoginResponse], error) {
+func (ctrl *AuthController) Login(ctx context.Context, in *BodyInput[dto.LoginRequest]) (*Output[dto.LoginResponse], error) {
 	result, err := ctrl.Service.Login(in.Body.Email, in.Body.Password)
 	if err != nil {
 		return nil, authError(err)
@@ -47,7 +47,7 @@ func (ctrl *AuthController) Login(in *BodyInput[dto.LoginRequest]) (*Output[dto.
 	return output(loginResponse(result)), nil
 }
 
-func (ctrl *AuthController) LoginTwoFactor(in *BodyInput[dto.LoginTwoFactorRequest]) (*Output[dto.LoginResponse], error) {
+func (ctrl *AuthController) LoginTwoFactor(ctx context.Context, in *BodyInput[dto.LoginTwoFactorRequest]) (*Output[dto.LoginResponse], error) {
 	result, err := ctrl.Service.LoginTwoFactor(in.Body.ChallengeToken, in.Body.Code)
 	if err != nil {
 		return nil, authError(err)
