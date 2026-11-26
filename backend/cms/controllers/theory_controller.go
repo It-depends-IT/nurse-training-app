@@ -37,7 +37,7 @@ func (ctrl *TheoryController) GetTheory(ctx context.Context, in *IDInput) (*Outp
 	return output(theory), nil
 }
 
-func (ctrl *TheoryController) PostTheory(in *BodyInput[dto.TheoryDto]) (*Output[models.Theory], error) {
+func (ctrl *TheoryController) PostTheory(ctx context.Context, in *BodyInput[dto.TheoryDto]) (*Output[models.Theory], error) {
 	theory := in.Body.ToModel(uuid.Nil)
 
 	if err := ctrl.Service.CreateTheory(permissions(ctx), &theory); err != nil {

@@ -19,7 +19,7 @@ func NewCompanyController(service *services.CompanyService) *CompanyController {
 	}
 }
 
-func (ctrl *CompanyController) GetCompanies(_ *struct{}) (*Output[[]models.Company], error) {
+func (ctrl *CompanyController) GetCompanies(ctx context.Context, _ *struct{}) (*Output[[]models.Company], error) {
 	companies, err := ctrl.Service.GetCompanies()
 	if err != nil {
 		return nil, dbError(err, "company")
@@ -28,7 +28,7 @@ func (ctrl *CompanyController) GetCompanies(_ *struct{}) (*Output[[]models.Compa
 	return output(companies), nil
 }
 
-func (ctrl *CompanyController) GetCompany(in *IDInput) (*Output[models.Company], error) {
+func (ctrl *CompanyController) GetCompany(ctx context.Context, in *IDInput) (*Output[models.Company], error) {
 	company, err := ctrl.Service.GetCompany(in.ID)
 	if err != nil {
 		return nil, dbError(err, "company")
@@ -37,7 +37,7 @@ func (ctrl *CompanyController) GetCompany(in *IDInput) (*Output[models.Company],
 	return output(company), nil
 }
 
-func (ctrl *CompanyController) PostCompany(in *BodyInput[dto.CompanyDto]) (*Output[models.Company], error) {
+func (ctrl *CompanyController) PostCompany(ctx context.Context, in *BodyInput[dto.CompanyDto]) (*Output[models.Company], error) {
 	company := in.Body.ToModel(uuid.Nil)
 
 	if err := ctrl.Service.CreateCompany(&company); err != nil {
@@ -47,7 +47,7 @@ func (ctrl *CompanyController) PostCompany(in *BodyInput[dto.CompanyDto]) (*Outp
 	return output(company), nil
 }
 
-func (ctrl *CompanyController) UpdateCompany(in *IDBodyInput[dto.CompanyDto]) (*Output[models.Company], error) {
+func (ctrl *CompanyController) UpdateCompany(ctx context.Context, in *IDBodyInput[dto.CompanyDto]) (*Output[models.Company], error) {
 	company := in.Body.ToModel(in.ID)
 
 	if err := ctrl.Service.UpdateCompany(&company); err != nil {

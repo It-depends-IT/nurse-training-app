@@ -37,7 +37,7 @@ func (ctrl *QuestionController) GetQuestion(ctx context.Context, in *IDInput) (*
 	return output(question), nil
 }
 
-func (ctrl *QuestionController) PostQuestion(in *BodyInput[dto.QuestionDto]) (*Output[models.Question], error) {
+func (ctrl *QuestionController) PostQuestion(ctx context.Context, in *BodyInput[dto.QuestionDto]) (*Output[models.Question], error) {
 	question := in.Body.ToModel(uuid.Nil)
 
 	if err := ctrl.Service.CreateQuestion(permissions(ctx), &question); err != nil {
@@ -47,7 +47,7 @@ func (ctrl *QuestionController) PostQuestion(in *BodyInput[dto.QuestionDto]) (*O
 	return output(question), nil
 }
 
-func (ctrl *QuestionController) UpdateQuestion(in *IDBodyInput[dto.QuestionDto]) (*Output[models.Question], error) {
+func (ctrl *QuestionController) UpdateQuestion(ctx context.Context, in *IDBodyInput[dto.QuestionDto]) (*Output[models.Question], error) {
 	question := in.Body.ToModel(in.ID)
 
 	if err := ctrl.Service.UpdateQuestion(permissions(ctx), &question); err != nil {

@@ -37,7 +37,7 @@ func (ctrl *ModuleController) GetModule(ctx context.Context, in *IDInput) (*Outp
 	return output(module), nil
 }
 
-func (ctrl *ModuleController) PostModule(in *BodyInput[dto.ModuleDto]) (*Output[models.Module], error) {
+func (ctrl *ModuleController) PostModule(ctx context.Context, in *BodyInput[dto.ModuleDto]) (*Output[models.Module], error) {
 	module := in.Body.ToModel(uuid.Nil)
 
 	if err := ctrl.Service.CreateModule(permissions(ctx), &module); err != nil {
@@ -47,8 +47,8 @@ func (ctrl *ModuleController) PostModule(in *BodyInput[dto.ModuleDto]) (*Output[
 	return output(module), nil
 }
 
-func (ctrl *ModuleController) UpdateModule(ctx context.Context, in *IDBodyInput[ModuleUpdateInput]) (*Output[models.Module], error) {
-	module := in.Body.model(in.ID)
+func (ctrl *ModuleController) UpdateModule(ctx context.Context, in *IDBodyInput[dto.ModuleDto]) (*Output[models.Module], error) {
+	module := in.Body.ToModel(in.ID)
 
 	if err := ctrl.Service.UpdateModule(permissions(ctx), &module, in.Body.IssueExistingCertificates); err != nil {
 		return nil, dbError(err, "module")

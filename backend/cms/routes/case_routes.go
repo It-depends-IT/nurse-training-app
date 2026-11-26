@@ -15,7 +15,11 @@ import (
 func CaseRoutes(api huma.API, db *gorm.DB) {
 	caseModelRepo := repositories.NewCaseRepository(db)
 	caseModelService := services.NewCaseService(caseModelRepo)
-	caseModelController := controllers.NewCaseController(caseModelService)
+	moduleRepo := repositories.NewModuleRepository(db)
+	moduleService := services.NewModuleService(moduleRepo)
+	questionRepo := repositories.NewQuestionRepository(db)
+	questionService := services.NewQuestionService(questionRepo)
+	caseModelController := controllers.NewCaseController(caseModelService, moduleService, questionService)
 
 	cases := huma.NewGroup(api, "/cases")
 	cases.UseSimpleModifier(huma.OperationTags("Cases"))

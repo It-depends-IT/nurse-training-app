@@ -4,6 +4,7 @@ import (
 	"backend/cms/dto"
 	"backend/cms/services"
 	"backend/shared/models"
+	"context"
 
 	"github.com/google/uuid"
 )
@@ -55,7 +56,7 @@ func (ctrl *UserController) GetUser(ctx context.Context, in *IDInput) (*Output[m
 	return output(user), nil
 }
 
-func (ctrl *UserController) PostUser(in *BodyInput[dto.UserDto]) (*Output[models.User], error) {
+func (ctrl *UserController) PostUser(ctx context.Context, in *BodyInput[dto.UserDto]) (*Output[models.User], error) {
 	user := in.Body.ToModel(uuid.Nil)
 
 	if err := ctrl.Service.CreateUser(permissions(ctx), &user); err != nil {
@@ -65,7 +66,7 @@ func (ctrl *UserController) PostUser(in *BodyInput[dto.UserDto]) (*Output[models
 	return output(user), nil
 }
 
-func (ctrl *UserController) UpdateUser(in *IDBodyInput[dto.UserDto]) (*Output[models.User], error) {
+func (ctrl *UserController) UpdateUser(ctx context.Context, in *IDBodyInput[dto.UserDto]) (*Output[models.User], error) {
 	user := in.Body.ToModel(in.ID)
 
 	if err := ctrl.Service.UpdateUser(permissions(ctx), &user); err != nil {

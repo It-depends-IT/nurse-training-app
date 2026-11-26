@@ -4,6 +4,7 @@ import (
 	"backend/cms/dto"
 	"backend/cms/services"
 	"backend/shared/models"
+	"context"
 
 	"github.com/google/uuid"
 )
@@ -36,7 +37,7 @@ func (ctrl *TermController) GetTerm(ctx context.Context, in *IDInput) (*Output[m
 	return output(term), nil
 }
 
-func (ctrl *TermController) PostTerm(in *BodyInput[dto.TermDto]) (*Output[models.Term], error) {
+func (ctrl *TermController) PostTerm(ctx context.Context, in *BodyInput[dto.TermDto]) (*Output[models.Term], error) {
 	term := in.Body.ToModel(uuid.Nil)
 
 	if err := ctrl.Service.CreateTerm(permissions(ctx), &term); err != nil {
@@ -46,7 +47,7 @@ func (ctrl *TermController) PostTerm(in *BodyInput[dto.TermDto]) (*Output[models
 	return output(term), nil
 }
 
-func (ctrl *TermController) UpdateTerm(in *IDBodyInput[dto.TermDto]) (*Output[models.Term], error) {
+func (ctrl *TermController) UpdateTerm(ctx context.Context, in *IDBodyInput[dto.TermDto]) (*Output[models.Term], error) {
 	term := in.Body.ToModel(in.ID)
 
 	if err := ctrl.Service.UpdateTerm(permissions(ctx), &term); err != nil {

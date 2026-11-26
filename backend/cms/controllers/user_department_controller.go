@@ -4,6 +4,7 @@ import (
 	"backend/cms/dto"
 	"backend/cms/services"
 	"backend/shared/models"
+	"context"
 )
 
 type UserDepartmentController struct {
@@ -34,7 +35,7 @@ func (ctrl *UserDepartmentController) GetUserDepartmentByID(ctx context.Context,
 	return output(department), nil
 }
 
-func (ctrl *UserDepartmentController) PostUserDepartment(in *BodyInput[dto.UserDepartmentInput]) (*Output[models.UserDepartment], error) {
+func (ctrl *UserDepartmentController) PostUserDepartment(ctx context.Context, in *BodyInput[dto.UserDepartmentInput]) (*Output[models.UserDepartment], error) {
 	department := models.UserDepartment{
 		UserUUID:       in.Body.UserUUID,
 		DepartmentUUID: in.Body.DepartmentUUID,
