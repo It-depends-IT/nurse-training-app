@@ -1,6 +1,7 @@
 package controllers
 
 import (
+	"backend/auth/dto"
 	"backend/auth/services"
 	"backend/shared/authtoken"
 	"backend/shared/httpapi"
@@ -8,24 +9,11 @@ import (
 	"errors"
 
 	"github.com/danielgtaylor/huma/v2"
-	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
-type IDInput struct {
-	ID uuid.UUID `path:"id" doc:"Resource UUID"`
-}
-
-type BodyInput[T any] struct {
-	Body T
-}
-
-type Output[T any] struct {
-	Body T
-}
-
-func output[T any](body T) *Output[T] {
-	return &Output[T]{Body: body}
+func output[T any](body T) *dto.Output[T] {
+	return &dto.Output[T]{Body: body}
 }
 
 func currentAuth(ctx context.Context) authtoken.Auth {

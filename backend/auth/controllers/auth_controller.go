@@ -20,7 +20,7 @@ func NewAuthController(service *services.AuthService) *AuthController {
 	}
 }
 
-func (ctrl *AuthController) Register(ctx context.Context, in *BodyInput[dto.RegisterRequest]) (*Output[models.User], error) {
+func (ctrl *AuthController) Register(ctx context.Context, in *dto.BodyInput[dto.RegisterRequest]) (*dto.Output[models.User], error) {
 	user, err := ctrl.Service.Register(services.RegisterInput{
 		Email:     in.Body.Email,
 		Password:  in.Body.Password,
@@ -34,7 +34,7 @@ func (ctrl *AuthController) Register(ctx context.Context, in *BodyInput[dto.Regi
 	return output(user), nil
 }
 
-func (ctrl *AuthController) Login(ctx context.Context, in *BodyInput[dto.LoginRequest]) (*Output[dto.LoginResponse], error) {
+func (ctrl *AuthController) Login(ctx context.Context, in *dto.BodyInput[dto.LoginRequest]) (*dto.Output[dto.LoginResponse], error) {
 	result, err := ctrl.Service.Login(in.Body.Email, in.Body.Password)
 	if err != nil {
 		return nil, authError(err)
@@ -47,7 +47,7 @@ func (ctrl *AuthController) Login(ctx context.Context, in *BodyInput[dto.LoginRe
 	return output(loginResponse(result)), nil
 }
 
-func (ctrl *AuthController) LoginTwoFactor(ctx context.Context, in *BodyInput[dto.LoginTwoFactorRequest]) (*Output[dto.LoginResponse], error) {
+func (ctrl *AuthController) LoginTwoFactor(ctx context.Context, in *dto.BodyInput[dto.LoginTwoFactorRequest]) (*dto.Output[dto.LoginResponse], error) {
 	result, err := ctrl.Service.LoginTwoFactor(in.Body.ChallengeToken, in.Body.Code)
 	if err != nil {
 		return nil, authError(err)
@@ -74,13 +74,13 @@ func (ctrl *AuthController) Logout(ctx context.Context, _ *struct{}) (*struct{},
 	return nil, nil
 }
 
-func (ctrl *AuthController) Me(ctx context.Context, _ *struct{}) (*Output[dto.CurrentUserDto], error) {
+func (ctrl *AuthController) Me(ctx context.Context, _ *struct{}) (*dto.Output[dto.CurrentUserDto], error) {
 	auth := currentAuth(ctx)
 
 	return output(dto.NewCurrentUserDto(auth.User, auth.Permissions)), nil
 }
 
-func (ctrl *AuthController) SetupTOTP(ctx context.Context, _ *struct{}) (*Output[dto.TOTPSetupResponse], error) {
+func (ctrl *AuthController) SetupTOTP(ctx context.Context, _ *struct{}) (*dto.Output[dto.TOTPSetupResponse], error) {
 	setup, err := ctrl.Service.SetupTOTP(currentAuth(ctx).User)
 	if err != nil {
 		return nil, authError(err)
@@ -89,7 +89,7 @@ func (ctrl *AuthController) SetupTOTP(ctx context.Context, _ *struct{}) (*Output
 	return output(dto.TOTPSetupResponse{Secret: setup.Secret, URL: setup.URL}), nil
 }
 
-func (ctrl *AuthController) EnableTOTP(ctx context.Context, in *BodyInput[dto.CodeRequest]) (*struct{}, error) {
+func (ctrl *AuthController) EnableTOTP(ctx context.Context, in *dto.BodyInput[dto.CodeRequest]) (*struct{}, error) {
 	if err := ctrl.Service.EnableTOTP(currentAuth(ctx).User, in.Body.Code); err != nil {
 		return nil, totpCodeError(err)
 	}
@@ -97,7 +97,7 @@ func (ctrl *AuthController) EnableTOTP(ctx context.Context, in *BodyInput[dto.Co
 	return nil, nil
 }
 
-func (ctrl *AuthController) DisableTOTP(ctx context.Context, in *BodyInput[dto.CodeRequest]) (*struct{}, error) {
+func (ctrl *AuthController) DisableTOTP(ctx context.Context, in *dto.BodyInput[dto.CodeRequest]) (*struct{}, error) {
 	if err := ctrl.Service.DisableTOTP(currentAuth(ctx).User, in.Body.Code); err != nil {
 		return nil, totpCodeError(err)
 	}
