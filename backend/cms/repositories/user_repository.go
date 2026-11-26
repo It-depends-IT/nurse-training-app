@@ -38,7 +38,6 @@ func (repo *UserRepository) GetUser(permissions rbac.Permissions, id uuid.UUID) 
 	return user, err
 }
 
-// CreateUser creates the user with the roles their company marked as default.
 func (repo *UserRepository) CreateUser(permissions rbac.Permissions, user *models.User) error {
 	if err := checkInCompany(repo.DB, permissions, ref(companyUUIDs, &user.CompanyUUID)); err != nil {
 		return err
@@ -53,8 +52,6 @@ func (repo *UserRepository) CreateUser(permissions rbac.Permissions, user *model
 	})
 }
 
-// UpdateUser never changes the user's company: users can't move to another
-// company.
 func (repo *UserRepository) UpdateUser(permissions rbac.Permissions, user *models.User) error {
 	db := withoutProtectedUsers(repo.scoped(permissions), permissions)
 	return updateAll(db, user, "created", "company_uuid", "password_hash", "totp_secret", "totp_enabled")

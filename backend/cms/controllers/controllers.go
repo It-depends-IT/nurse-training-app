@@ -33,8 +33,6 @@ func output[T any](body T) *Output[T] {
 	return &Output[T]{Body: body}
 }
 
-// permissions returns the permissions of the current user. Repositories use
-// them to limit every query to the user's company.
 func permissions(ctx context.Context) rbac.Permissions {
 	auth, _ := httpapi.CurrentAuth(ctx)
 	return auth.Permissions

@@ -15,8 +15,6 @@ type Permissions struct {
 	Resources    map[enums.PermissionResource]enums.PermissionAccess
 }
 
-// grant is one permission of one of the user's roles. Resource and Access are
-// nil for a role without permissions, such as the built-in roles.
 type grant struct {
 	Type        enums.RoleType
 	CompanyUUID *uuid.UUID
@@ -24,15 +22,12 @@ type grant struct {
 	Access      *enums.PermissionAccess
 }
 
-// UserRoles selects the roles assigned to the user.
 func UserRoles(db *gorm.DB, userId uuid.UUID) *gorm.DB {
 	return db.Model(&models.Role{}).
 		Joins("JOIN user_roles ON user_roles.role_uuid = roles.uuid").
 		Where("user_roles.user_uuid = ?", userId)
 }
 
-// Load resolves the effective permissions of the user from all of their roles
-// in a single query.
 func Load(db *gorm.DB, user models.User) (Permissions, error) {
 	permissions := Permissions{
 		CompanyUUID: user.CompanyUUID,

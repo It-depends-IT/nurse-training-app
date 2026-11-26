@@ -22,7 +22,6 @@ func (repo *QuestionRepository) scoped(permissions rbac.Permissions) *gorm.DB {
 	return inCompany(repo.DB, permissions, "case_uuid", caseUUIDs)
 }
 
-// checkReferences makes sure the question only references rows of the user's company.
 func (repo *QuestionRepository) checkReferences(permissions rbac.Permissions, question *models.Question) error {
 	return checkInCompany(repo.DB, permissions, ref(caseUUIDs, &question.CaseUUID))
 }

@@ -10,9 +10,6 @@ import (
 	"gorm.io/gorm"
 )
 
-// companyRows selects the UUIDs of the rows of a table that belong to the
-// company. Every CMS resource belongs to a company, directly or through its
-// parents.
 type companyRows func(db *gorm.DB, companyId uuid.UUID) *gorm.DB
 
 func companyUUIDs(db *gorm.DB, companyId uuid.UUID) *gorm.DB {
@@ -39,8 +36,6 @@ func questionUUIDs(db *gorm.DB, companyId uuid.UUID) *gorm.DB {
 	return db.Model(&models.Question{}).Select("uuid").Where("case_uuid IN (?)", caseUUIDs(db, companyId))
 }
 
-// inCompany limits a query to the rows whose column references a row of the
-// user's company. General admins see every company.
 func inCompany(db *gorm.DB, permissions rbac.Permissions, column string, rows companyRows) *gorm.DB {
 	if permissions.GeneralAdmin {
 		return db
@@ -48,8 +43,6 @@ func inCompany(db *gorm.DB, permissions rbac.Permissions, column string, rows co
 	return db.Where(column+" IN (?)", rows(newDB(db), permissions.CompanyUUID))
 }
 
-// reference is a UUID that a written row references, with the rows of the
-// company it has to be one of. A nil UUID references nothing.
 type reference struct {
 	rows companyRows
 	id   *uuid.UUID
@@ -59,9 +52,6 @@ func ref(rows companyRows, id *uuid.UUID) reference {
 	return reference{rows: rows, id: id}
 }
 
-// checkInCompany makes sure a written row only references rows of the user's
-// company, in a single query. A reference to another company is reported as a
-// foreign key violation, so it doesn't reveal that the row exists.
 func checkInCompany(db *gorm.DB, permissions rbac.Permissions, refs ...reference) error {
 	if permissions.GeneralAdmin {
 		return nil
@@ -90,9 +80,6 @@ func checkInCompany(db *gorm.DB, permissions rbac.Permissions, refs ...reference
 	return nil
 }
 
-// withoutProtectedUsers keeps users from changing or deleting admins they
-// couldn't assign the role of: general admins can only be changed by general
-// admins, and company admins only by company admins.
 func withoutProtectedUsers(db *gorm.DB, permissions rbac.Permissions) *gorm.DB {
 	if permissions.GeneralAdmin {
 		return db
@@ -111,8 +98,6 @@ func withoutProtectedUsers(db *gorm.DB, permissions rbac.Permissions) *gorm.DB {
 	return db.Where("uuid NOT IN (?)", admins)
 }
 
-// newDB returns db without the conditions of the query it is part of, to
-// build subqueries from.
 func newDB(db *gorm.DB) *gorm.DB {
 	return db.Session(&gorm.Session{NewDB: true})
 }
