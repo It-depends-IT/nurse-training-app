@@ -7,13 +7,10 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
-	"time"
 
 	"github.com/google/uuid"
 	amqp "github.com/rabbitmq/amqp091-go"
 )
-
-const retryDelay = 10 * time.Second
 
 type CertificateConsumer struct {
 	Service *services.CertificateService
@@ -44,13 +41,7 @@ func (consumer *CertificateConsumer) HandleCertificate(ctx context.Context, deli
 	case err != nil:
 		logger.Error("failed to send certificate, retrying",
 			"error", err, "delivery_count", delivery.Headers["x-delivery-count"], "delay", retryDelay)
-
-		select {
-		case <-ctx.Done():
-		case <-time.After(retryDelay):
-		}
-
-		_ = delivery.Nack(false, true)
+		requeue(ctx, delivery)
 		return
 	case sent:
 		logger.Info("certificate sent")

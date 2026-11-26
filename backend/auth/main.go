@@ -8,6 +8,7 @@ import (
 	"backend/shared/health"
 	"backend/shared/httpapi"
 	"backend/shared/logging"
+	"backend/shared/queue"
 	"context"
 	"os"
 	"os/signal"
@@ -53,6 +54,19 @@ func main() {
 		os.Exit(1)
 	}
 
+	if cfg.RabbitMQURL == "" {
+		logger.Error("failed to load config", "error", "RABBITMQ_URL is not set")
+		os.Exit(1)
+	}
+
+	publisher := queue.NewPublisher(cfg.RabbitMQURL)
+	defer publisher.Close()
+	if err := publisher.Connect(); err != nil {
+		logger.Warn("failed to connect to rabbitmq, retrying on first publish", "error", err)
+	} else {
+		logger.Info("rabbitmq connection established")
+	}
+
 	webAuthn, err := webauthn.New(&webauthn.Config{
 		RPID:          cfg.WebAuthnRPID,
 		RPDisplayName: webAuthnRPDisplayName,
@@ -63,7 +77,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	r := newRouter(db, tokens, webAuthn)
+	r := newRouter(db, tokens, webAuthn, publisher)
 
 	if err := r.Run(":" + cfg.Port); err != nil {
 		logger.Error("failed to start server", "error", err)
@@ -71,7 +85,12 @@ func main() {
 	}
 }
 
-func newRouter(db *gorm.DB, tokens *authtoken.Manager, webAuthn *webauthn.WebAuthn) *gin.Engine {
+func newRouter(
+	db *gorm.DB,
+	tokens *authtoken.Manager,
+	webAuthn *webauthn.WebAuthn,
+	publisher *queue.Publisher,
+) *gin.Engine {
 	r := gin.New()
 	r.Use(gin.LoggerWithConfig(gin.LoggerConfig{SkipPaths: []string{health.Path}}), gin.Recovery())
 	r.GET(health.Path, gin.WrapH(health.Handler(map[string]health.Check{
@@ -85,6 +104,7 @@ func newRouter(db *gorm.DB, tokens *authtoken.Manager, webAuthn *webauthn.WebAut
 	routes.PasskeyRoutes(auth, db, tokens, webAuthn)
 	routes.RoleRoutes(auth, db, tokens)
 	routes.UserRoleRoutes(auth, db, tokens)
+	routes.PasswordResetRoutes(auth, db, publisher, webAuthn.Config.RPOrigins)
 
 	return r
 }

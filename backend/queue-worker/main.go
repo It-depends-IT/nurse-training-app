@@ -14,6 +14,7 @@ import (
 	"errors"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 )
 
@@ -61,7 +62,19 @@ func main() {
 	certificateService := services.NewCertificateService(certificateRepo, files, mail)
 	certificateConsumer := consumers.NewCertificateConsumer(certificateService, logger)
 
-	queue.Consume(ctx, cfg.RabbitMQURL, queue.CertificateQueue, certificateConsumer.HandleCertificate, logger)
+	passwordResetRepo := repositories.NewPasswordResetRepository(db)
+	passwordResetService := services.NewPasswordResetService(passwordResetRepo, mail)
+	passwordResetConsumer := consumers.NewPasswordResetConsumer(passwordResetService, logger)
+
+	// Each queue has its own consumer, so slow certificate PDFs don't delay password reset emails.
+	var workers sync.WaitGroup
+	workers.Go(func() {
+		queue.Consume(ctx, cfg.RabbitMQURL, queue.CertificateQueue, certificateConsumer.HandleCertificate, logger)
+	})
+	workers.Go(func() {
+		queue.Consume(ctx, cfg.RabbitMQURL, queue.PasswordResetQueue, passwordResetConsumer.HandlePasswordReset, logger)
+	})
+	workers.Wait()
 
 	logger.Info("queue worker stopped")
 }

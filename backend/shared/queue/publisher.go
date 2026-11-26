@@ -37,6 +37,10 @@ func (p *Publisher) PublishCertificate(ctx context.Context, message CertificateM
 	return p.publishJSON(ctx, CertificateQueue, message.CertificateUUID.String(), message)
 }
 
+func (p *Publisher) PublishPasswordReset(ctx context.Context, message PasswordResetMessage) error {
+	return p.publishJSON(ctx, PasswordResetQueue, message.PasswordResetUUID.String(), message)
+}
+
 func (p *Publisher) publishJSON(ctx context.Context, queue string, messageId string, message any) error {
 	body, err := json.Marshal(message)
 	if err != nil {

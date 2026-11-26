@@ -150,6 +150,10 @@ func (s *AuthService) LoginTwoFactor(challenge, code string) (LoginResult, error
 	if !user.TOTPEnabled {
 		return LoginResult{}, ErrInvalidChallenge
 	}
+
+	if authtoken.IssuedBeforePasswordChange(claims, user) {
+		return LoginResult{}, ErrInvalidChallenge
+	}
 	if !totp.Validate(code, *user.TOTPSecret) {
 		return LoginResult{}, ErrInvalidTOTP
 	}

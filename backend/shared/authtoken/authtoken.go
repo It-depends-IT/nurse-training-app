@@ -171,8 +171,21 @@ func (m *Manager) Authenticate(token string) (Auth, error) {
 	if user.Status == enums.UserStatusInactive {
 		return Auth{}, ErrInactiveUser
 	}
+	if IssuedBeforePasswordChange(claims, user) {
+		return Auth{}, ErrRevokedToken
+	}
 
 	return Auth{User: user, Claims: claims}, nil
+}
+
+func IssuedBeforePasswordChange(claims Claims, user models.User) bool {
+	if user.PasswordChangedAt == nil {
+		return false
+	}
+	if claims.IssuedAt == nil {
+		return true
+	}
+	return claims.IssuedAt.Before(user.PasswordChangedAt.Truncate(time.Second))
 }
 
 func (m *Manager) Permissions(user models.User) (rbac.Permissions, error) {

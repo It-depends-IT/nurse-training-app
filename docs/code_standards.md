@@ -21,7 +21,7 @@ backend/
 │   ├── queue/              # RabbitMQ topology, messages, publisher and consumer loop
 │   ├── storage/            # S3 object storage
 │   └── rbac/               # Resolves a user's effective permissions from their roles
-├── auth/                   # Registration, login, 2FA, passkeys
+├── auth/                   # Registration, login, 2FA, passkeys, password reset
 ├── cms/                    # Content management (CRUD for every resource)
 ├── courses/                # Course content and progress for trainees
 ├── queue-worker/           # Background jobs (see "Background jobs")
@@ -366,7 +366,7 @@ Every API is served under `/api/<service>`, which is how HAProxy routes requests
 
 - Configuration comes from environment variables, loaded through `backend/shared/config` (which also reads `.env` files for local development). Add new variables to `config.Config`, `.env.example` and `docker-compose.yml`.
 - Every variable read by `config.Load()` can also be given as `<NAME>_FILE`, the path of a file holding the value (trailing newlines are stripped). Kubernetes uses this to mount secrets as files, e.g. `DATABASE_URL_FILE` and `JWT_SECRET_FILE`. Setting both `<NAME>` and `<NAME>_FILE` is an error. Read new variables with `env.get` so they support this too.
-- `config.Load()` only fails on `DATABASE_URL` or malformed values. Each service checks what it needs itself: `authtoken.NewManager` requires a `JWT_SECRET` of at least 32 characters, `storage.New` requires `S3_BUCKET`, and `cms`, `courses` and `queue-worker` check `RABBITMQ_URL` and SMTP settings in `main.go`.
+- `config.Load()` only fails on `DATABASE_URL` or malformed values. Each service checks what it needs itself: `authtoken.NewManager` requires a `JWT_SECRET` of at least 32 characters, `storage.New` requires `S3_BUCKET`, and `auth`, `cms`, `courses` and `queue-worker` check `RABBITMQ_URL` and SMTP settings in `main.go`.
 - Optional variables have defaults (`PORT` defaults to `8080`, `SMTP_PORT` to `587`, `S3_REGION` to `us-east-1`).
 - Never hard-code credentials or connection strings.
 
@@ -488,6 +488,16 @@ Work that shouldn't block a request, such as sending email, goes through RabbitM
 2. A case is `COMPLETED` when it was passed and `FAILED` when a wrong answer ended it; a failed case is retried by starting it again. When a user completes the last case of such a module, `courses` creates a `module_certificates` row (at most one per user and module) and publishes a `CertificateMessage` to the `certificates` queue.
 3. `queue-worker` renders the PDF (in Dutch), stores it in S3, links it as the certificate's asset, emails it to the user and sets `sent_at`.
 4. Users list their certificates through `GET /api/courses/certificates` and download the PDF through `GET /api/courses/certificates/{certificateId}/download`, which responds `409` while the PDF is still being generated.
+
+### Password reset
+
+1. `POST /api/auth/password/forgot` creates a `password_resets` row (valid for 1 hour) and publishes a `PasswordResetMessage` to the `password-resets` queue. It always responds `204`, also for unknown or inactive email addresses, so it can't be used to find out who has an account. At most one reset is created per user per minute.
+   The request's `Origin` header is stored on the row only when it exactly matches one of `WEBAUTHN_RP_ORIGINS` (the origins the frontend is served from). Never build links from an unchecked request header: anyone can request a reset for any email address, so an attacker could otherwise send a genuine reset email whose link hands the token to their own site.
+2. `queue-worker` generates the token, stores only its SHA-256 hash (`backend/shared/password`), emails it to the user and sets `sent_at`. With a stored origin the email links to `<origin>/reset-password?token=<token>`, and always contains the token itself as well. Generating it in the worker keeps the token out of the queue. A redelivered message that wasn't marked as sent yet replaces the token, so only the last email works.
+3. `POST /api/auth/password/reset` takes the token, `password` and `password_confirmation`. It sets the password and marks the reset, and every other open reset of the user, as used in one transaction. It also sets the user's `password_changed_at`. An unknown, expired or used token is `401`; a confirmation that doesn't match is `422`.
+4. `authtoken.Authenticate` rejects tokens issued before `password_changed_at` (`IssuedBeforePasswordChange`), so a reset logs out every existing session in every service. `LoginTwoFactor` rejects 2FA challenges issued before it, since they prove the old password. Anything else that changes a password must set `password_changed_at` too, and `cms` must never overwrite it (it is omitted from `UpdateUser`).
+
+`queue-worker` consumes every queue in its own goroutine, so a slow job in one queue doesn't hold up the others.
 
 ## Checklist: adding a new resource
 

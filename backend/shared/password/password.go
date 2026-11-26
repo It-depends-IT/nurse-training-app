@@ -11,7 +11,6 @@ import (
 	"golang.org/x/crypto/argon2"
 )
 
-// Argon2id parameters, from the second recommended option in RFC 9106.
 const (
 	memory  = 64 * 1024 // KiB
 	time    = 3
@@ -24,9 +23,6 @@ var ErrInvalidHash = errors.New("invalid password hash")
 
 var b64 = base64.RawStdEncoding
 
-// Hash returns the Argon2id hash of the password in the PHC string format:
-//
-//	$argon2id$v=19$m=65536,t=3,p=4$<salt>$<hash>
 func Hash(password string) (string, error) {
 	salt := make([]byte, saltLen)
 	if _, err := rand.Read(salt); err != nil {
@@ -39,8 +35,6 @@ func Hash(password string) (string, error) {
 		argon2.Version, memory, time, threads, b64.EncodeToString(salt), b64.EncodeToString(key)), nil
 }
 
-// Verify reports whether the password matches the hash. The parameters are read
-// from the hash, so hashes made with older parameters keep working.
 func Verify(password, hash string) (bool, error) {
 	parts := strings.Split(hash, "$")
 	if len(parts) != 6 || parts[1] != "argon2id" {

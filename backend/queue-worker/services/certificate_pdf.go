@@ -115,3 +115,7 @@ func dutchDate(t time.Time) string {
 	t = t.In(certificateLocation)
 	return fmt.Sprintf("%d %s %d", t.Day(), dutchMonths[t.Month()-1], t.Year())
 }
+
+func dutchDateTime(t time.Time) string {
+	return dutchDate(t) + " " + t.In(certificateLocation).Format("15:04")
+}
