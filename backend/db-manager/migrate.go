@@ -1,7 +1,6 @@
 package main
 
 import (
-	"backend/shared/models/enums"
 	"fmt"
 	"log/slog"
 	"sort"
