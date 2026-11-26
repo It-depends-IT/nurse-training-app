@@ -9,7 +9,6 @@ import (
 	"backend/shared/httpapi"
 	"backend/shared/logging"
 	"context"
-	"log"
 	"os"
 	"os/signal"
 	"syscall"
@@ -67,7 +66,8 @@ func main() {
 	r := newRouter(db, tokens, webAuthn)
 
 	if err := r.Run(":" + cfg.Port); err != nil {
-		log.Fatalf("Failed to start server: %v", err)
+		logger.Error("failed to start server", "error", err)
+		os.Exit(1)
 	}
 }
 

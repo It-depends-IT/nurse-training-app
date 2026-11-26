@@ -1,14 +1,13 @@
 package main
 
 import (
+	"backend/shared/models/enums"
 	"fmt"
 	"log/slog"
 	"sort"
 	"strings"
 
 	"gorm.io/gorm"
-
-	"backend/shared/models/enums"
 )
 
 // migrate runs the migration in three phases:

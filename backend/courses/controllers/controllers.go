@@ -33,8 +33,10 @@ func apiError(err error, resource string) error {
 		return huma.Error404NotFound(resource + " not found")
 	case errors.Is(err, services.ErrCaseNotStarted),
 		errors.Is(err, services.ErrCaseCompleted),
+		errors.Is(err, services.ErrCaseFailed),
 		errors.Is(err, services.ErrCaseHasNoQuestions),
-		errors.Is(err, services.ErrNotCurrentQuestion):
+		errors.Is(err, services.ErrNotCurrentQuestion),
+		errors.Is(err, services.ErrCertificatePending):
 		return huma.Error409Conflict(err.Error())
 	case errors.Is(err, services.ErrOptionNotFound):
 		return huma.Error422UnprocessableEntity(err.Error())

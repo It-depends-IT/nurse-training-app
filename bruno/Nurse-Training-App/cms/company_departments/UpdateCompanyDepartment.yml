@@ -6,6 +6,10 @@ info:
 http:
   method: PUT
   url: "{{cms_base_url}}/company-departments/:id"
+  params:
+    - name: id
+      value: ""
+      type: path
   auth: inherit
 
 settings:

@@ -1,0 +1,60 @@
+package routes
+
+import (
+	"backend/courses/controllers"
+	"backend/courses/repositories"
+	"backend/courses/services"
+	"net/http"
+
+	"github.com/danielgtaylor/huma/v2"
+	"gorm.io/gorm"
+)
+
+func CertificateRoutes(api huma.API, db *gorm.DB, publisher services.CertificatePublisher, storage services.CertificateStorage) {
+	certificateService := newCertificateService(db, publisher, storage)
+	certificateController := controllers.NewCertificateController(certificateService)
+
+	certificates := huma.NewGroup(api, "/certificates")
+	certificates.UseSimpleModifier(huma.OperationTags("Certificates"))
+
+	huma.Register(certificates, huma.Operation{
+		OperationID: "GetCertificates",
+		Method:      http.MethodGet,
+		Path:        "",
+		Summary:     "List the current user's certificates",
+		Description: "Certificates are issued when the user completes every case of a module that has certificate_enabled. " +
+			"Newest first, each with its module. asset_uuid is null until the PDF has been generated.",
+	}, certificateController.GetCertificates)
+
+	huma.Register(certificates, huma.Operation{
+		OperationID: "GetCertificate",
+		Method:      http.MethodGet,
+		Path:        "/{certificateId}",
+		Summary:     "Get a certificate of the current user",
+		Errors:      []int{http.StatusNotFound},
+	}, certificateController.GetCertificate)
+
+	huma.Register(certificates, huma.Operation{
+		OperationID: "DownloadCertificate",
+		Method:      http.MethodGet,
+		Path:        "/{certificateId}/download",
+		Summary:     "Download a certificate as PDF",
+		Description: "Responds with 409 while the certificate is still being generated.",
+		Responses: map[string]*huma.Response{
+			"200": {
+				Description: "The certificate PDF",
+				Content: map[string]*huma.MediaType{
+					"application/pdf": {Schema: &huma.Schema{Type: huma.TypeString, Format: "binary"}},
+				},
+			},
+		},
+		Errors: []int{http.StatusNotFound, http.StatusConflict},
+	}, certificateController.DownloadCertificate)
+}
+
+func newCertificateService(db *gorm.DB, publisher services.CertificatePublisher, storage services.CertificateStorage) *services.CertificateService {
+	certificateRepo := repositories.NewCertificateRepository(db)
+	moduleRepo := repositories.NewModuleRepository(db)
+
+	return services.NewCertificateService(certificateRepo, moduleRepo, publisher, storage)
+}

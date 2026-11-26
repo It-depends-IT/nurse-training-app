@@ -1,13 +1,12 @@
 package httpapi
 
 import (
+	"backend/shared/models/enums"
 	"reflect"
 	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
-
-	"backend/shared/models/enums"
 )
 
 func Config(title, version, description, prefix string) huma.Config {

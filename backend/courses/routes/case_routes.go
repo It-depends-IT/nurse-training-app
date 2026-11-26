@@ -43,7 +43,7 @@ func CaseRoutes(api huma.API, db *gorm.DB) {
 		Summary:     "Start a case",
 		Description: "Puts the current user on the start question of the case. " +
 			"Starting a case that is already in progress resumes it at the current question. " +
-			"A completed case can't be started again.",
+			"A failed case is retried from the start question. A completed case can't be started again.",
 		Errors: []int{http.StatusNotFound, http.StatusConflict},
 	}, caseController.StartCase)
 }

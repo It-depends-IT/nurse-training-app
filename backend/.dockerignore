@@ -1,1 +1,8 @@
 **/.env
+*/tmp/
+auth/auth
+cms/cms
+courses/courses
+db-manager/db-manager
+docs/docs
+queue-worker/queue-worker

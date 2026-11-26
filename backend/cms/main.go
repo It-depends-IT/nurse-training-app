@@ -8,8 +8,9 @@ import (
 	"backend/shared/health"
 	"backend/shared/httpapi"
 	"backend/shared/logging"
+	"backend/shared/queue"
 	"context"
-	"log"
+	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
@@ -50,14 +51,28 @@ func main() {
 		os.Exit(1)
 	}
 
-	r := newRouter(db, tokens)
+	if cfg.RabbitMQURL == "" {
+		logger.Error("failed to load config", "error", "RABBITMQ_URL is not set")
+		os.Exit(1)
+	}
+
+	publisher := queue.NewPublisher(cfg.RabbitMQURL)
+	defer publisher.Close()
+	if err := publisher.Connect(); err != nil {
+		logger.Warn("failed to connect to rabbitmq, retrying on first publish", "error", err)
+	} else {
+		logger.Info("rabbitmq connection established")
+	}
+
+	r := newRouter(db, tokens, publisher, logger)
 
 	if err := r.Run(":" + cfg.Port); err != nil {
-		log.Fatalf("Failed to start server: %v", err)
+		logger.Error("failed to start server", "error", err)
+		os.Exit(1)
 	}
 }
 
-func newRouter(db *gorm.DB, tokens *authtoken.Manager) *gin.Engine {
+func newRouter(db *gorm.DB, tokens *authtoken.Manager, publisher *queue.Publisher, logger *slog.Logger) *gin.Engine {
 	r := gin.New()
 	r.Use(gin.LoggerWithConfig(gin.LoggerConfig{SkipPaths: []string{health.Path}}), gin.Recovery())
 	r.GET(health.Path, gin.WrapH(health.Handler(map[string]health.Check{
@@ -73,7 +88,7 @@ func newRouter(db *gorm.DB, tokens *authtoken.Manager) *gin.Engine {
 	routes.CaseRoutes(cms, db)
 	routes.CompanyDepartmentRoutes(cms, db)
 	routes.CompanyRoutes(cms, db)
-	routes.ModuleRoutes(cms, db)
+	routes.ModuleRoutes(cms, db, publisher, logger)
 	routes.OptionRoutes(cms, db)
 	routes.QuestionRoutes(cms, db)
 	routes.TermRoutes(cms, db)
