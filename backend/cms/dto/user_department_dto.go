@@ -22,8 +22,7 @@ type UserDepartmentDto struct {
 
 func (in UserDepartmentDto) ToModel(id uuid.UUID) models.UserDepartment {
 	return models.UserDepartment{
-		UUID:           id,
-		UserID:         in.UserID,
+		UserUUID:       in.UserID,
 		DepartmentUUID: in.DepartmentUUID,
 	}
 }
