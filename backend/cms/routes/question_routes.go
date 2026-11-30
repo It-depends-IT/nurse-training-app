@@ -75,7 +75,7 @@ func QuestionRoutes(api huma.API, db *gorm.DB) {
 	huma.Register(questions, huma.Operation{
 		OperationID:   "PostQuestionComplete",
 		Method:        http.MethodPost,
-		Path:          "",
+		Path:          "/complete",
 		Summary:       "Create a complete question",
 		DefaultStatus: http.StatusCreated,
 		Errors:        []int{http.StatusConflict},

@@ -17,8 +17,8 @@ type CaseDto struct {
 	StartQuestionUUID  *uuid.UUID     `json:"start_question_uuid,omitempty" nullable:"true"`
 	SortIndex          int32          `json:"sort_index"`
 
-	Module        *ModuleDto   `json:"module,omitempty" nullable:"true"`
-	StartQuestion *QuestionDto `json:"start_question,omitempty" nullable:"true"`
+	Module        *ModuleDto   `json:"module,omitempty"`
+	StartQuestion *QuestionDto `json:"start_question,omitempty"`
 }
 
 func (in CaseDto) ToModel(id uuid.UUID) models.Case {

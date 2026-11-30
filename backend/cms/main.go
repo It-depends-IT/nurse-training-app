@@ -1,7 +1,9 @@
 package main
 
 import (
+	"backend/cms/repositories"
 	"backend/cms/routes"
+	"backend/cms/services"
 	"backend/shared/authtoken"
 	"backend/shared/config"
 	"backend/shared/database"
@@ -69,7 +71,13 @@ func main() {
 		logger.Info("rabbitmq connection established")
 	}
 
-	r := newRouter(db, tokens, publisher, logger)
+	optionRepo := repositories.NewOptionRepository(db)
+	optionService := services.NewOptionService(optionRepo)
+
+	certificateRepo := repositories.NewCertificateRepository(db)
+	certificateService := services.NewCertificateService(certificateRepo, publisher)
+
+	r := newRouter(db, tokens, publisher, logger, certificateService, optionService)
 
 	if err := httpserver.Run(ctx, cfg.Port, r, logger); err != nil {
 		logger.Error("failed to start server", "error", err)
@@ -77,7 +85,7 @@ func main() {
 	}
 }
 
-func newRouter(db *gorm.DB, tokens *authtoken.Manager, publisher *queue.Publisher, logger *slog.Logger) *gin.Engine {
+func newRouter(db *gorm.DB, tokens *authtoken.Manager, publisher *queue.Publisher, logger *slog.Logger, certificates *services.CertificateService, optionService *services.OptionService) *gin.Engine {
 	r := httpserver.NewRouter(logger)
 	r.GET(health.Path, gin.WrapH(health.Handler(map[string]health.Check{
 		"database": func(ctx context.Context) error { return database.Ping(ctx, db) },
@@ -90,7 +98,7 @@ func newRouter(db *gorm.DB, tokens *authtoken.Manager, publisher *queue.Publishe
 
 	routes.UserRoutes(cms, db)
 	routes.TheoryRoutes(cms, db)
-	routes.CaseRoutes(cms, db)
+	routes.CaseRoutes(cms, db, certificates, logger, optionService)
 	routes.CompanyDepartmentRoutes(cms, db)
 	routes.CompanyRoutes(cms, db)
 	routes.ModuleRoutes(cms, db, publisher, logger)

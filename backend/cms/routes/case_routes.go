@@ -6,19 +6,20 @@ import (
 	"backend/cms/services"
 	"backend/shared/httpapi"
 	"backend/shared/models/enums"
+	"log/slog"
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
 	"gorm.io/gorm"
 )
 
-func CaseRoutes(api huma.API, db *gorm.DB) {
+func CaseRoutes(api huma.API, db *gorm.DB, certificates *services.CertificateService, logger *slog.Logger, optionService *services.OptionService) {
 	caseModelRepo := repositories.NewCaseRepository(db)
 	caseModelService := services.NewCaseService(caseModelRepo)
 	moduleRepo := repositories.NewModuleRepository(db)
-	moduleService := services.NewModuleService(moduleRepo)
+	moduleService := services.NewModuleService(moduleRepo, certificates, logger)
 	questionRepo := repositories.NewQuestionRepository(db)
-	questionService := services.NewQuestionService(questionRepo)
+	questionService := services.NewQuestionService(questionRepo, optionService)
 	caseModelController := controllers.NewCaseController(caseModelService, moduleService, questionService)
 
 	cases := huma.NewGroup(api, "/cases")
