@@ -42,7 +42,7 @@ func (s *QuestionService) DeleteQuestion(permissions rbac.Permissions, id uuid.U
 	return s.Repo.DeleteQuestion(permissions, id)
 }
 
-func (s *QuestionService) CreateQuestionComplete(in *dto.CompleteQuestionDto) (*dto.CompleteQuestionDto, error) {
+func (s *QuestionService) CreateQuestionComplete(in dto.CompleteQuestionDto) (dto.CompleteQuestionDto, error) {
 	question := in.ToModelComplete(uuid.Nil, in.Options)
 
 	err := s.Repo.DB.Transaction(func(tx *gorm.DB) error {
@@ -56,7 +56,7 @@ func (s *QuestionService) CreateQuestionComplete(in *dto.CompleteQuestionDto) (*
 	})
 
 	if err != nil {
-		return nil, err
+		return dto.CompleteQuestionDto{}, err
 	}
 
 	in.UUID = question.UUID
@@ -64,15 +64,15 @@ func (s *QuestionService) CreateQuestionComplete(in *dto.CompleteQuestionDto) (*
 	return in, nil
 }
 
-func (s *QuestionService) GetQuestionComplete(id uuid.UUID) (*dto.CompleteQuestionDto, error) {
+func (s *QuestionService) GetQuestionComplete(id uuid.UUID) (dto.CompleteQuestionDto, error) {
 	question, err := s.Repo.GetQuestion(id)
 	if err != nil {
-		return nil, err
+		return dto.CompleteQuestionDto{}, err
 	}
 
 	options, err := s.OptionService.GetOptions()
 	if err != nil {
-		return nil, err
+		return dto.CompleteQuestionDto{}, err
 	}
 
 	var resultOptions []models.Option
@@ -81,7 +81,7 @@ func (s *QuestionService) GetQuestionComplete(id uuid.UUID) (*dto.CompleteQuesti
 			resultOptions = append(resultOptions, opt)
 		}
 	}
-	
+
 	completeDto := dto.CompleteQuestionDto{
 		UUID:           question.UUID,
 		CaseUUID:       question.CaseUUID,
@@ -91,5 +91,5 @@ func (s *QuestionService) GetQuestionComplete(id uuid.UUID) (*dto.CompleteQuesti
 		Options:        resultOptions,
 	}
 
-	return &completeDto, nil
+	return completeDto, nil
 }
