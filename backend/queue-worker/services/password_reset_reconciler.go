@@ -9,9 +9,7 @@ import (
 )
 
 const (
-	// auth publishes within 5s of creating a reset, so a reset that isn't queued after this was never published.
-	passwordResetGrace = time.Minute
-	// Longer than a consumer holds a message during an outage, well within the reset's 1 hour lifetime.
+	passwordResetGrace        = time.Minute
 	passwordResetRequeueAfter = 15 * time.Minute
 )
 
@@ -19,7 +17,6 @@ type PasswordResetPublisher interface {
 	PublishPasswordReset(ctx context.Context, message queue.PasswordResetMessage) error
 }
 
-// PasswordResetOutbox lets the reconciler re-queue password resets that were never emailed and haven't expired.
 type PasswordResetOutbox struct {
 	Repo      *repositories.PasswordResetRepository
 	Publisher PasswordResetPublisher

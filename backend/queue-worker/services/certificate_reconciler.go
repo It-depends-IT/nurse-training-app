@@ -18,7 +18,6 @@ type CertificatePublisher interface {
 	PublishCertificate(ctx context.Context, message queue.CertificateMessage) error
 }
 
-// CertificateOutbox lets the reconciler re-queue certificates that were never emailed.
 type CertificateOutbox struct {
 	Repo      *repositories.CertificateRepository
 	Publisher CertificatePublisher

@@ -78,7 +78,6 @@ func main() {
 	services.Watch(reconciler, queue.CertificateQueue, services.CertificateOutbox{Repo: certificateRepo, Publisher: publisher})
 	services.Watch(reconciler, queue.PasswordResetQueue, services.PasswordResetOutbox{Repo: passwordResetRepo, Publisher: publisher})
 
-	// Each queue has its own consumer, so slow certificate PDFs don't delay password reset emails.
 	var workers sync.WaitGroup
 	workers.Go(func() { reconciler.Run(ctx) })
 	workers.Go(func() {

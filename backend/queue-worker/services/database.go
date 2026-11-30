@@ -19,7 +19,6 @@ var databasePolicy = resilience.Options{
 	IsFailure:        func(err error) bool { return !errors.Is(err, gorm.ErrRecordNotFound) },
 }
 
-// NewDatabaseGuard guards the worker's database calls. Every service gets the same guard, so they share one breaker.
 func NewDatabaseGuard(logger *slog.Logger) *resilience.Guard {
 	return resilience.NewGuard("database", logger, databasePolicy)
 }

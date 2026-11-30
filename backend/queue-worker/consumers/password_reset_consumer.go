@@ -40,7 +40,7 @@ func (consumer *PasswordResetConsumer) HandlePasswordReset(ctx context.Context, 
 	})
 	switch {
 	case ctx.Err() != nil:
-		_ = delivery.Nack(false, true) // shutting down, leave it for the next worker
+		_ = delivery.Nack(false, true)
 		return
 	case errors.Is(err, services.ErrPasswordResetNotFound):
 		logger.Warn("password reset no longer exists, dropping message")

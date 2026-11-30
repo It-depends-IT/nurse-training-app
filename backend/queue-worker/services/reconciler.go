@@ -13,15 +13,9 @@ const (
 	reconcileBatch    = 100
 )
 
-// Outbox is a table whose rows must each end up as a message on the queue. The row is the source of truth and
-// its queued_at column records when the broker last accepted its message, so the reconciler can re-queue rows
-// whose message was never published or was lost (dead-lettered) after publishing.
 type Outbox[T any] interface {
-	// Pending returns rows that are unsent and were never queued, or were queued long enough ago to assume the message was lost.
 	Pending(ctx context.Context, now time.Time, limit int) ([]T, error)
-	// Claim sets queued_at to now if no one else changed it since Pending, so replicas don't queue a row twice.
 	Claim(ctx context.Context, item T, now time.Time) (bool, error)
-	// Release restores queued_at after a failed publish, so the row is picked up again by the next sweep.
 	Release(ctx context.Context, item T, claimedAt time.Time) error
 	Publish(ctx context.Context, item T) error
 	ID(item T) string
@@ -32,7 +26,6 @@ type sweeper struct {
 	sweep func(ctx context.Context, now time.Time) (int, error)
 }
 
-// Reconciler periodically re-queues what was lost between an outbox table and RabbitMQ.
 type Reconciler struct {
 	Logger   *slog.Logger
 	sweepers []sweeper
@@ -42,7 +35,6 @@ func NewReconciler(logger *slog.Logger) *Reconciler {
 	return &Reconciler{Logger: logger.With("component", "reconciler")}
 }
 
-// Watch adds an outbox to the reconciler. Call it before Run.
 func Watch[T any](r *Reconciler, name string, outbox Outbox[T]) {
 	logger := r.Logger.With("outbox", name)
 	r.sweepers = append(r.sweepers, sweeper{

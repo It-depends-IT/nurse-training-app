@@ -91,12 +91,9 @@ func (s *PasswordResetService) ForgotPassword(ctx context.Context, email string,
 		return fmt.Errorf("create password reset: %w", err)
 	}
 
-	// The reset is committed, so finish publishing it even if the client hangs up.
 	publishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), publishTimeout)
 	defer cancel()
 
-	// queue-worker's reconciler queues resets that weren't published within a minute, so a broker
-	// outage delays the email instead of failing the request.
 	err = s.Publisher.PublishPasswordReset(publishCtx, queue.PasswordResetMessage{
 		PasswordResetUUID: reset.UUID,
 	})
