@@ -40,7 +40,6 @@ func NewCertificateReconciler(
 	}
 }
 
-// Run sweeps for pending certificates until ctx is cancelled.
 func (r *CertificateReconciler) Run(ctx context.Context) {
 	ticker := time.NewTicker(reconcileInterval)
 	defer ticker.Stop()
@@ -61,7 +60,6 @@ func (r *CertificateReconciler) Run(ctx context.Context) {
 	}
 }
 
-// Sweep queues one batch of pending certificates and returns how many it queued.
 func (r *CertificateReconciler) Sweep(ctx context.Context) (int, error) {
 	now := time.Now().UTC().Truncate(time.Microsecond)
 
@@ -78,7 +76,7 @@ func (r *CertificateReconciler) Sweep(ctx context.Context) (int, error) {
 			return queued, err
 		}
 		if !claimed {
-			continue // queued by the API service or another worker meanwhile
+			continue
 		}
 
 		err = r.Publisher.PublishCertificate(ctx, queue.CertificateMessage{
@@ -91,7 +89,7 @@ func (r *CertificateReconciler) Sweep(ctx context.Context) (int, error) {
 				err = errors.Join(err, releaseErr)
 			}
 			if errors.Is(err, resilience.ErrUnavailable) {
-				return queued, err // no point trying the rest of the batch
+				return queued, err
 			}
 			r.Logger.Warn("failed to queue certificate", "certificate_uuid", certificate.UUID, "error", err)
 			continue
