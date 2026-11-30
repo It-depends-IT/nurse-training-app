@@ -3,7 +3,7 @@ package main
 import (
 	"backend/shared/models"
 	"backend/shared/models/enums"
-	"backend/shared/password"
+	"backend/shared/util"
 	"fmt"
 	"log/slog"
 	"time"
@@ -26,7 +26,7 @@ func seed(db *gorm.DB, logger *slog.Logger) error {
 		return nil
 	}
 
-	passwordHash, err := password.Hash(seedPassword)
+	passwordHash, err := util.HashPassword(seedPassword)
 	if err != nil {
 		return fmt.Errorf("hash seed password: %w", err)
 	}

@@ -2,25 +2,14 @@ package services
 
 import (
 	"backend/shared/models"
+	"backend/shared/util"
 	"bytes"
 	"fmt"
-	"time"
-	_ "time/tzdata"
 
 	"codeberg.org/go-pdf/fpdf"
 )
 
 const certificateFont = "Helvetica"
-
-var certificateLocation = mustLoadLocation("Europe/Amsterdam")
-
-func mustLoadLocation(name string) *time.Location {
-	location, err := time.LoadLocation(name)
-	if err != nil {
-		panic(fmt.Sprintf("load time zone %s: %v", name, err))
-	}
-	return location
-}
 
 func renderCertificate(certificate models.ModuleCertificate) ([]byte, error) {
 	pdf := fpdf.New("L", "mm", "A4", "")
@@ -62,7 +51,7 @@ func renderCertificate(certificate models.ModuleCertificate) ([]byte, error) {
 		line(134, "I", 13, 80, issuer)
 	}
 
-	line(160, "", 12, 60, "Uitgereikt op "+dutchDate(certificate.IssuedAt))
+	line(160, "", 12, 60, "Uitgereikt op "+util.DutchDate(certificate.IssuedAt))
 	line(172, "", 9, 130, "Certificaatnummer: "+certificate.UUID.String())
 
 	var buf bytes.Buffer
@@ -104,14 +93,4 @@ func issuerName(module models.Module) string {
 		issuer = *department.Name + ", " + issuer
 	}
 	return issuer
-}
-
-var dutchMonths = [...]string{
-	"januari", "februari", "maart", "april", "mei", "juni",
-	"juli", "augustus", "september", "oktober", "november", "december",
-}
-
-func dutchDate(t time.Time) string {
-	t = t.In(certificateLocation)
-	return fmt.Sprintf("%d %s %d", t.Day(), dutchMonths[t.Month()-1], t.Year())
 }

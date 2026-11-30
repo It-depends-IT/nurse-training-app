@@ -16,9 +16,10 @@ type User struct {
 	CompanyUUID uuid.UUID        `gorm:"type:uuid;not null" json:"company_uuid"`
 	Created     time.Time        `gorm:"type:timestamp;not null;default:now()" json:"created"`
 
-	PasswordHash *string `gorm:"type:varchar(255)" json:"-"`
-	TOTPSecret   *string `gorm:"column:totp_secret;type:varchar(255)" json:"-"`
-	TOTPEnabled  bool    `gorm:"column:totp_enabled;not null;default:false" json:"totp_enabled"`
+	PasswordHash      *string    `gorm:"type:varchar(255)" json:"-"`
+	PasswordChangedAt *time.Time `gorm:"type:timestamp" json:"-"`
+	TOTPSecret        *string    `gorm:"column:totp_secret;type:varchar(255)" json:"-"`
+	TOTPEnabled       bool       `gorm:"column:totp_enabled;not null;default:false" json:"totp_enabled"`
 
 	Company *Company `gorm:"foreignKey:CompanyUUID;references:UUID;constraint:OnDelete:CASCADE" json:"company,omitempty"`
 }

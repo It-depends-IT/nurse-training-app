@@ -9,7 +9,7 @@ flowchart LR
     client([Client]) --> haproxy[HAProxy]
     haproxy --> auth & cms & courses & docs
     auth & cms & courses --> postgres[(Postgres)]
-    cms & courses -->|publish| rabbitmq[[RabbitMQ]]
+    auth & cms & courses -->|publish| rabbitmq[[RabbitMQ]]
     courses -->|download PDF| s3[(S3)]
     rabbitmq -->|consume| worker[queue-worker]
     worker --> postgres
@@ -37,6 +37,8 @@ Postgres is the only dependency the API services cannot work without. Everything
 | F11 | **A panic in a message handler.**                                                                                                                                                                     | Crashed the worker process.                                                                                                                                                             | The consumer recovers, logs the stack and requeues the message; the delivery limit dead-letters it if it keeps panicking.                                                                                                                  |
 | F12 | **Fixed reconnect delay.**                                                                                                                                                                            | All workers reconnected every 5s in lockstep after a broker restart.                                                                                                                    | Exponential backoff with jitter (0.5s up to 15s).                                                                                                                                                                                          |
 | F13 | **HAProxy: TCP checks only, no retries, no limits.**                                                                                                                                                  | Traffic was routed to instances that could not reach the database; overload was passed straight through.                                                                               | HTTP checks on `/healthz`; retry on connection failure only (safe for POST); `maxconn 100` per server with a 5s queue, after which HAProxy sheds load with `503`.                                                                          |
+| F14 | **Password reset dual write.** A reset is committed to Postgres, then published to RabbitMQ.                                                                                                         | A failed publish answered `500` and the email was never sent; the user could only try again after the one-minute cooldown.                                                                | Same as F1: `password_resets.queued_at` and the reconciler, which re-queues unsent, unused and unexpired resets that were never queued (after 1 minute) or were queued over 15 minutes ago. `POST /password/forgot` answers `204` either way. |
+| F15 | **Password reset emails had no protection at all.** The consumer called the database without a context or retries and requeued on every error.                                                       | An SMTP outage dead-lettered reset emails after 5 deliveries, and a rejected address was retried 5 times.                                                                                 | The password reset consumer uses the same SMTP guard and hold logic as certificates (F2, F9), and its database calls go through the worker's database guard (F10), which is now shared by every consumer so they see one breaker. |
 
 ## Policies
 
@@ -70,7 +72,8 @@ Policy semantics are covered by unit tests in `backend/shared/resilience`.
 
 ## Known gaps
 
-- **Duplicate emails across worker replicas.** The worker checks `sent_at` before sending, but two replicas handling a duplicate message at the same moment could both send. This needs a claim on the certificate (like the reconciler's) before sending; with a single worker it cannot happen.
+- **Duplicate emails across worker replicas.** The worker checks `sent_at` before sending, but two replicas handling a duplicate message at the same moment could both send. This needs a claim on the row (like the reconciler's) before sending; with a single worker it cannot happen. For password resets, the second email replaces the token, so the first email's token stops working.
+- **One outbox column per message type.** Certificates and password resets each have a `queued_at` column and an `Outbox` registered with the reconciler. With more message types, a separate outbox table (ADR-009) becomes worth it.
 - **Request cancellation.** Repositories don't use the request context, so a query keeps running after the client gave up, until `statement_timeout`. Passing `ctx` through every repository would fix this and is worth doing when they are touched.
 - **Auth depends on Postgres on every request** (revocation list, user, permissions). A database outage therefore makes every API unavailable. Caching permissions for a short time would soften this, at the cost of revocations taking effect later.
 - **No worker health check.** `queue-worker` has no HTTP server, so a stuck consumer is only visible in the logs.

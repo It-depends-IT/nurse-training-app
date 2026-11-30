@@ -15,5 +15,6 @@ func All() []Enum {
 		RoleTypeEnum,
 		PermissionResourceEnum,
 		PermissionAccessEnum,
+		LoginMethodEnum,
 	}
 }

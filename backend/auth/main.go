@@ -9,10 +9,13 @@ import (
 	"backend/shared/httpapi"
 	"backend/shared/httpserver"
 	"backend/shared/logging"
+	"backend/shared/queue"
 	"context"
+	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humagin"
@@ -54,6 +57,22 @@ func main() {
 		os.Exit(1)
 	}
 
+	if cfg.RabbitMQURL == "" {
+		logger.Error("failed to load config", "error", "RABBITMQ_URL is not set")
+		os.Exit(1)
+	}
+
+	publisher := queue.NewPublisher(cfg.RabbitMQURL, logger)
+	defer publisher.Close()
+	connectCtx, cancelConnect := context.WithTimeout(ctx, 5*time.Second)
+	err = publisher.Connect(connectCtx)
+	cancelConnect()
+	if err != nil {
+		logger.Warn("failed to connect to rabbitmq, retrying on first publish", "error", err)
+	} else {
+		logger.Info("rabbitmq connection established")
+	}
+
 	webAuthn, err := webauthn.New(&webauthn.Config{
 		RPID:          cfg.WebAuthnRPID,
 		RPDisplayName: webAuthnRPDisplayName,
@@ -64,7 +83,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	r := newRouter(db, tokens, webAuthn)
+	r := newRouter(db, tokens, webAuthn, publisher, logger)
 
 	if err := httpserver.Run(ctx, cfg.Port, r, logger); err != nil {
 		logger.Error("failed to start server", "error", err)
@@ -72,7 +91,13 @@ func main() {
 	}
 }
 
-func newRouter(db *gorm.DB, tokens *authtoken.Manager, webAuthn *webauthn.WebAuthn) *gin.Engine {
+func newRouter(
+	db *gorm.DB,
+	tokens *authtoken.Manager,
+	webAuthn *webauthn.WebAuthn,
+	publisher *queue.Publisher,
+	logger *slog.Logger,
+) *gin.Engine {
 	r := httpserver.NewRouter()
 	r.GET(health.Path, gin.WrapH(health.Handler(map[string]health.Check{
 		"database": func(ctx context.Context) error { return database.Ping(ctx, db) },
@@ -80,11 +105,14 @@ func newRouter(db *gorm.DB, tokens *authtoken.Manager, webAuthn *webauthn.WebAut
 
 	api := humagin.New(r, httpapi.Config("Auth API", "0.1.0", "Authentication API", "/api/auth"))
 	auth := huma.NewGroup(api, "/api/auth")
+	httpapi.TrackClient(auth)
 
 	routes.AuthRoutes(auth, db, tokens)
 	routes.PasskeyRoutes(auth, db, tokens, webAuthn)
+	routes.SessionRoutes(auth, db, tokens)
 	routes.RoleRoutes(auth, db, tokens)
 	routes.UserRoleRoutes(auth, db, tokens)
+	routes.PasswordResetRoutes(auth, db, publisher, webAuthn.Config.RPOrigins, logger)
 
 	return r
 }

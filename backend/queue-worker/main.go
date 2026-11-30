@@ -64,17 +64,29 @@ func main() {
 	publisher := queue.NewPublisher(cfg.RabbitMQURL, logger)
 	defer publisher.Close()
 
-	certificateRepo := repositories.NewCertificateRepository(db)
-	certificateService := services.NewCertificateService(certificateRepo, files, mail, logger)
-	certificateConsumer := consumers.NewCertificateConsumer(certificateService, logger)
-	certificateReconciler := services.NewCertificateReconciler(certificateRepo, publisher, logger)
+	databaseGuard := services.NewDatabaseGuard(logger)
 
-	var wg sync.WaitGroup
-	wg.Go(func() { certificateReconciler.Run(ctx) })
-	wg.Go(func() {
+	certificateRepo := repositories.NewCertificateRepository(db)
+	certificateService := services.NewCertificateService(certificateRepo, files, mail, databaseGuard)
+	certificateConsumer := consumers.NewCertificateConsumer(certificateService, logger)
+
+	passwordResetRepo := repositories.NewPasswordResetRepository(db)
+	passwordResetService := services.NewPasswordResetService(passwordResetRepo, mail, databaseGuard)
+	passwordResetConsumer := consumers.NewPasswordResetConsumer(passwordResetService, logger)
+
+	reconciler := services.NewReconciler(logger)
+	services.Watch(reconciler, queue.CertificateQueue, services.CertificateOutbox{Repo: certificateRepo, Publisher: publisher})
+	services.Watch(reconciler, queue.PasswordResetQueue, services.PasswordResetOutbox{Repo: passwordResetRepo, Publisher: publisher})
+
+	var workers sync.WaitGroup
+	workers.Go(func() { reconciler.Run(ctx) })
+	workers.Go(func() {
 		queue.Consume(ctx, cfg.RabbitMQURL, queue.CertificateQueue, certificateConsumer.HandleCertificate, logger)
 	})
-	wg.Wait()
+	workers.Go(func() {
+		queue.Consume(ctx, cfg.RabbitMQURL, queue.PasswordResetQueue, passwordResetConsumer.HandlePasswordReset, logger)
+	})
+	workers.Wait()
 
 	logger.Info("queue worker stopped")
 }

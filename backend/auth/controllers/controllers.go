@@ -21,13 +21,18 @@ func currentAuth(ctx context.Context) authtoken.Auth {
 	return auth
 }
 
+func currentClient(ctx context.Context) authtoken.Client {
+	return httpapi.CurrentClient(ctx)
+}
+
 func authError(err error) error {
 	switch {
 	case errors.Is(err, services.ErrInvalidCredentials),
 		errors.Is(err, services.ErrInvalidTOTP),
 		errors.Is(err, services.ErrInvalidChallenge),
 		errors.Is(err, services.ErrInvalidPasskey),
-		errors.Is(err, services.ErrInvalidPasskeyToken):
+		errors.Is(err, services.ErrInvalidPasskeyToken),
+		errors.Is(err, services.ErrInvalidPasswordReset):
 		return huma.Error401Unauthorized(err.Error())
 	case errors.Is(err, services.ErrInactiveUser):
 		return huma.Error403Forbidden(err.Error())
@@ -36,7 +41,8 @@ func authError(err error) error {
 		errors.Is(err, services.ErrTOTPNotSetUp),
 		errors.Is(err, services.ErrTOTPHasPasskeys):
 		return huma.Error409Conflict(err.Error())
-	case errors.Is(err, services.ErrUnknownCompany):
+	case errors.Is(err, services.ErrUnknownCompany),
+		errors.Is(err, services.ErrPasswordMismatch):
 		return huma.Error422UnprocessableEntity(err.Error())
 	case errors.Is(err, gorm.ErrDuplicatedKey):
 		return huma.Error409Conflict("an account with this email already exists")

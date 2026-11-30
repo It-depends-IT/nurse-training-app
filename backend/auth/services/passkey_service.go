@@ -5,7 +5,7 @@ import (
 	"backend/shared/authtoken"
 	"backend/shared/models"
 	"backend/shared/models/enums"
-	"backend/shared/password"
+	"backend/shared/util"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -61,7 +61,7 @@ func (s *PasskeyService) BeginRegistration(user models.User, pass, code string) 
 	if user.PasswordHash == nil {
 		return PasskeyCeremony[protocol.CredentialCreation]{}, ErrInvalidPassword
 	}
-	if ok, err := password.Verify(pass, *user.PasswordHash); err != nil || !ok {
+	if ok, err := util.VerifyPassword(pass, *user.PasswordHash); err != nil || !ok {
 		return PasskeyCeremony[protocol.CredentialCreation]{}, ErrInvalidPassword
 	}
 	if !totp.Validate(code, *user.TOTPSecret) {
@@ -138,10 +138,6 @@ func (s *PasskeyService) FinishRegistration(user models.User, token, name string
 		return models.Passkey{}, ErrInvalidPasskey
 	}
 
-	if err := s.revokeCeremony(claims); err != nil {
-		return models.Passkey{}, err
-	}
-
 	credentialJSON, err := json.Marshal(credential)
 	if err != nil {
 		return models.Passkey{}, err
@@ -181,7 +177,7 @@ func (s *PasskeyService) BeginLogin() (PasskeyCeremony[protocol.CredentialAssert
 	return PasskeyCeremony[protocol.CredentialAssertion]{Options: assertion, Token: token}, nil
 }
 
-func (s *PasskeyService) FinishLogin(token string, response []byte) (LoginResult, error) {
+func (s *PasskeyService) FinishLogin(token string, response []byte, client authtoken.Client) (LoginResult, error) {
 	claims, err := s.Tokens.VerifyPasskeyLogin(token)
 	if errors.Is(err, authtoken.ErrInvalidToken) || errors.Is(err, authtoken.ErrRevokedToken) {
 		return LoginResult{}, ErrInvalidPasskeyToken
@@ -222,10 +218,6 @@ func (s *PasskeyService) FinishLogin(token string, response []byte) (LoginResult
 		return LoginResult{}, ErrInactiveUser
 	}
 
-	if err := s.revokeCeremony(claims); err != nil {
-		return LoginResult{}, err
-	}
-
 	// Store the new sign count and flags.
 	credentialJSON, err := json.Marshal(credential)
 	if err != nil {
@@ -240,20 +232,12 @@ func (s *PasskeyService) FinishLogin(token string, response []byte) (LoginResult
 		return LoginResult{}, err
 	}
 
-	accessToken, accessClaims, err := s.Tokens.Issue(owner.user.UUID)
+	accessToken, accessClaims, err := s.Tokens.Issue(owner.user.UUID, enums.LoginMethodPasskey, client)
 	if err != nil {
 		return LoginResult{}, err
 	}
 
 	return LoginResult{User: owner.user, Permissions: permissions, Token: accessToken, Claims: accessClaims}, nil
-}
-
-func (s *PasskeyService) revokeCeremony(claims authtoken.Claims) error {
-	err := s.Tokens.Revoke(claims)
-	if errors.Is(err, gorm.ErrDuplicatedKey) {
-		return ErrInvalidPasskeyToken
-	}
-	return err
 }
 
 func (s *PasskeyService) passkeyUser(user models.User) (*passkeyUser, error) {

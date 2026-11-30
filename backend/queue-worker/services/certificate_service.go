@@ -9,7 +9,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"strings"
 	"time"
 
@@ -24,16 +23,6 @@ const (
 )
 
 var ErrCertificateNotFound = errors.New("certificate not found")
-
-var databasePolicy = resilience.Options{
-	Timeout:          15 * time.Second,
-	MaxRetries:       3,
-	Backoff:          500 * time.Millisecond,
-	MaxBackoff:       5 * time.Second,
-	FailureThreshold: 5,
-	OpenDelay:        15 * time.Second,
-	IsFailure:        func(err error) bool { return !errors.Is(err, gorm.ErrRecordNotFound) },
-}
 
 type CertificateMailer interface {
 	Send(ctx context.Context, message mailer.Message) error
@@ -59,13 +48,13 @@ func NewCertificateService(
 	repo *repositories.CertificateRepository,
 	storage CertificateStorage,
 	mailer CertificateMailer,
-	logger *slog.Logger,
+	db *resilience.Guard,
 ) *CertificateService {
 	return &CertificateService{
 		Repo:    repo,
 		Storage: storage,
 		Mailer:  mailer,
-		db:      resilience.NewGuard("database", logger, databasePolicy),
+		db:      db,
 	}
 }
 

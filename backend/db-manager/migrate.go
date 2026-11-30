@@ -12,11 +12,17 @@ import (
 	"backend/shared/models/enums"
 )
 
-// migrate runs the migration in four phases:
+// Gorm does not drop tables automatically, so it has to be done manually
+var obsoleteTables = []string{
+	"revoked_tokens",
+}
+
+// migrate runs the migration in five phases:
 //  1. create the enum types (and add any new enum values).
 //  2. create/alter the tables without foreign keys.
 //  3. add missing foreign key constraints.
-//  4. create the built-in roles.
+//  4. drop tables that are no longer used.
+//  5. create the built-in roles.
 //
 // Splitting tables and constraints allows circular references between tables.
 func migrate(db *gorm.DB, enumTypes []enums.Enum, values []any, logger *slog.Logger) error {
@@ -30,6 +36,10 @@ func migrate(db *gorm.DB, enumTypes []enums.Enum, values []any, logger *slog.Log
 
 	if err := migrateConstraints(db, values, logger); err != nil {
 		return fmt.Errorf("constraints: %w", err)
+	}
+
+	if err := dropObsoleteTables(db, logger); err != nil {
+		return fmt.Errorf("obsolete tables: %w", err)
 	}
 
 	if err := migrateSystemRoles(db, logger); err != nil {
@@ -123,6 +133,22 @@ func migrateConstraints(db *gorm.DB, values []any, logger *slog.Logger) error {
 			}
 			logger.Info("created constraint", "table", tables[name], "constraint", name)
 		}
+	}
+
+	return nil
+}
+
+func dropObsoleteTables(db *gorm.DB, logger *slog.Logger) error {
+	migrator := db.Migrator()
+
+	for _, table := range obsoleteTables {
+		if !migrator.HasTable(table) {
+			continue
+		}
+		if err := migrator.DropTable(table); err != nil {
+			return fmt.Errorf("drop %s: %w", table, err)
+		}
+		logger.Info("dropped obsolete table", "table", table)
 	}
 
 	return nil

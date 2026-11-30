@@ -27,6 +27,7 @@ func Config(title, version, description, prefix string) huma.Config {
 	registerEnum[enums.RoleType](registry)
 	registerEnum[enums.PermissionResource](registry)
 	registerEnum[enums.PermissionAccess](registry)
+	registerEnum[enums.LoginMethod](registry)
 	config.OnAddOperation = append(config.OnAddOperation, markPointersNullable(registry))
 
 	config.Components.SecuritySchemes = map[string]*huma.SecurityScheme{

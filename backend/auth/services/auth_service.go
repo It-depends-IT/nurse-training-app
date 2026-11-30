@@ -5,8 +5,8 @@ import (
 	"backend/shared/authtoken"
 	"backend/shared/models"
 	"backend/shared/models/enums"
-	"backend/shared/password"
 	"backend/shared/rbac"
+	"backend/shared/util"
 	"errors"
 	"strings"
 
@@ -75,7 +75,7 @@ func (s *AuthService) Register(in RegisterInput) (models.User, error) {
 		return models.User{}, err
 	}
 
-	hash, err := password.Hash(in.Password)
+	hash, err := util.HashPassword(in.Password)
 	if err != nil {
 		return models.User{}, err
 	}
@@ -95,7 +95,7 @@ func (s *AuthService) Register(in RegisterInput) (models.User, error) {
 	return s.Users.GetUser(user.UUID)
 }
 
-func (s *AuthService) Login(email, pass string) (LoginResult, error) {
+func (s *AuthService) Login(email, pass string, client authtoken.Client) (LoginResult, error) {
 	user, err := s.Users.GetUserByEmail(normalizeEmail(email))
 	if errors.Is(err, gorm.ErrRecordNotFound) || (err == nil && user.PasswordHash == nil) {
 		return LoginResult{}, ErrInvalidCredentials
@@ -104,7 +104,7 @@ func (s *AuthService) Login(email, pass string) (LoginResult, error) {
 		return LoginResult{}, err
 	}
 
-	if ok, err := password.Verify(pass, *user.PasswordHash); err != nil || !ok {
+	if ok, err := util.VerifyPassword(pass, *user.PasswordHash); err != nil || !ok {
 		return LoginResult{}, ErrInvalidCredentials
 	}
 	if user.Status == enums.UserStatusInactive {
@@ -119,10 +119,10 @@ func (s *AuthService) Login(email, pass string) (LoginResult, error) {
 		return LoginResult{TwoFactorRequired: true, ChallengeToken: challenge}, nil
 	}
 
-	return s.issueToken(user)
+	return s.issueToken(user, client)
 }
 
-func (s *AuthService) LoginTwoFactor(challenge, code string) (LoginResult, error) {
+func (s *AuthService) LoginTwoFactor(challenge, code string, client authtoken.Client) (LoginResult, error) {
 	claims, err := s.Tokens.VerifyTwoFactorChallenge(challenge)
 	if errors.Is(err, authtoken.ErrInvalidToken) || errors.Is(err, authtoken.ErrRevokedToken) {
 		return LoginResult{}, ErrInvalidChallenge
@@ -150,24 +150,24 @@ func (s *AuthService) LoginTwoFactor(challenge, code string) (LoginResult, error
 	if !user.TOTPEnabled {
 		return LoginResult{}, ErrInvalidChallenge
 	}
+
+	if authtoken.IssuedBeforePasswordChange(claims, user) {
+		return LoginResult{}, ErrInvalidChallenge
+	}
 	if !totp.Validate(code, *user.TOTPSecret) {
 		return LoginResult{}, ErrInvalidTOTP
 	}
 
-	if err := s.Tokens.Revoke(claims); err != nil {
-		return LoginResult{}, err
-	}
-
-	return s.issueToken(user)
+	return s.issueToken(user, client)
 }
 
-func (s *AuthService) issueToken(user models.User) (LoginResult, error) {
+func (s *AuthService) issueToken(user models.User, client authtoken.Client) (LoginResult, error) {
 	permissions, err := s.Tokens.Permissions(user)
 	if err != nil {
 		return LoginResult{}, err
 	}
 
-	token, claims, err := s.Tokens.Issue(user.UUID)
+	token, claims, err := s.Tokens.Issue(user.UUID, enums.LoginMethodPassword, client)
 	if err != nil {
 		return LoginResult{}, err
 	}
@@ -176,7 +176,12 @@ func (s *AuthService) issueToken(user models.User) (LoginResult, error) {
 }
 
 func (s *AuthService) Logout(auth authtoken.Auth) error {
-	return s.Tokens.Revoke(auth.Claims)
+	err := s.Tokens.Revoke(auth.Claims)
+	// A concurrent logout already revoked it.
+	if errors.Is(err, authtoken.ErrRevokedToken) {
+		return nil
+	}
+	return err
 }
 
 func (s *AuthService) SetupTOTP(user models.User) (TOTPSetup, error) {

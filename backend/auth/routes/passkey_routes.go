@@ -41,7 +41,7 @@ func PasskeyRoutes(api huma.API, db *gorm.DB, tokens *authtoken.Manager, webAuth
 		Path:        "/passkey/complete-login",
 		Summary:     "Complete a passkey login",
 		Description: "Verifies the passkey and responds with a token. A passkey replaces both the password and 2FA. " +
-			"The challenge token expires after 5 minutes and can only be used once.",
+			"The challenge token expires after 5 minutes.",
 		Errors: []int{http.StatusUnauthorized, http.StatusForbidden},
 	}, passkeyController.FinishPasskeyLogin)
 
@@ -68,7 +68,7 @@ func PasskeyRoutes(api huma.API, db *gorm.DB, tokens *authtoken.Manager, webAuth
 		Method:        http.MethodPost,
 		Path:          "/register/finish",
 		Summary:       "Complete adding a passkey",
-		Description:   "Verifies and stores the passkey. The challenge token expires after 5 minutes and can only be used once.",
+		Description:   "Verifies and stores the passkey. The challenge token expires after 5 minutes.",
 		DefaultStatus: http.StatusCreated,
 		Errors:        []int{http.StatusConflict, http.StatusUnprocessableEntity},
 	}, passkeyController.FinishPasskeyRegistration)

@@ -66,7 +66,7 @@ func (ctrl *PasskeyController) BeginPasskeyLogin(ctx context.Context, _ *struct{
 }
 
 func (ctrl *PasskeyController) FinishPasskeyLogin(ctx context.Context, in *dto.BodyInput[dto.FinishPasskeyLoginRequest]) (*dto.Output[dto.LoginResponse], error) {
-	result, err := ctrl.Service.FinishLogin(in.Body.ChallengeToken, in.Body.Credential)
+	result, err := ctrl.Service.FinishLogin(in.Body.ChallengeToken, in.Body.Credential, currentClient(ctx))
 	if err != nil {
 		return nil, authError(err)
 	}

@@ -2,101 +2,48 @@ package services
 
 import (
 	"backend/queue-worker/repositories"
+	"backend/shared/models"
 	"backend/shared/queue"
-	"backend/shared/resilience"
 	"context"
-	"errors"
-	"log/slog"
 	"time"
 )
 
 const (
-	reconcileInterval = time.Minute
-	reconcileGrace    = 2 * time.Minute
-	requeueAfter      = time.Hour
-	reconcileMaxAge   = 7 * 24 * time.Hour
-	reconcileBatch    = 100
+	certificateGrace        = 2 * time.Minute
+	certificateRequeueAfter = time.Hour
+	certificateMaxAge       = 7 * 24 * time.Hour
 )
 
 type CertificatePublisher interface {
 	PublishCertificate(ctx context.Context, message queue.CertificateMessage) error
 }
 
-type CertificateReconciler struct {
+type CertificateOutbox struct {
 	Repo      *repositories.CertificateRepository
 	Publisher CertificatePublisher
-	Logger    *slog.Logger
 }
 
-func NewCertificateReconciler(
-	repo *repositories.CertificateRepository,
-	publisher CertificatePublisher,
-	logger *slog.Logger,
-) *CertificateReconciler {
-	return &CertificateReconciler{
-		Repo:      repo,
-		Publisher: publisher,
-		Logger:    logger.With("component", "certificate-reconciler"),
-	}
+func (o CertificateOutbox) Pending(ctx context.Context, now time.Time, limit int) ([]models.ModuleCertificate, error) {
+	return o.Repo.GetPendingCertificates(ctx,
+		now.Add(-certificateMaxAge), now.Add(-certificateGrace), now.Add(-certificateRequeueAfter), limit)
 }
 
-func (r *CertificateReconciler) Run(ctx context.Context) {
-	ticker := time.NewTicker(reconcileInterval)
-	defer ticker.Stop()
-
-	for {
-		queued, err := r.Sweep(ctx)
-		if err != nil && ctx.Err() == nil {
-			r.Logger.Warn("reconciling certificates failed, retrying next sweep", "error", err, "queued", queued)
-		} else if queued > 0 {
-			r.Logger.Info("queued pending certificates", "count", queued)
-		}
-
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-		}
-	}
+func (o CertificateOutbox) Claim(ctx context.Context, certificate models.ModuleCertificate, now time.Time) (bool, error) {
+	return o.Repo.ClaimCertificate(ctx, certificate, now)
 }
 
-func (r *CertificateReconciler) Sweep(ctx context.Context) (int, error) {
-	now := time.Now().UTC().Truncate(time.Microsecond)
+func (o CertificateOutbox) Release(ctx context.Context, certificate models.ModuleCertificate, claimedAt time.Time) error {
+	return o.Repo.ReleaseCertificate(ctx, certificate, claimedAt)
+}
 
-	certificates, err := r.Repo.GetPendingCertificates(ctx,
-		now.Add(-reconcileMaxAge), now.Add(-reconcileGrace), now.Add(-requeueAfter), reconcileBatch)
-	if err != nil {
-		return 0, err
-	}
+func (o CertificateOutbox) Publish(ctx context.Context, certificate models.ModuleCertificate) error {
+	return o.Publisher.PublishCertificate(ctx, queue.CertificateMessage{
+		CertificateUUID: certificate.UUID,
+		UserUUID:        certificate.UserUUID,
+		ModuleUUID:      certificate.ModuleUUID,
+	})
+}
 
-	queued := 0
-	for _, certificate := range certificates {
-		claimed, err := r.Repo.ClaimCertificate(ctx, certificate, now)
-		if err != nil {
-			return queued, err
-		}
-		if !claimed {
-			continue
-		}
-
-		err = r.Publisher.PublishCertificate(ctx, queue.CertificateMessage{
-			CertificateUUID: certificate.UUID,
-			UserUUID:        certificate.UserUUID,
-			ModuleUUID:      certificate.ModuleUUID,
-		})
-		if err != nil {
-			if releaseErr := r.Repo.ReleaseCertificate(ctx, certificate, now); releaseErr != nil {
-				err = errors.Join(err, releaseErr)
-			}
-			if errors.Is(err, resilience.ErrUnavailable) {
-				return queued, err
-			}
-			r.Logger.Warn("failed to queue certificate", "certificate_uuid", certificate.UUID, "error", err)
-			continue
-		}
-
-		queued++
-	}
-
-	return queued, nil
+func (o CertificateOutbox) ID(certificate models.ModuleCertificate) string {
+	return certificate.UUID.String()
 }
