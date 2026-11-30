@@ -1,11 +1,24 @@
 info:
   name: Post Option
   type: http
-  seq: 3
+  seq: 1
 
 http:
   method: POST
   url: "{{cms_base_url}}/options"
+  body:
+    type: json
+    data: |-
+      {
+        "question_uuid": "00000000-0000-0000-0000-000000000000",
+        "next_question_uuid": "00000000-0000-0000-0000-000000000000",
+        "ends_case": false,
+        "is_correct": true,
+        "explanation": "Correct answer explanation",
+        "text": "Sample option text",
+        "image_uuid": "00000000-0000-0000-0000-000000000000",
+        "sort_index": 1
+      }
   auth: inherit
 
 settings:

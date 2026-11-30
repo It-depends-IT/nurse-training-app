@@ -6,6 +6,18 @@ info:
 http:
   method: POST
   url: "{{cms_base_url}}/cases"
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Sample Case",
+        "description": "Description of the case",
+        "type": "theory",
+        "background_text": "Background information",
+        "estimated_study_time": 30,
+        "start_question_uuid": "00000000-0000-0000-0000-000000000000",
+        "sort_index": 1
+      }
   auth: inherit
 
 settings:

@@ -1,16 +1,27 @@
 info:
   name: Update Module
   type: http
-  seq: 4
+  seq: 3
 
 http:
   method: PUT
   url: "{{cms_base_url}}/modules/:id"
+  body:
+    type: json
+    data: |-
+      {
+        "department_uuid": "00000000-0000-0000-0000-000000000000",
+        "title": "Updated Module Title",
+        "description": "Updated description",
+        "estimated_study_time": 150,
+        "certificate_enabled": true,
+        "issue_existing_certificates": true
+      }
+  auth: inherit
   params:
     - name: id
-      value: ""
+      value: "00000000-0000-0000-0000-000000000000"
       type: path
-  auth: inherit
 
 settings:
   encodeUrl: true

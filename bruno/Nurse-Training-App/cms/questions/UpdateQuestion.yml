@@ -6,11 +6,20 @@ info:
 http:
   method: PUT
   url: "{{cms_base_url}}/questions/:id"
+  body:
+    type: json
+    data: |-
+      {
+        "case_uuid": "00000000-0000-0000-0000-000000000000",
+        "description": "Updated question description",
+        "type": "multiple_choice",
+        "option_sort_type": "alphabetical"
+      }
+  auth: inherit
   params:
     - name: id
-      value: ""
+      value: "00000000-0000-0000-0000-000000000000"
       type: path
-  auth: inherit
 
 settings:
   encodeUrl: true

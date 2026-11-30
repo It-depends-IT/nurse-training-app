@@ -6,6 +6,15 @@ info:
 http:
   method: POST
   url: "{{cms_base_url}}/questions"
+  body:
+    type: json
+    data: |-
+      {
+        "case_uuid": "00000000-0000-0000-0000-000000000000",
+        "description": "Question description",
+        "type": "multiple_choice",
+        "option_sort_type": "alphabetical"
+      }
   auth: inherit
 
 settings:
