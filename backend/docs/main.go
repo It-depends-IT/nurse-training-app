@@ -2,9 +2,13 @@ package main
 
 import (
 	"backend/shared/health"
+	"backend/shared/httpserver"
 	"backend/shared/logging"
+	"context"
 	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -38,17 +42,19 @@ func main() {
 		port = "8080"
 	}
 
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
 	r := newRouter(NewAggregator(upstreams, cacheTTL, logger))
 
-	if err := r.Run(":" + port); err != nil {
+	if err := httpserver.Run(ctx, port, r, logger); err != nil {
 		logger.Error("failed to start server", "error", err)
 		os.Exit(1)
 	}
 }
 
 func newRouter(agg *Aggregator) *gin.Engine {
-	r := gin.New()
-	r.Use(gin.LoggerWithConfig(gin.LoggerConfig{SkipPaths: []string{health.Path}}), gin.Recovery())
+	r := httpserver.NewRouter()
 	r.GET(health.Path, gin.WrapH(health.Handler(nil)))
 
 	r.GET("/", func(c *gin.Context) { c.Redirect(http.StatusFound, "/api/docs") })

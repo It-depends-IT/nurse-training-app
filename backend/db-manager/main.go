@@ -28,7 +28,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	db, err := database.Connect(ctx, cfg.DatabaseURL, logger)
+	db, err := database.Connect(ctx, cfg.DatabaseURL, logger, database.MigrationOptions)
 	if err != nil {
 		logger.Error("failed to connect to database", "error", err)
 		os.Exit(1)
