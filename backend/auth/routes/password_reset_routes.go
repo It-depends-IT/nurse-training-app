@@ -4,16 +4,23 @@ import (
 	"backend/auth/controllers"
 	"backend/auth/repositories"
 	"backend/auth/services"
+	"log/slog"
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
 	"gorm.io/gorm"
 )
 
-func PasswordResetRoutes(api huma.API, db *gorm.DB, publisher services.PasswordResetPublisher, allowedOrigins []string) {
+func PasswordResetRoutes(
+	api huma.API,
+	db *gorm.DB,
+	publisher services.PasswordResetPublisher,
+	allowedOrigins []string,
+	logger *slog.Logger,
+) {
 	passwordResetRepo := repositories.NewPasswordResetRepository(db)
 	userRepo := repositories.NewUserRepository(db)
-	passwordResetService := services.NewPasswordResetService(passwordResetRepo, userRepo, publisher, allowedOrigins)
+	passwordResetService := services.NewPasswordResetService(passwordResetRepo, userRepo, publisher, allowedOrigins, logger)
 	passwordResetController := controllers.NewPasswordResetController(passwordResetService)
 
 	password := huma.NewGroup(api, "/password")

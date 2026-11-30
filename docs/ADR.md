@@ -8,3 +8,4 @@
 - [ADR-006: Shift left](./ADR/ADR-006.md)
 - [ADR-007: API](./ADR/ADR-007.md)
 - [ADR-008: Docker Workflows](./ADR/ADR-008.md)
+- [ADR-009: Resilience](./ADR/ADR-009.md)

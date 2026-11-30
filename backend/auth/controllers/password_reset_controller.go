@@ -17,7 +17,7 @@ func NewPasswordResetController(service *services.PasswordResetService) *Passwor
 }
 
 func (ctrl *PasswordResetController) ForgotPassword(ctx context.Context, in *dto.ForgotPasswordInput) (*struct{}, error) {
-	if err := ctrl.Service.ForgotPassword(in.Body.Email, in.Origin); err != nil {
+	if err := ctrl.Service.ForgotPassword(ctx, in.Body.Email, in.Origin); err != nil {
 		return nil, authError(err)
 	}
 
@@ -25,7 +25,7 @@ func (ctrl *PasswordResetController) ForgotPassword(ctx context.Context, in *dto
 }
 
 func (ctrl *PasswordResetController) ResetPassword(ctx context.Context, in *dto.BodyInput[dto.ResetPasswordRequest]) (*struct{}, error) {
-	if err := ctrl.Service.ResetPassword(in.Body.Token, in.Body.Password, in.Body.PasswordConfirmation); err != nil {
+	if err := ctrl.Service.ResetPassword(ctx, in.Body.Token, in.Body.Password, in.Body.PasswordConfirmation); err != nil {
 		return nil, authError(err)
 	}
 

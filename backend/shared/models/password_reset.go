@@ -14,6 +14,7 @@ type PasswordReset struct {
 	ExpiresAt time.Time  `gorm:"type:timestamp;not null" json:"expires_at"`
 	UsedAt    *time.Time `gorm:"type:timestamp" json:"used_at" doc:"When the password was reset with this token, or when another reset made it obsolete"`
 	SentAt    *time.Time `gorm:"type:timestamp" json:"sent_at" doc:"When the token was emailed to the user"`
+	QueuedAt  *time.Time `gorm:"type:timestamp;index:idx_password_resets_pending,where:sent_at IS NULL" json:"-"`
 	Created   time.Time  `gorm:"type:timestamp;not null;default:now()" json:"created"`
 
 	User *User `gorm:"foreignKey:UserUUID;references:UUID;constraint:OnDelete:CASCADE" json:"user,omitempty"`

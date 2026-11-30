@@ -4,6 +4,7 @@ import (
 	"backend/queue-worker/mailer"
 	"backend/queue-worker/repositories"
 	"backend/shared/models"
+	"backend/shared/resilience"
 	"backend/shared/storage"
 	"context"
 	"errors"
@@ -25,29 +26,59 @@ var ErrCertificateNotFound = errors.New("certificate not found")
 
 type CertificateMailer interface {
 	Send(ctx context.Context, message mailer.Message) error
+	Available() bool
+	WaitUntilAvailable(ctx context.Context) error
 }
 
 type CertificateStorage interface {
 	Put(ctx context.Context, key string, contentType string, data []byte) error
 	Get(ctx context.Context, key string) ([]byte, error)
+	Available() bool
+	WaitUntilAvailable(ctx context.Context) error
 }
 
 type CertificateService struct {
 	Repo    *repositories.CertificateRepository
 	Storage CertificateStorage
 	Mailer  CertificateMailer
+	db      *resilience.Guard
 }
 
-func NewCertificateService(repo *repositories.CertificateRepository, storage CertificateStorage, mailer CertificateMailer) *CertificateService {
+func NewCertificateService(
+	repo *repositories.CertificateRepository,
+	storage CertificateStorage,
+	mailer CertificateMailer,
+	db *resilience.Guard,
+) *CertificateService {
 	return &CertificateService{
 		Repo:    repo,
 		Storage: storage,
 		Mailer:  mailer,
+		db:      db,
 	}
 }
 
+func (s *CertificateService) Ready() bool {
+	return s.db.Available() && s.Storage.Available() && s.Mailer.Available()
+}
+
+func (s *CertificateService) WaitUntilReady(ctx context.Context) error {
+	for _, wait := range []func(context.Context) error{
+		s.db.WaitUntilAvailable,
+		s.Storage.WaitUntilAvailable,
+		s.Mailer.WaitUntilAvailable,
+	} {
+		if err := wait(ctx); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (s *CertificateService) SendCertificate(ctx context.Context, id uuid.UUID) (bool, error) {
-	certificate, err := s.Repo.GetCertificate(id)
+	certificate, err := resilience.Get(ctx, s.db, func(ctx context.Context) (models.ModuleCertificate, error) {
+		return s.Repo.GetCertificate(ctx, id)
+	})
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return false, ErrCertificateNotFound
 	}
@@ -68,7 +99,10 @@ func (s *CertificateService) SendCertificate(ctx context.Context, id uuid.UUID) 
 		return false, err
 	}
 
-	if err := s.Repo.MarkCertificateSent(id, time.Now()); err != nil {
+	err = s.db.Run(ctx, func(ctx context.Context) error {
+		return s.Repo.MarkCertificateSent(ctx, id, time.Now().UTC())
+	})
+	if err != nil {
 		return true, fmt.Errorf("mark certificate as sent: %w", err)
 	}
 
@@ -114,7 +148,10 @@ func (s *CertificateService) storedPDF(ctx context.Context, certificate models.M
 		Model:      &model,
 		ModelID:    &certificate.UUID,
 	}
-	if err := s.Repo.CreateCertificateAsset(certificate.UUID, &asset); err != nil {
+	err = s.db.Run(ctx, func(ctx context.Context) error {
+		return s.Repo.CreateCertificateAsset(ctx, certificate.UUID, &asset)
+	})
+	if err != nil {
 		return nil, fmt.Errorf("save certificate asset: %w", err)
 	}
 

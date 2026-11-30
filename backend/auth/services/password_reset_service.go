@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"time"
 
@@ -37,6 +38,7 @@ type PasswordResetService struct {
 	Users          *repositories.UserRepository
 	Publisher      PasswordResetPublisher
 	AllowedOrigins []string
+	Logger         *slog.Logger
 }
 
 func NewPasswordResetService(
@@ -44,16 +46,18 @@ func NewPasswordResetService(
 	users *repositories.UserRepository,
 	publisher PasswordResetPublisher,
 	allowedOrigins []string,
+	logger *slog.Logger,
 ) *PasswordResetService {
 	return &PasswordResetService{
 		Repo:           repo,
 		Users:          users,
 		Publisher:      publisher,
 		AllowedOrigins: allowedOrigins,
+		Logger:         logger,
 	}
 }
 
-func (s *PasswordResetService) ForgotPassword(email string, origin string) error {
+func (s *PasswordResetService) ForgotPassword(ctx context.Context, email string, origin string) error {
 	user, err := s.Users.GetUserByEmail(normalizeEmail(email))
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil
@@ -68,7 +72,7 @@ func (s *PasswordResetService) ForgotPassword(email string, origin string) error
 
 	now := time.Now().UTC()
 
-	recent, err := s.Repo.HasPasswordResetSince(user.UUID, now.Add(-passwordResetCooldown))
+	recent, err := s.Repo.HasPasswordResetSince(ctx, user.UUID, now.Add(-passwordResetCooldown))
 	if err != nil {
 		return fmt.Errorf("check recent password resets: %w", err)
 	}
@@ -83,18 +87,27 @@ func (s *PasswordResetService) ForgotPassword(email string, origin string) error
 		ExpiresAt: now.Add(passwordResetTTL),
 		Created:   now,
 	}
-	if err := s.Repo.CreatePasswordReset(&reset); err != nil {
+	if err := s.Repo.CreatePasswordReset(ctx, &reset); err != nil {
 		return fmt.Errorf("create password reset: %w", err)
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), publishTimeout)
+	// The reset is committed, so finish publishing it even if the client hangs up.
+	publishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), publishTimeout)
 	defer cancel()
 
-	err = s.Publisher.PublishPasswordReset(ctx, queue.PasswordResetMessage{
+	// queue-worker's reconciler queues resets that weren't published within a minute, so a broker
+	// outage delays the email instead of failing the request.
+	err = s.Publisher.PublishPasswordReset(publishCtx, queue.PasswordResetMessage{
 		PasswordResetUUID: reset.UUID,
 	})
 	if err != nil {
-		return fmt.Errorf("queue password reset %s: %w", reset.UUID, err)
+		s.Logger.Warn("failed to queue password reset, deferred to the reconciler",
+			"password_reset_uuid", reset.UUID, "error", err)
+		return nil
+	}
+
+	if err := s.Repo.MarkPasswordResetQueued(publishCtx, reset.UUID, time.Now().UTC()); err != nil {
+		s.Logger.Warn("failed to mark password reset as queued", "password_reset_uuid", reset.UUID, "error", err)
 	}
 
 	return nil
@@ -107,14 +120,14 @@ func (s *PasswordResetService) allowedOrigin(origin string) *string {
 	return &origin
 }
 
-func (s *PasswordResetService) ResetPassword(token, newPassword, confirmation string) error {
+func (s *PasswordResetService) ResetPassword(ctx context.Context, token, newPassword, confirmation string) error {
 	if newPassword != confirmation {
 		return ErrPasswordMismatch
 	}
 
 	now := time.Now().UTC()
 
-	reset, err := s.Repo.GetValidPasswordReset(util.HashPasswordResetToken(token), now)
+	reset, err := s.Repo.GetValidPasswordReset(ctx, util.HashPasswordResetToken(token), now)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return ErrInvalidPasswordReset
 	}
@@ -127,7 +140,7 @@ func (s *PasswordResetService) ResetPassword(token, newPassword, confirmation st
 		return err
 	}
 
-	err = s.Repo.UsePasswordReset(reset, hash, now)
+	err = s.Repo.UsePasswordReset(ctx, reset, hash, now)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return ErrInvalidPasswordReset
 	}

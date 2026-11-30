@@ -4,6 +4,7 @@ import (
 	"backend/queue-worker/mailer"
 	"backend/queue-worker/repositories"
 	"backend/shared/models"
+	"backend/shared/resilience"
 	"backend/shared/util"
 	"context"
 	"errors"
@@ -26,22 +27,43 @@ var (
 
 type PasswordResetMailer interface {
 	Send(ctx context.Context, message mailer.Message) error
+	Available() bool
+	WaitUntilAvailable(ctx context.Context) error
 }
 
 type PasswordResetService struct {
 	Repo   *repositories.PasswordResetRepository
 	Mailer PasswordResetMailer
+	db     *resilience.Guard
 }
 
-func NewPasswordResetService(repo *repositories.PasswordResetRepository, mailer PasswordResetMailer) *PasswordResetService {
+func NewPasswordResetService(
+	repo *repositories.PasswordResetRepository,
+	mailer PasswordResetMailer,
+	db *resilience.Guard,
+) *PasswordResetService {
 	return &PasswordResetService{
 		Repo:   repo,
 		Mailer: mailer,
+		db:     db,
 	}
 }
 
+func (s *PasswordResetService) Ready() bool {
+	return s.db.Available() && s.Mailer.Available()
+}
+
+func (s *PasswordResetService) WaitUntilReady(ctx context.Context) error {
+	if err := s.db.WaitUntilAvailable(ctx); err != nil {
+		return err
+	}
+	return s.Mailer.WaitUntilAvailable(ctx)
+}
+
 func (s *PasswordResetService) SendPasswordReset(ctx context.Context, id uuid.UUID) (bool, error) {
-	reset, err := s.Repo.GetPasswordReset(id)
+	reset, err := resilience.Get(ctx, s.db, func(ctx context.Context) (models.PasswordReset, error) {
+		return s.Repo.GetPasswordReset(ctx, id)
+	})
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return false, ErrPasswordResetNotFound
 	}
@@ -58,7 +80,9 @@ func (s *PasswordResetService) SendPasswordReset(ctx context.Context, id uuid.UU
 
 	token, hash := util.NewPasswordResetToken()
 
-	err = s.Repo.SetPasswordResetToken(id, hash)
+	err = s.db.Run(ctx, func(ctx context.Context) error {
+		return s.Repo.SetPasswordResetToken(ctx, id, hash)
+	})
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return false, ErrPasswordResetExpired
 	}
@@ -70,7 +94,10 @@ func (s *PasswordResetService) SendPasswordReset(ctx context.Context, id uuid.UU
 		return false, err
 	}
 
-	if err := s.Repo.MarkPasswordResetSent(id, time.Now().UTC()); err != nil {
+	err = s.db.Run(ctx, func(ctx context.Context) error {
+		return s.Repo.MarkPasswordResetSent(ctx, id, time.Now().UTC())
+	})
+	if err != nil {
 		return true, fmt.Errorf("mark password reset as sent: %w", err)
 	}
 

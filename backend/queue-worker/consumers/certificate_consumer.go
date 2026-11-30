@@ -1,6 +1,7 @@
 package consumers
 
 import (
+	"backend/queue-worker/mailer"
 	"backend/queue-worker/services"
 	"backend/shared/queue"
 	"context"
@@ -34,10 +35,19 @@ func (consumer *CertificateConsumer) HandleCertificate(ctx context.Context, deli
 
 	logger := consumer.Logger.With("certificate_uuid", message.CertificateUUID)
 
-	sent, err := consumer.Service.SendCertificate(ctx, message.CertificateUUID)
+	sent, err := holdWhileDown(ctx, consumer.Service, logger, func(ctx context.Context) (bool, error) {
+		return consumer.Service.SendCertificate(ctx, message.CertificateUUID)
+	})
 	switch {
+	case ctx.Err() != nil:
+		_ = delivery.Nack(false, true) // shutting down, leave it for the next worker
+		return
 	case errors.Is(err, services.ErrCertificateNotFound):
 		logger.Warn("certificate no longer exists, dropping message")
+	case errors.Is(err, mailer.ErrPermanent):
+		logger.Error("certificate can never be delivered, dead-lettering it", "error", err)
+		_ = delivery.Reject(false)
+		return
 	case err != nil:
 		logger.Error("failed to send certificate, retrying",
 			"error", err, "delivery_count", delivery.Headers["x-delivery-count"], "delay", retryDelay)

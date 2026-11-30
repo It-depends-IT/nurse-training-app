@@ -2,6 +2,7 @@ package repositories
 
 import (
 	"backend/shared/models"
+	"context"
 	"time"
 
 	"github.com/google/uuid"
@@ -19,10 +20,10 @@ func NewPasswordResetRepository(db *gorm.DB) *PasswordResetRepository {
 	}
 }
 
-func (repo *PasswordResetRepository) HasPasswordResetSince(userId uuid.UUID, since time.Time) (bool, error) {
+func (repo *PasswordResetRepository) HasPasswordResetSince(ctx context.Context, userId uuid.UUID, since time.Time) (bool, error) {
 	var count int64
 
-	err := repo.DB.Model(&models.PasswordReset{}).
+	err := repo.DB.WithContext(ctx).Model(&models.PasswordReset{}).
 		Where("user_uuid = ?", userId).
 		Where("created > ?", since).
 		Count(&count).Error
@@ -30,14 +31,14 @@ func (repo *PasswordResetRepository) HasPasswordResetSince(userId uuid.UUID, sin
 	return count > 0, err
 }
 
-func (repo *PasswordResetRepository) CreatePasswordReset(reset *models.PasswordReset) error {
-	return repo.DB.Omit(clause.Associations).Create(reset).Error
+func (repo *PasswordResetRepository) CreatePasswordReset(ctx context.Context, reset *models.PasswordReset) error {
+	return repo.DB.WithContext(ctx).Omit(clause.Associations).Create(reset).Error
 }
 
-func (repo *PasswordResetRepository) GetValidPasswordReset(tokenHash string, now time.Time) (models.PasswordReset, error) {
+func (repo *PasswordResetRepository) GetValidPasswordReset(ctx context.Context, tokenHash string, now time.Time) (models.PasswordReset, error) {
 	var reset models.PasswordReset
 
-	err := repo.DB.Where("token_hash = ?", tokenHash).
+	err := repo.DB.WithContext(ctx).Where("token_hash = ?", tokenHash).
 		Where("used_at IS NULL").
 		Where("expires_at > ?", now).
 		First(&reset).Error
@@ -45,8 +46,8 @@ func (repo *PasswordResetRepository) GetValidPasswordReset(tokenHash string, now
 	return reset, err
 }
 
-func (repo *PasswordResetRepository) UsePasswordReset(reset models.PasswordReset, passwordHash string, usedAt time.Time) error {
-	return repo.DB.Transaction(func(tx *gorm.DB) error {
+func (repo *PasswordResetRepository) UsePasswordReset(ctx context.Context, reset models.PasswordReset, passwordHash string, usedAt time.Time) error {
+	return repo.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		res := tx.Model(&models.PasswordReset{}).
 			Where("uuid = ?", reset.UUID).
 			Where("used_at IS NULL").
@@ -87,4 +88,8 @@ func (repo *PasswordResetRepository) UsePasswordReset(reset models.PasswordReset
 
 		return nil
 	})
+}
+
+func (repo *PasswordResetRepository) MarkPasswordResetQueued(ctx context.Context, id uuid.UUID, queuedAt time.Time) error {
+	return repo.DB.WithContext(ctx).Model(&models.PasswordReset{}).Where("uuid = ?", id).Update("queued_at", queuedAt).Error
 }

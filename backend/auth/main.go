@@ -7,12 +7,15 @@ import (
 	"backend/shared/database"
 	"backend/shared/health"
 	"backend/shared/httpapi"
+	"backend/shared/httpserver"
 	"backend/shared/logging"
 	"backend/shared/queue"
 	"context"
+	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humagin"
@@ -40,7 +43,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	db, err := database.Connect(ctx, cfg.DatabaseURL, logger)
+	db, err := database.Connect(ctx, cfg.DatabaseURL, logger, database.ServiceOptions)
 	if err != nil {
 		logger.Error("failed to connect to database", "error", err)
 		os.Exit(1)
@@ -59,9 +62,12 @@ func main() {
 		os.Exit(1)
 	}
 
-	publisher := queue.NewPublisher(cfg.RabbitMQURL)
+	publisher := queue.NewPublisher(cfg.RabbitMQURL, logger)
 	defer publisher.Close()
-	if err := publisher.Connect(); err != nil {
+	connectCtx, cancelConnect := context.WithTimeout(ctx, 5*time.Second)
+	err = publisher.Connect(connectCtx)
+	cancelConnect()
+	if err != nil {
 		logger.Warn("failed to connect to rabbitmq, retrying on first publish", "error", err)
 	} else {
 		logger.Info("rabbitmq connection established")
@@ -77,9 +83,9 @@ func main() {
 		os.Exit(1)
 	}
 
-	r := newRouter(db, tokens, webAuthn, publisher)
+	r := newRouter(db, tokens, webAuthn, publisher, logger)
 
-	if err := r.Run(":" + cfg.Port); err != nil {
+	if err := httpserver.Run(ctx, cfg.Port, r, logger); err != nil {
 		logger.Error("failed to start server", "error", err)
 		os.Exit(1)
 	}
@@ -90,9 +96,9 @@ func newRouter(
 	tokens *authtoken.Manager,
 	webAuthn *webauthn.WebAuthn,
 	publisher *queue.Publisher,
+	logger *slog.Logger,
 ) *gin.Engine {
-	r := gin.New()
-	r.Use(gin.LoggerWithConfig(gin.LoggerConfig{SkipPaths: []string{health.Path}}), gin.Recovery())
+	r := httpserver.NewRouter()
 	r.GET(health.Path, gin.WrapH(health.Handler(map[string]health.Check{
 		"database": func(ctx context.Context) error { return database.Ping(ctx, db) },
 	})))
@@ -106,7 +112,7 @@ func newRouter(
 	routes.SessionRoutes(auth, db, tokens)
 	routes.RoleRoutes(auth, db, tokens)
 	routes.UserRoleRoutes(auth, db, tokens)
-	routes.PasswordResetRoutes(auth, db, publisher, webAuthn.Config.RPOrigins)
+	routes.PasswordResetRoutes(auth, db, publisher, webAuthn.Config.RPOrigins, logger)
 
 	return r
 }

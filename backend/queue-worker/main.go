@@ -9,6 +9,7 @@ import (
 	"backend/shared/database"
 	"backend/shared/logging"
 	"backend/shared/queue"
+	"backend/shared/resilience"
 	"backend/shared/storage"
 	"context"
 	"errors"
@@ -16,6 +17,7 @@ import (
 	"os/signal"
 	"sync"
 	"syscall"
+	"time"
 )
 
 const serviceName = "queue-worker"
@@ -35,7 +37,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	db, err := database.Connect(ctx, cfg.DatabaseURL, logger)
+	db, err := database.Connect(ctx, cfg.DatabaseURL, logger, database.ServiceOptions)
 	if err != nil {
 		logger.Error("failed to connect to database", "error", err)
 		os.Exit(1)
@@ -43,31 +45,42 @@ func main() {
 	defer database.Close(db)
 	logger.Info("database connection established")
 
-	mail, err := mailer.New(cfg.SMTP)
+	mail, err := mailer.New(cfg.SMTP, logger)
 	if err != nil {
 		logger.Error("failed to configure mailer", "error", err)
 		os.Exit(1)
 	}
 
-	files, err := storage.New(ctx, cfg.S3)
+	files, err := storage.New(ctx, cfg.S3, logger)
 	if err != nil {
 		logger.Error("failed to configure storage", "error", err)
 		os.Exit(1)
 	}
-	if err := files.EnsureBucket(ctx); err != nil {
+	err = resilience.RetryStartup(ctx, logger, "s3", time.Minute, files.EnsureBucket)
+	if err != nil {
 		logger.Warn("failed to ensure storage bucket exists", "bucket", files.Bucket, "error", err)
 	}
 
+	publisher := queue.NewPublisher(cfg.RabbitMQURL, logger)
+	defer publisher.Close()
+
+	databaseGuard := services.NewDatabaseGuard(logger)
+
 	certificateRepo := repositories.NewCertificateRepository(db)
-	certificateService := services.NewCertificateService(certificateRepo, files, mail)
+	certificateService := services.NewCertificateService(certificateRepo, files, mail, databaseGuard)
 	certificateConsumer := consumers.NewCertificateConsumer(certificateService, logger)
 
 	passwordResetRepo := repositories.NewPasswordResetRepository(db)
-	passwordResetService := services.NewPasswordResetService(passwordResetRepo, mail)
+	passwordResetService := services.NewPasswordResetService(passwordResetRepo, mail, databaseGuard)
 	passwordResetConsumer := consumers.NewPasswordResetConsumer(passwordResetService, logger)
+
+	reconciler := services.NewReconciler(logger)
+	services.Watch(reconciler, queue.CertificateQueue, services.CertificateOutbox{Repo: certificateRepo, Publisher: publisher})
+	services.Watch(reconciler, queue.PasswordResetQueue, services.PasswordResetOutbox{Repo: passwordResetRepo, Publisher: publisher})
 
 	// Each queue has its own consumer, so slow certificate PDFs don't delay password reset emails.
 	var workers sync.WaitGroup
+	workers.Go(func() { reconciler.Run(ctx) })
 	workers.Go(func() {
 		queue.Consume(ctx, cfg.RabbitMQURL, queue.CertificateQueue, certificateConsumer.HandleCertificate, logger)
 	})

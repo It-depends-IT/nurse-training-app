@@ -39,7 +39,8 @@ func CertificateRoutes(api huma.API, db *gorm.DB, publisher services.Certificate
 		Method:      http.MethodGet,
 		Path:        "/{certificateId}/download",
 		Summary:     "Download a certificate as PDF",
-		Description: "Responds with 409 while the certificate is still being generated.",
+		Description: "Responds with 409 while the certificate is still being generated, " +
+			"and with 503 while file storage is unavailable.",
 		Responses: map[string]*huma.Response{
 			"200": {
 				Description: "The certificate PDF",
@@ -48,7 +49,7 @@ func CertificateRoutes(api huma.API, db *gorm.DB, publisher services.Certificate
 				},
 			},
 		},
-		Errors: []int{http.StatusNotFound, http.StatusConflict},
+		Errors: []int{http.StatusNotFound, http.StatusConflict, http.StatusServiceUnavailable},
 	}, certificateController.DownloadCertificate)
 }
 

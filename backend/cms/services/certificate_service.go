@@ -77,7 +77,11 @@ func (s *CertificateService) issue(userId uuid.UUID, moduleId uuid.UUID) (bool, 
 		ModuleUUID:      moduleId,
 	})
 	if err != nil {
-		return true, fmt.Errorf("queue certificate %s: %w", certificate.UUID, err)
+		return true, fmt.Errorf("queue certificate %s, deferred to the reconciler: %w", certificate.UUID, err)
+	}
+
+	if err := s.Repo.MarkCertificateQueued(certificate.UUID, time.Now().UTC()); err != nil {
+		return true, fmt.Errorf("mark certificate %s as queued: %w", certificate.UUID, err)
 	}
 
 	return true, nil

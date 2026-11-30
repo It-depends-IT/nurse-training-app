@@ -2,11 +2,14 @@ package storage
 
 import (
 	"backend/shared/config"
+	"backend/shared/resilience"
 	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
@@ -17,12 +20,20 @@ import (
 
 var ErrNotFound = errors.New("object not found")
 
+var storagePolicy = resilience.Options{
+	Timeout:          20 * time.Second,
+	FailureThreshold: 5,
+	OpenDelay:        30 * time.Second,
+	IsFailure:        func(err error) bool { return !errors.Is(err, ErrNotFound) },
+}
+
 type Storage struct {
 	Client *s3.Client
 	Bucket string
+	guard  *resilience.Guard
 }
 
-func New(ctx context.Context, cfg config.S3Config) (*Storage, error) {
+func New(ctx context.Context, cfg config.S3Config, logger *slog.Logger) (*Storage, error) {
 	if cfg.Bucket == "" {
 		return nil, errors.New("S3_BUCKET is not set")
 	}
@@ -51,6 +62,7 @@ func New(ctx context.Context, cfg config.S3Config) (*Storage, error) {
 	return &Storage{
 		Client: client,
 		Bucket: cfg.Bucket,
+		guard:  resilience.NewGuard("s3", logger, storagePolicy),
 	}, nil
 }
 
@@ -72,7 +84,21 @@ func (s *Storage) EnsureBucket(ctx context.Context) error {
 	return nil
 }
 
+func (s *Storage) Available() bool {
+	return s.guard.Available()
+}
+
+func (s *Storage) WaitUntilAvailable(ctx context.Context) error {
+	return s.guard.WaitUntilAvailable(ctx)
+}
+
 func (s *Storage) Put(ctx context.Context, key string, contentType string, data []byte) error {
+	return s.guard.Run(ctx, func(ctx context.Context) error {
+		return s.put(ctx, key, contentType, data)
+	})
+}
+
+func (s *Storage) put(ctx context.Context, key string, contentType string, data []byte) error {
 	_, err := s.Client.PutObject(ctx, &s3.PutObjectInput{
 		Bucket:        aws.String(s.Bucket),
 		Key:           aws.String(key),
@@ -88,6 +114,12 @@ func (s *Storage) Put(ctx context.Context, key string, contentType string, data 
 }
 
 func (s *Storage) Get(ctx context.Context, key string) ([]byte, error) {
+	return resilience.Get(ctx, s.guard, func(ctx context.Context) ([]byte, error) {
+		return s.get(ctx, key)
+	})
+}
+
+func (s *Storage) get(ctx context.Context, key string) ([]byte, error) {
 	object, err := s.Client.GetObject(ctx, &s3.GetObjectInput{
 		Bucket: aws.String(s.Bucket),
 		Key:    aws.String(key),

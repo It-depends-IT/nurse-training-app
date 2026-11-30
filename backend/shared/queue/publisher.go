@@ -1,35 +1,64 @@
 package queue
 
 import (
+	"backend/shared/resilience"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"sync"
+	"log/slog"
 	"time"
 
 	amqp "github.com/rabbitmq/amqp091-go"
 )
 
-type Publisher struct {
-	url string
+var publishPolicy = resilience.Options{
+	Timeout:          2 * time.Second,
+	MaxRetries:       2,
+	Backoff:          100 * time.Millisecond,
+	MaxBackoff:       500 * time.Millisecond,
+	FailureThreshold: 3,
+	OpenDelay:        15 * time.Second,
+	IsFailure:        func(err error) bool { return !errors.Is(err, errNotAccepted) },
+}
 
-	mu   sync.Mutex
+var errNotAccepted = errors.New("broker did not accept the message")
+
+type Publisher struct {
+	url   string
+	guard *resilience.Guard
+
+	lock chan struct{}
 	conn *amqp.Connection
 	ch   *amqp.Channel
 }
 
-func NewPublisher(url string) *Publisher {
+func NewPublisher(url string, logger *slog.Logger) *Publisher {
 	return &Publisher{
-		url: url,
+		url:   url,
+		guard: resilience.NewGuard("rabbitmq", logger, publishPolicy),
+		lock:  make(chan struct{}, 1),
 	}
 }
 
-func (p *Publisher) Connect() error {
-	p.mu.Lock()
-	defer p.mu.Unlock()
+func (p *Publisher) acquire(ctx context.Context) error {
+	select {
+	case p.lock <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
 
-	_, err := p.channel()
+func (p *Publisher) release() { <-p.lock }
+
+func (p *Publisher) Connect(ctx context.Context) error {
+	if err := p.acquire(ctx); err != nil {
+		return err
+	}
+	defer p.release()
+
+	_, err := p.channel(ctx)
 	return err
 }
 
@@ -47,10 +76,18 @@ func (p *Publisher) publishJSON(ctx context.Context, queue string, messageId str
 		return fmt.Errorf("encode message: %w", err)
 	}
 
-	p.mu.Lock()
-	defer p.mu.Unlock()
+	return p.guard.Run(ctx, func(ctx context.Context) error {
+		return p.publish(ctx, queue, messageId, body)
+	})
+}
 
-	ch, err := p.channel()
+func (p *Publisher) publish(ctx context.Context, queue string, messageId string, body []byte) error {
+	if err := p.acquire(ctx); err != nil {
+		return err
+	}
+	defer p.release()
+
+	ch, err := p.channel(ctx)
 	if err != nil {
 		return err
 	}
@@ -73,19 +110,19 @@ func (p *Publisher) publishJSON(ctx context.Context, queue string, messageId str
 		return fmt.Errorf("wait for confirmation from %s: %w", queue, err)
 	}
 	if !acked {
-		return fmt.Errorf("publish to %s: broker did not accept the message", queue)
+		return fmt.Errorf("publish to %s: %w", queue, errNotAccepted)
 	}
 
 	return nil
 }
 
-func (p *Publisher) channel() (*amqp.Channel, error) {
+func (p *Publisher) channel(ctx context.Context) (*amqp.Channel, error) {
 	if p.ch != nil && !p.ch.IsClosed() {
 		return p.ch, nil
 	}
 	p.reset()
 
-	conn, err := amqp.Dial(p.url)
+	conn, err := dial(ctx, p.url)
 	if err != nil {
 		return nil, fmt.Errorf("connect to rabbitmq: %w", err)
 	}
@@ -98,7 +135,7 @@ func (p *Publisher) channel() (*amqp.Channel, error) {
 		err = declare(ch)
 	}
 	if err != nil {
-		_ = conn.Close()
+		closeConn(conn)
 		return nil, fmt.Errorf("open rabbitmq channel: %w", err)
 	}
 
@@ -109,20 +146,20 @@ func (p *Publisher) channel() (*amqp.Channel, error) {
 
 func (p *Publisher) reset() {
 	if p.conn != nil {
-		_ = p.conn.Close()
+		closeConn(p.conn)
 	}
 	p.conn = nil
 	p.ch = nil
 }
 
 func (p *Publisher) Close() error {
-	p.mu.Lock()
-	defer p.mu.Unlock()
+	p.lock <- struct{}{}
+	defer p.release()
 
 	if p.conn == nil {
 		return nil
 	}
-	err := p.conn.Close()
+	err := p.conn.CloseDeadline(time.Now().Add(closeTimeout))
 	p.conn = nil
 	p.ch = nil
 	if errors.Is(err, amqp.ErrClosed) {
