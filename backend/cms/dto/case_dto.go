@@ -38,13 +38,13 @@ func (in CaseDto) ToModel(id uuid.UUID) models.Case {
 func (in CaseDto) ToModelComplete(id uuid.UUID, module *models.Module, startQuestion *models.Question) models.Case {
 	return models.Case{
 		UUID:               id,
-		ModuleUUID:         in.ModuleUUID,
+		ModuleUUID:         module.UUID,
 		Name:               in.Name,
 		Description:        in.Description,
 		Type:               in.Type,
 		BackgroundText:     in.BackgroundText,
 		EstimatedStudyTime: in.EstimatedStudyTime,
-		StartQuestionUUID:  in.StartQuestionUUID,
+		StartQuestionUUID:  startQuestion.UUID,
 		SortIndex:          in.SortIndex,
 		Module:             module,
 		StartQuestion:      startQuestion,
