@@ -36,15 +36,28 @@ func (in CaseDto) ToModel(id uuid.UUID) models.Case {
 }
 
 func (in CaseDto) ToModelComplete(id uuid.UUID, module *models.Module, startQuestion *models.Question) models.Case {
+	mUUID := in.ModuleUUID
+	if module != nil {
+		mUUID = module.UUID
+	}
+
+	var startQuestionUUID *uuid.UUID
+	if startQuestion != nil {
+		val := startQuestion.UUID
+		startQuestionUUID = &val
+	} else {
+		startQuestionUUID = in.StartQuestionUUID
+	}
+
 	return models.Case{
 		UUID:               id,
-		ModuleUUID:         module.UUID,
+		ModuleUUID:         mUUID,
 		Name:               in.Name,
 		Description:        in.Description,
 		Type:               in.Type,
 		BackgroundText:     in.BackgroundText,
 		EstimatedStudyTime: in.EstimatedStudyTime,
-		StartQuestionUUID:  startQuestion.UUID,
+		StartQuestionUUID:  startQuestionUUID,
 		SortIndex:          in.SortIndex,
 		Module:             module,
 		StartQuestion:      startQuestion,

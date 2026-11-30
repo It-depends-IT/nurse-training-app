@@ -36,10 +36,7 @@ func (ctrl *UserDepartmentController) GetUserDepartmentByID(ctx context.Context,
 }
 
 func (ctrl *UserDepartmentController) PostUserDepartment(ctx context.Context, in *BodyInput[dto.UserDepartmentInput]) (*Output[models.UserDepartment], error) {
-	department := models.UserDepartment{
-		UserUUID:       in.Body.UserUUID,
-		DepartmentUUID: in.Body.DepartmentUUID,
-	}
+	department := in.Body.ToModel(uuid.Nil)
 
 	if err := ctrl.Service.CreateUserDepartment(permissions(ctx), &department); err != nil {
 		return nil, dbError(err, "user department")

@@ -15,6 +15,13 @@ type UserDepartmentInput struct {
 	DepartmentUUID uuid.UUID `json:"department_uuid"`
 }
 
+func (in UserDepartmentInput) ToModel(id uuid.UUID) models.UserDepartment {
+	return models.UserDepartment{
+		UserUUID:       in.UserUUID,
+		DepartmentUUID: in.DepartmentUUID,
+	}
+}
+
 type UserDepartmentDto struct {
 	UserID         uuid.UUID `json:"user_id"`
 	DepartmentUUID uuid.UUID `json:"department_uuid"`
