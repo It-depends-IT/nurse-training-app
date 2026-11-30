@@ -3,6 +3,7 @@ package controllers
 import (
 	"backend/courses/services"
 	"backend/shared/httpapi"
+	"backend/shared/resilience"
 	"context"
 	"errors"
 
@@ -40,6 +41,10 @@ func apiError(err error, resource string) error {
 		return huma.Error409Conflict(err.Error())
 	case errors.Is(err, services.ErrOptionNotFound):
 		return huma.Error422UnprocessableEntity(err.Error())
+	case errors.Is(err, resilience.ErrUnavailable),
+		errors.Is(err, resilience.ErrTimeout),
+		errors.Is(err, context.DeadlineExceeded):
+		return huma.Error503ServiceUnavailable("a dependency is temporarily unavailable, try again later")
 	default:
 		return huma.Error500InternalServerError("internal server error")
 	}

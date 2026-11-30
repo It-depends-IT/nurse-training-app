@@ -1,18 +1,58 @@
 package database
 
 import (
+	"backend/shared/resilience"
 	"context"
+	"fmt"
 	"log/slog"
+	"strconv"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/stdlib"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	gormlogger "gorm.io/gorm/logger"
 )
 
-func Connect(ctx context.Context, url string, logger *slog.Logger) (*gorm.DB, error) {
-	db, err := gorm.Open(postgres.Open(url), &gorm.Config{
-		TranslateError: true,
+type Options struct {
+	StatementTimeout         time.Duration
+	LockTimeout              time.Duration
+	IdleInTransactionTimeout time.Duration
+	ConnectTimeout           time.Duration
+	StartupTimeout           time.Duration
+}
+
+var ServiceOptions = Options{
+	StatementTimeout:         15 * time.Second,
+	LockTimeout:              5 * time.Second,
+	IdleInTransactionTimeout: 60 * time.Second,
+	ConnectTimeout:           5 * time.Second,
+	StartupTimeout:           2 * time.Minute,
+}
+
+var MigrationOptions = Options{
+	LockTimeout:    time.Minute,
+	ConnectTimeout: 5 * time.Second,
+	StartupTimeout: 2 * time.Minute,
+}
+
+func Connect(ctx context.Context, url string, logger *slog.Logger, opts Options) (*gorm.DB, error) {
+	connConfig, err := pgx.ParseConfig(url)
+	if err != nil {
+		return nil, fmt.Errorf("parse database url: %w", err)
+	}
+	applyOptions(connConfig, opts)
+
+	sqlDB := stdlib.OpenDB(*connConfig)
+	sqlDB.SetMaxOpenConns(10)
+	sqlDB.SetMaxIdleConns(5)
+	sqlDB.SetConnMaxLifetime(time.Hour)
+	sqlDB.SetConnMaxIdleTime(5 * time.Minute)
+
+	db, err := gorm.Open(postgres.New(postgres.Config{Conn: sqlDB}), &gorm.Config{
+		TranslateError:       true,
+		DisableAutomaticPing: true,
 		Logger: gormlogger.NewSlogLogger(logger, gormlogger.Config{
 			SlowThreshold:             200 * time.Millisecond,
 			LogLevel:                  gormlogger.Warn,
@@ -20,26 +60,39 @@ func Connect(ctx context.Context, url string, logger *slog.Logger) (*gorm.DB, er
 		}),
 	})
 	if err != nil {
+		_ = sqlDB.Close()
 		return nil, err
 	}
 
-	sqlDB, err := db.DB()
+	err = resilience.RetryStartup(ctx, logger, "database", opts.StartupTimeout, func(ctx context.Context) error {
+		pingCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		return sqlDB.PingContext(pingCtx)
+	})
 	if err != nil {
-		return nil, err
-	}
-	sqlDB.SetMaxOpenConns(10)
-	sqlDB.SetMaxIdleConns(5)
-	sqlDB.SetConnMaxLifetime(time.Hour)
-
-	pingCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-
-	if err := sqlDB.PingContext(pingCtx); err != nil {
 		_ = sqlDB.Close()
 		return nil, err
 	}
 
 	return db, nil
+}
+
+func applyOptions(config *pgx.ConnConfig, opts Options) {
+	if config.ConnectTimeout == 0 {
+		config.ConnectTimeout = opts.ConnectTimeout
+	}
+
+	params := map[string]time.Duration{
+		"statement_timeout":                   opts.StatementTimeout,
+		"lock_timeout":                        opts.LockTimeout,
+		"idle_in_transaction_session_timeout": opts.IdleInTransactionTimeout,
+	}
+	for name, value := range params {
+		if _, set := config.RuntimeParams[name]; set || value <= 0 {
+			continue
+		}
+		config.RuntimeParams[name] = strconv.FormatInt(value.Milliseconds(), 10)
+	}
 }
 
 func Close(db *gorm.DB) error {

@@ -3,6 +3,7 @@ package repositories
 import (
 	"backend/shared/models"
 	"backend/shared/models/enums"
+	"time"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -59,4 +60,8 @@ func (repo *CertificateRepository) CreateCertificate(certificate *models.ModuleC
 	}).Create(certificate)
 
 	return res.RowsAffected == 1, res.Error
+}
+
+func (repo *CertificateRepository) MarkCertificateQueued(id uuid.UUID, queuedAt time.Time) error {
+	return repo.DB.Model(&models.ModuleCertificate{}).Where("uuid = ?", id).Update("queued_at", queuedAt).Error
 }

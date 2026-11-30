@@ -9,12 +9,15 @@ import (
 	"backend/shared/database"
 	"backend/shared/logging"
 	"backend/shared/queue"
+	"backend/shared/resilience"
 	"backend/shared/storage"
 	"context"
 	"errors"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
+	"time"
 )
 
 const serviceName = "queue-worker"
@@ -34,7 +37,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	db, err := database.Connect(ctx, cfg.DatabaseURL, logger)
+	db, err := database.Connect(ctx, cfg.DatabaseURL, logger, database.ServiceOptions)
 	if err != nil {
 		logger.Error("failed to connect to database", "error", err)
 		os.Exit(1)
@@ -42,26 +45,36 @@ func main() {
 	defer database.Close(db)
 	logger.Info("database connection established")
 
-	mail, err := mailer.New(cfg.SMTP)
+	mail, err := mailer.New(cfg.SMTP, logger)
 	if err != nil {
 		logger.Error("failed to configure mailer", "error", err)
 		os.Exit(1)
 	}
 
-	files, err := storage.New(ctx, cfg.S3)
+	files, err := storage.New(ctx, cfg.S3, logger)
 	if err != nil {
 		logger.Error("failed to configure storage", "error", err)
 		os.Exit(1)
 	}
-	if err := files.EnsureBucket(ctx); err != nil {
+	err = resilience.RetryStartup(ctx, logger, "s3", time.Minute, files.EnsureBucket)
+	if err != nil {
 		logger.Warn("failed to ensure storage bucket exists", "bucket", files.Bucket, "error", err)
 	}
 
-	certificateRepo := repositories.NewCertificateRepository(db)
-	certificateService := services.NewCertificateService(certificateRepo, files, mail)
-	certificateConsumer := consumers.NewCertificateConsumer(certificateService, logger)
+	publisher := queue.NewPublisher(cfg.RabbitMQURL, logger)
+	defer publisher.Close()
 
-	queue.Consume(ctx, cfg.RabbitMQURL, queue.CertificateQueue, certificateConsumer.HandleCertificate, logger)
+	certificateRepo := repositories.NewCertificateRepository(db)
+	certificateService := services.NewCertificateService(certificateRepo, files, mail, logger)
+	certificateConsumer := consumers.NewCertificateConsumer(certificateService, logger)
+	certificateReconciler := services.NewCertificateReconciler(certificateRepo, publisher, logger)
+
+	var wg sync.WaitGroup
+	wg.Go(func() { certificateReconciler.Run(ctx) })
+	wg.Go(func() {
+		queue.Consume(ctx, cfg.RabbitMQURL, queue.CertificateQueue, certificateConsumer.HandleCertificate, logger)
+	})
+	wg.Wait()
 
 	logger.Info("queue worker stopped")
 }

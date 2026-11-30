@@ -353,12 +353,14 @@ import (
 1. Create a logger with `logging.New(serviceName)`, where `serviceName` is a package-level `const`.
 2. Load configuration with `config.Load()` and validate the variables only this service needs.
 3. Create a cancellable context with `signal.NotifyContext` for `SIGINT`/`SIGTERM`.
-4. Connect to the database with `database.Connect` and `defer database.Close(db)`.
+4. Connect to the database with `database.Connect(ctx, url, logger, database.ServiceOptions)` and `defer database.Close(db)`. It waits for the database with backoff; `db-manager` uses `database.MigrationOptions`.
 5. Create the remaining dependencies: `authtoken.NewManager`, queue publisher, storage, mailer, WebAuthn.
-6. Build the router in `newRouter(...)`: create the Gin engine, the Huma API with `humagin.New(r, httpapi.Config(title, version, description, "/api/<service>"))`, a `huma.NewGroup(api, "/api/<service>")` (with `httpapi.RequireAuth` when the whole service is protected), and call each `<Resource>Routes` function.
-7. Start the server on `":" + cfg.Port`.
+6. Build the router in `newRouter(...)`: create the Gin engine with `httpserver.NewRouter()` (logging, recovery, request deadline and `/livez`), register the readiness check on `health.Path`, the Huma API with `humagin.New(r, httpapi.Config(title, version, description, "/api/<service>"))`, a `huma.NewGroup(api, "/api/<service>")` (with `httpapi.RequireAuth` when the whole service is protected), and call each `<Resource>Routes` function.
+7. Start the server with `httpserver.Run(ctx, cfg.Port, r, logger)`, which applies server timeouts and drains in-flight requests on shutdown. Never use `r.Run`.
 
 Startup failures are logged with the structured logger (`logger.Error("failed to ...", "error", err)`) followed by `os.Exit(1)`. Optional infrastructure that can recover later (the RabbitMQ publisher reconnects on first publish) logs a `Warn` and continues.
+
+Health endpoints: `/livez` only says the process is running and is the liveness probe; `/healthz` checks the dependencies the service cannot work without (only the database) and is the readiness probe and the HAProxy health check. Don't add optional dependencies such as RabbitMQ to `/healthz`: the service still works without them.
 
 Every API is served under `/api/<service>`, which is how HAProxy routes requests. Each service exposes its OpenAPI spec at `/api/<service>/openapi.json` (and `openapi-3.0.json`); the `docs` service combines them into one Swagger UI at `/api/docs`.
 
@@ -471,12 +473,13 @@ Work that shouldn't block a request, such as sending email, goes through RabbitM
 
 - Queues, their arguments and message types are declared once in `backend/shared/queue`. Publishers and consumers both declare the topology, so neither depends on the other starting first. Queues are durable quorum queues; messages are persistent and published with confirms.
 - Messages are JSON and carry IDs, not data: the worker loads the current state from the database.
-- Publishing happens after the database write has committed, with a timeout (`publishTimeout`).
+- Publishing happens after the database write has committed, with a timeout (`publishTimeout`). A failed publish must never lose work: record in the database whether the message was accepted (e.g. `module_certificates.queued_at`) so the worker's reconciler can queue it again.
 - Handlers must be idempotent, because a message can be delivered more than once. Record progress in the database (e.g. `module_certificates.sent_at`) and skip work that is already done.
 - The worker mirrors the HTTP layering with `consumers/` in place of controllers: a consumer decodes the message, calls a service and then:
   - acks on success, or when the record no longer exists;
+  - holds the message while a dependency's circuit breaker is open (up to `maxHold`), so an outage doesn't use up deliveries;
   - requeues after `retryDelay` on other errors (likely transient);
-  - rejects malformed messages without requeueing.
+  - rejects malformed messages and permanent failures (`mailer.ErrPermanent`) without requeueing.
 
   A message that is delivered 5 times is dead-lettered to `<queue>.dead`.
 
@@ -485,9 +488,20 @@ Work that shouldn't block a request, such as sending email, goes through RabbitM
 ### Module certificates
 
 1. A module has `certificate_enabled` (CMS: `PUT /modules/{id}`). Enabling it only affects users who complete the module from then on, unless the request sets `issue_existing_certificates`: then `cms` also issues certificates (steps 2–3) to users who already completed it.
-2. A case is `COMPLETED` when it was passed and `FAILED` when a wrong answer ended it; a failed case is retried by starting it again. When a user completes the last case of such a module, `courses` creates a `module_certificates` row (at most one per user and module) and publishes a `CertificateMessage` to the `certificates` queue.
+2. A case is `COMPLETED` when it was passed and `FAILED` when a wrong answer ended it; a failed case is retried by starting it again. When a user completes the last case of such a module, `courses` creates a `module_certificates` row (at most one per user and module), publishes a `CertificateMessage` to the `certificates` queue and sets `queued_at`. If publishing fails, the certificate reconciler in `queue-worker` queues it later (see [resilience.md](./resilience.md)).
 3. `queue-worker` renders the PDF (in Dutch), stores it in S3, links it as the certificate's asset, emails it to the user and sets `sent_at`.
 4. Users list their certificates through `GET /api/courses/certificates` and download the PDF through `GET /api/courses/certificates/{certificateId}/download`, which responds `409` while the PDF is still being generated.
+
+## Resilience
+
+Calls to anything outside the process go through `backend/shared/resilience` (failsafe-go), see [ADR-009](./ADR/ADR-009.md) and [resilience.md](./resilience.md).
+
+- Give each external dependency one `resilience.Guard`, created next to its client (`queue.Publisher`, `storage.Storage`, `mailer.Mailer`), with its options in a package-level `var <name>Policy = resilience.Options{...}`.
+- Set `IsFailure` so answers from a healthy dependency (not found, permanent rejections) neither trip the breaker nor get retried.
+- Pass the guard's context to the call: `guard.Run(ctx, func(ctx context.Context) error { ... })`. A call that ignores the context isn't bounded by the timeout.
+- Don't stack retries: if the client already retries (the AWS SDK does), leave `MaxRetries` at 0.
+- Map `resilience.ErrUnavailable` and `resilience.ErrTimeout` to `503` in controllers.
+- Retry only idempotent work, or make it idempotent first.
 
 ## Checklist: adding a new resource
 

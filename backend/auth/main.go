@@ -7,6 +7,7 @@ import (
 	"backend/shared/database"
 	"backend/shared/health"
 	"backend/shared/httpapi"
+	"backend/shared/httpserver"
 	"backend/shared/logging"
 	"context"
 	"os"
@@ -39,7 +40,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	db, err := database.Connect(ctx, cfg.DatabaseURL, logger)
+	db, err := database.Connect(ctx, cfg.DatabaseURL, logger, database.ServiceOptions)
 	if err != nil {
 		logger.Error("failed to connect to database", "error", err)
 		os.Exit(1)
@@ -65,15 +66,14 @@ func main() {
 
 	r := newRouter(db, tokens, webAuthn)
 
-	if err := r.Run(":" + cfg.Port); err != nil {
+	if err := httpserver.Run(ctx, cfg.Port, r, logger); err != nil {
 		logger.Error("failed to start server", "error", err)
 		os.Exit(1)
 	}
 }
 
 func newRouter(db *gorm.DB, tokens *authtoken.Manager, webAuthn *webauthn.WebAuthn) *gin.Engine {
-	r := gin.New()
-	r.Use(gin.LoggerWithConfig(gin.LoggerConfig{SkipPaths: []string{health.Path}}), gin.Recovery())
+	r := httpserver.NewRouter()
 	r.GET(health.Path, gin.WrapH(health.Handler(map[string]health.Check{
 		"database": func(ctx context.Context) error { return database.Ping(ctx, db) },
 	})))
