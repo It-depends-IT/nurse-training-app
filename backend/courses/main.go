@@ -91,7 +91,7 @@ func newRouter(
 	files *storage.Storage,
 	logger *slog.Logger,
 ) *gin.Engine {
-	r := httpserver.NewRouter()
+	r := httpserver.NewRouter(logger)
 	r.GET(health.Path, gin.WrapH(health.Handler(map[string]health.Check{
 		"database": func(ctx context.Context) error { return database.Ping(ctx, db) },
 	})))

@@ -5,6 +5,7 @@ import (
 	"backend/shared/httpserver"
 	"backend/shared/logging"
 	"context"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
@@ -45,7 +46,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	r := newRouter(NewAggregator(upstreams, cacheTTL, logger))
+	r := newRouter(NewAggregator(upstreams, cacheTTL, logger), logger)
 
 	if err := httpserver.Run(ctx, port, r, logger); err != nil {
 		logger.Error("failed to start server", "error", err)
@@ -53,8 +54,8 @@ func main() {
 	}
 }
 
-func newRouter(agg *Aggregator) *gin.Engine {
-	r := httpserver.NewRouter()
+func newRouter(agg *Aggregator, logger *slog.Logger) *gin.Engine {
+	r := httpserver.NewRouter(logger)
 	r.GET(health.Path, gin.WrapH(health.Handler(nil)))
 
 	r.GET("/", func(c *gin.Context) { c.Redirect(http.StatusFound, "/api/docs") })
