@@ -4,9 +4,11 @@ import (
 	"backend/shared/health"
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
+	"runtime/debug"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -62,15 +64,27 @@ func Run(ctx context.Context, port string, handler http.Handler, logger *slog.Lo
 	return nil
 }
 
-func NewRouter() *gin.Engine {
+func NewRouter(logger *slog.Logger) *gin.Engine {
+	gin.SetMode(gin.ReleaseMode)
 	r := gin.New()
 	r.Use(
-		gin.LoggerWithConfig(gin.LoggerConfig{SkipPaths: health.Paths}),
-		gin.Recovery(),
+		Recovery(logger),
 		Timeout(RequestTimeout),
 	)
 	r.GET(health.LivePath, gin.WrapH(health.LiveHandler()))
 	return r
+}
+
+func Recovery(logger *slog.Logger) gin.HandlerFunc {
+	return gin.CustomRecoveryWithWriter(io.Discard, func(c *gin.Context, err any) {
+		logger.ErrorContext(c.Request.Context(), "panic recovered",
+			"error", err,
+			"method", c.Request.Method,
+			"path", c.Request.URL.Path,
+			"stack", string(debug.Stack()),
+		)
+		c.AbortWithStatus(http.StatusInternalServerError)
+	})
 }
 
 func Timeout(timeout time.Duration) gin.HandlerFunc {
