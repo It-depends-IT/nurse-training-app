@@ -24,7 +24,7 @@ function TraineeShell() {
       subtitle='Oefenen'
       homeTo='/'
       links={[
-        { to: '/', label: 'Modules', end: true },
+        { to: '/', label: 'Modules', end: true, match: ['/modules'] },
         { to: '/certificates', label: 'Certificaten' },
         { to: '/account', label: 'Mijn account' },
         ...(canAdministrate(user) ? [{ to: '/admin', label: 'Administratie' }] : []),
@@ -36,10 +36,11 @@ function TraineeShell() {
 function AdminShell() {
   return (
     <AppShell
-      title='Dashboard'
+      title='Kraamafdeling Oefenen'
       subtitle='Administratie'
       homeTo='/admin'
       links={[
+        { to: '/admin', label: 'Dashboard', end: true },
         { to: '/admin/modules', label: 'Modules' },
         { to: '/admin/accounts', label: 'Accounts' },
         { to: '/admin/organisation', label: 'Organisatie' },

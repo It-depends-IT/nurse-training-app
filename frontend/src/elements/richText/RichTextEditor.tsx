@@ -29,9 +29,18 @@ function escapeHtml(text: string) {
   return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 }
 
-export default function RichTextEditor({ label, value, onChange, tone = 'default', minHeight = 200 }: RichTextEditorProps) {
+export default function RichTextEditor({
+  label,
+  value,
+  onChange,
+  tone = 'default',
+  minHeight = 200,
+}: RichTextEditorProps) {
   const editor = useEditor({
-    extensions: [StarterKit.configure({ link: false, heading: { levels: [2, 3] } }), Link.configure({ openOnClick: false })],
+    extensions: [
+      StarterKit.configure({ link: false, heading: { levels: [2, 3] } }),
+      Link.configure({ openOnClick: false }),
+    ],
     content: toEditorContent(value),
     immediatelyRender: true,
     shouldRerenderOnTransaction: false,
@@ -52,7 +61,9 @@ export default function RichTextEditor({ label, value, onChange, tone = 'default
     <MantineRichTextEditor
       editor={editor}
       styles={{
-        root: { borderColor: 'var(--color-border-default)', borderRadius: 'var(--radius-l)', overflow: 'hidden' },
+        // `clip`, not `hidden`: `hidden` makes the root a scroll container, so the sticky toolbar's offset would be
+        // measured from the editor's own top and the toolbar would cover the text instead of sticking under the header
+        root: { borderColor: 'var(--color-border-default)', borderRadius: 'var(--radius-l)', overflow: 'clip' },
         content: {
           backgroundColor: tone === 'hero' ? 'var(--color-brand-hero)' : 'var(--color-surface-card)',
           minHeight,

@@ -1,6 +1,6 @@
 import { Burger, Drawer, Stack } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
-import { Link, NavLink } from 'react-router';
+import { Link, NavLink, useLocation } from 'react-router';
 import ReadingSettingsMenu from '@/elements/layout/ReadingSettingsMenu.tsx';
 import UmcgLogo from '@/elements/layout/UmcgLogo.tsx';
 import { useAuth } from '@/providers/AuthProvider.tsx';
@@ -12,6 +12,8 @@ export interface HeaderLink {
   label: string;
   /** Only highlight the link on its own path, not on sub-paths. */
   end?: boolean;
+  /** Other path prefixes that belong to this link, e.g. `/modules` for the "Modules" overview at `/`. */
+  match?: string[];
 }
 
 interface AppHeaderProps {
@@ -26,12 +28,24 @@ export default function AppHeader({ title, subtitle, homeTo, links }: AppHeaderP
   const { logout } = useAuth();
   const [menuOpened, menu] = useDisclosure(false);
   const pageTitle = useHeaderTitleStore((state) => state.title);
+  const { pathname } = useLocation();
 
-  const navigation = links.map((link) => (
-    <NavLink key={link.to} to={link.to} end={link.end} className={classes.link} onClick={menu.close}>
-      {link.label}
-    </NavLink>
-  ));
+  const navigation = links.map((link) => {
+    // A section that lives under another path than its link (the modules at `/modules/…`, linked from `/`)
+    if (link.match?.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`))) {
+      return (
+        <Link key={link.to} to={link.to} className={`${classes.link} active`} aria-current='page' onClick={menu.close}>
+          {link.label}
+        </Link>
+      );
+    }
+
+    return (
+      <NavLink key={link.to} to={link.to} end={link.end} className={classes.link} onClick={menu.close}>
+        {link.label}
+      </NavLink>
+    );
+  });
 
   return (
     <header className={classes.header}>

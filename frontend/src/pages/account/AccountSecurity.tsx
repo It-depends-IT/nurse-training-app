@@ -17,6 +17,7 @@ import PageHeader from '@/elements/layout/PageHeader.tsx';
 import { confirm } from '@/lib/confirm.ts';
 import { formatDateTime } from '@/lib/format/date.ts';
 import { fullName, USER_STATUS_LABELS } from '@/lib/format/labels.ts';
+import { describeUserAgent } from '@/lib/format/userAgent.ts';
 import { notify } from '@/lib/notify.ts';
 import { queryKeys } from '@/lib/queryKeys.ts';
 import { useAuth, useCurrentUser } from '@/providers/AuthProvider.tsx';
@@ -123,13 +124,28 @@ function TwoFactorCard() {
   );
 }
 
-function CodeInput({ value, onChange, error }: { value: string; onChange: (code: string) => void; error: string | null }) {
+function CodeInput({
+  value,
+  onChange,
+  error,
+}: {
+  value: string;
+  onChange: (code: string) => void;
+  error: string | null;
+}) {
   return (
     <div>
       <p className='mb-2 text-sm font-semibold' id='totp-code-label'>
         Verificatiecode
       </p>
-      <PinInput length={6} type='number' oneTimeCode value={value} onChange={onChange} aria-labelledby='totp-code-label' />
+      <PinInput
+        length={6}
+        type='number'
+        oneTimeCode
+        value={value}
+        onChange={onChange}
+        aria-labelledby='totp-code-label'
+      />
       {error && <p className='mt-2 text-sm text-danger'>{error}</p>}
     </div>
   );
@@ -271,7 +287,9 @@ function SessionsCard() {
   return (
     <Card>
       <h2 className='mb-3 text-lg font-semibold'>Actieve sessies</h2>
-      <p className='mb-4 text-sm text-ink-secondary'>Apparaten waarop je bent ingelogd. Beëindig sessies die je niet herkent.</p>
+      <p className='mb-4 text-sm text-ink-secondary'>
+        Apparaten waarop je bent ingelogd. Beëindig sessies die je niet herkent.
+      </p>
       <QueryBoundary queries={[sessions]}>
         {() => (
           <ul className='flex flex-col divide-y divide-line-subtle'>
@@ -279,7 +297,9 @@ function SessionsCard() {
               <li key={session.uuid} className='flex flex-wrap items-center justify-between gap-3 py-3'>
                 <div className='min-w-0'>
                   <p className='flex flex-wrap items-center gap-2 font-semibold'>
-                    <span className='break-all'>{session.user_agent ?? 'Onbekend apparaat'}</span>
+                    <span className='break-all' title={session.user_agent ?? undefined}>
+                      {describeUserAgent(session.user_agent)}
+                    </span>
                     {session.current && <Badge tone='success'>Dit apparaat</Badge>}
                   </p>
                   <p className='text-sm text-ink-secondary'>

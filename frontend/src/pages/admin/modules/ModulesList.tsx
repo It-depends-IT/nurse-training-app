@@ -11,9 +11,9 @@ import PageContainer from '@/elements/layout/PageContainer.tsx';
 import PageHeader from '@/elements/layout/PageHeader.tsx';
 import { can } from '@/lib/auth/permissions.ts';
 import { studyTime } from '@/lib/format/labels.ts';
-import { useCurrentUser } from '@/providers/AuthProvider.tsx';
 import ModuleFormModal from '@/pages/admin/modules/ModuleFormModal.tsx';
 import { matches, useCmsList } from '@/pages/admin/useCms.ts';
+import { useCurrentUser } from '@/providers/AuthProvider.tsx';
 
 export default function ModulesList() {
   const user = useCurrentUser();
@@ -62,7 +62,11 @@ export default function ModulesList() {
                       <p className='text-sm text-ink-secondary'>Afdeling: {departmentName(module.department_uuid)}</p>
                     )}
                     <div className='flex flex-wrap gap-x-4 text-sm text-ink-secondary'>
-                      {caseCount !== undefined && <span>{caseCount} casussen</span>}
+                      {caseCount !== undefined && (
+                        <span>
+                          {caseCount} {caseCount === 1 ? 'casus' : 'casussen'}
+                        </span>
+                      )}
                       {time && <span>{time}</span>}
                       {module.certificate_enabled && <span>Met certificaat</span>}
                     </div>

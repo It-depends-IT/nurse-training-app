@@ -24,6 +24,12 @@ const TABS = [
 
 const TITLES: Record<Tab, string> = { cases: 'Casussen', theory: 'Theorie', tests: 'Eindtoets' };
 
+const DESCRIPTIONS: Record<Tab, string> = {
+  cases: 'Kies een casus om te oefenen of ga verder waar je gebleven was. Je kunt een casus altijd opnieuw proberen.',
+  theory: 'Lees de achtergrond bij de casussen. Je kunt de theorie ook tijdens een casus openen.',
+  tests: 'Toets wat je in de casussen van deze module hebt geoefend.',
+};
+
 export default function ModulePage() {
   const { moduleId } = useParams() as { moduleId: string };
   const [params, setParams] = useSearchParams();
@@ -39,18 +45,16 @@ export default function ModulePage() {
 
   useHeaderTitle(module.data?.title ? `Module - ${module.data.title}` : null);
 
-  const visibleCases = (cases.data ?? []).filter((item) => (tab === 'tests' ? item.type === 'TEST' : item.type === 'CASE'));
+  const visibleCases = (cases.data ?? []).filter((item) =>
+    tab === 'tests' ? item.type === 'TEST' : item.type === 'CASE',
+  );
   const completed = visibleCases.filter((item) => progressGroup(item.progress.status) === 'completed').length;
 
   return (
     <PageContainer title={module.data?.title ?? 'Module'}>
       <PageHeader
         title={TITLES[tab]}
-        description={
-          tab === 'theory'
-            ? 'Lees de achtergrond bij de casussen. Je kunt de theorie ook tijdens een casus openen.'
-            : 'Kies een casus om te oefenen of ga verder waar je gebleven was. Je kunt een casus altijd opnieuw proberen.'
-        }
+        description={DESCRIPTIONS[tab]}
         actions={
           <Button component={Link} to='/' variant='secondary'>
             Alle modules
@@ -65,7 +69,7 @@ export default function ModulePage() {
           value={tab}
           onChange={(value) => setParams(value === 'cases' ? {} : { tab: value }, { replace: true })}
         />
-        {tab !== 'theory' && cases.data && (
+        {tab !== 'theory' && visibleCases.length > 0 && (
           <p className='text-sm text-ink-secondary' aria-live='polite'>
             {completed} van {visibleCases.length} afgerond
           </p>

@@ -16,10 +16,10 @@ import { can } from '@/lib/auth/permissions.ts';
 import { confirm } from '@/lib/confirm.ts';
 import { studyTime } from '@/lib/format/labels.ts';
 import { toPlainText } from '@/lib/richText.ts';
-import { useCurrentUser } from '@/providers/AuthProvider.tsx';
 import CaseFormModal from '@/pages/admin/modules/CaseFormModal.tsx';
 import ModuleFormModal from '@/pages/admin/modules/ModuleFormModal.tsx';
 import { bySortIndex, matches, useCmsItem, useCmsList, useCmsMutations } from '@/pages/admin/useCms.ts';
+import { useCurrentUser } from '@/providers/AuthProvider.tsx';
 import { useHeaderTitle } from '@/stores/headerTitle.ts';
 
 type Tab = 'cases' | 'theory' | 'tests';
@@ -132,9 +132,7 @@ export default function ModuleDetail() {
           />
           {canWrite && (
             <Button
-              onClick={() =>
-                tab === 'theory' ? navigate(`/admin/modules/${moduleId}/theory/new`) : setCaseModal({})
-              }
+              onClick={() => (tab === 'theory' ? navigate(`/admin/modules/${moduleId}/theory/new`) : setCaseModal({}))}
             >
               {ADD_LABELS[tab]}
             </Button>
@@ -187,7 +185,9 @@ export default function ModuleDetail() {
         <QueryBoundary queries={[cases]}>
           {() =>
             visibleCases.length === 0 ? (
-              <EmptyState title={search ? 'Geen casussen gevonden' : tab === 'tests' ? 'Nog geen eindtoets' : 'Nog geen casussen'} />
+              <EmptyState
+                title={search ? 'Geen casussen gevonden' : tab === 'tests' ? 'Nog geen eindtoets' : 'Nog geen casussen'}
+              />
             ) : (
               <div className='flex flex-col gap-3'>
                 {visibleCases.map((item) => {
@@ -208,7 +208,11 @@ export default function ModuleDetail() {
                           {incomplete && <Badge>Geen startvraag</Badge>}
                         </div>
                         <div className='flex flex-wrap gap-x-4 text-sm text-ink-secondary'>
-                          {questionCount !== undefined && <span>{questionCount} vragen</span>}
+                          {questionCount !== undefined && (
+                            <span>
+                              {questionCount} {questionCount === 1 ? 'vraag' : 'vragen'}
+                            </span>
+                          )}
                           {time && <span>{time}</span>}
                           <span>Volgorde {item.sort_index}</span>
                         </div>

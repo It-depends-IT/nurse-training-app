@@ -7,7 +7,13 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import type { User, UserStatus } from '@/lib/types/api.ts';
 import { addUserRole, getRoles, getUserRoles, removeUserRole } from '@/api/auth/roles.ts';
-import { addUserDepartment, deleteUserCaseProgress, getUserCaseProgress, getUserDepartments, removeUserDepartment } from '@/api/cms/links.ts';
+import {
+  addUserDepartment,
+  deleteUserCaseProgress,
+  getUserCaseProgress,
+  getUserDepartments,
+  removeUserDepartment,
+} from '@/api/cms/links.ts';
 import { casesApi, departmentsApi, modulesApi, usersApi } from '@/api/cms/resources.ts';
 import Button from '@/elements/buttons/Button.tsx';
 import Card from '@/elements/cards/Card.tsx';
@@ -21,12 +27,19 @@ import FilterChips from '@/elements/navigation/FilterChips.tsx';
 import { can } from '@/lib/auth/permissions.ts';
 import { confirm } from '@/lib/confirm.ts';
 import { formatDate } from '@/lib/format/date.ts';
-import { CASE_STATUS_LABELS, CASE_TYPE_LABELS, fullName, progressGroup, type ProgressGroup, USER_STATUS_LABELS } from '@/lib/format/labels.ts';
+import {
+  CASE_STATUS_LABELS,
+  CASE_TYPE_LABELS,
+  fullName,
+  progressGroup,
+  type ProgressGroup,
+  USER_STATUS_LABELS,
+} from '@/lib/format/labels.ts';
 import { notify } from '@/lib/notify.ts';
 import { queryKeys } from '@/lib/queryKeys.ts';
-import { useCurrentUser } from '@/providers/AuthProvider.tsx';
 import { STATUS_OPTIONS } from '@/pages/admin/accounts/AccountsList.tsx';
 import { bySortIndex, useCmsItem, useCmsList, useCmsMutations } from '@/pages/admin/useCms.ts';
+import { useCurrentUser } from '@/providers/AuthProvider.tsx';
 
 type ProgressFilter = 'all' | ProgressGroup;
 
@@ -208,7 +221,8 @@ function DepartmentsCard({ userId, linkedIds }: { userId: string; linkedIds: str
     onSettled,
   });
 
-  const name = (id: string) => departments.data?.find((department) => department.uuid === id)?.name ?? 'Onbekende afdeling';
+  const name = (id: string) =>
+    departments.data?.find((department) => department.uuid === id)?.name ?? 'Onbekende afdeling';
   const available = (departments.data ?? []).filter((department) => !linkedIds.includes(department.uuid));
 
   return (
@@ -220,14 +234,25 @@ function DepartmentsCard({ userId, linkedIds }: { userId: string; linkedIds: str
       ) : (
         <ul className='mb-4 flex flex-wrap gap-2'>
           {linkedIds.map((id) => (
-            <li key={id} className='flex items-center gap-1 rounded-full bg-line-subtle py-1 pr-1 pl-3 text-sm font-semibold'>
+            <li
+              key={id}
+              className='flex items-center gap-1 rounded-full bg-line-subtle py-1 pr-1 pl-3 text-sm font-semibold'
+            >
               {name(id)}
               {canWrite && (
                 <button
                   type='button'
                   className='rounded-full p-1 hover:bg-line'
                   aria-label={`${name(id)} ontkoppelen`}
-                  onClick={() => remove.mutate(id)}
+                  onClick={async () => {
+                    const confirmed = await confirm({
+                      title: 'Afdeling ontkoppelen',
+                      message: `"${name(id)}" ontkoppelen? De gebruiker ziet de modules van deze afdeling dan niet meer.`,
+                      confirmLabel: 'Ontkoppelen',
+                      danger: true,
+                    });
+                    if (confirmed) remove.mutate(id);
+                  }}
                 >
                   <IconX size={14} aria-hidden />
                 </button>
@@ -318,7 +343,8 @@ function ProgressSection({ userId, departmentIds }: { userId: string; department
     onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.cms.list('user-case-progress') }),
   });
 
-  if (!can(currentUser, 'USER_CASE_PROGRESS') || !can(currentUser, 'CASES') || !can(currentUser, 'MODULES')) return null;
+  if (!can(currentUser, 'USER_CASE_PROGRESS') || !can(currentUser, 'CASES') || !can(currentUser, 'MODULES'))
+    return null;
 
   return (
     <section aria-labelledby='progress-title'>
@@ -333,10 +359,14 @@ function ProgressSection({ userId, departmentIds }: { userId: string; department
           const userProgress = progress.data!.filter((item) => item.user_uuid === userId);
           // The cases the user follows: those of their departments' modules, and any they made progress on
           const moduleIds = new Set(
-            modules.data!.filter((module) => departmentIds.includes(module.department_uuid)).map((module) => module.uuid),
+            modules
+              .data!.filter((module) => departmentIds.includes(module.department_uuid))
+              .map((module) => module.uuid),
           );
           const rows = cases
-            .data!.filter((item) => moduleIds.has(item.module_uuid) || userProgress.some((entry) => entry.case_uuid === item.uuid))
+            .data!.filter(
+              (item) => moduleIds.has(item.module_uuid) || userProgress.some((entry) => entry.case_uuid === item.uuid),
+            )
             .map((item) => ({
               item,
               module: modules.data!.find((module) => module.uuid === item.module_uuid),

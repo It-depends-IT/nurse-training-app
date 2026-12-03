@@ -11,12 +11,12 @@ import { can } from '@/lib/auth/permissions.ts';
 import { CASE_TYPE_LABELS } from '@/lib/format/labels.ts';
 import { notify } from '@/lib/notify.ts';
 import { queryKeys } from '@/lib/queryKeys.ts';
-import { useCurrentUser } from '@/providers/AuthProvider.tsx';
 import CaseFlowGraph from '@/pages/admin/cases/CaseFlowGraph.tsx';
 import { buildCaseQuestions, FIXED_STEPS } from '@/pages/admin/cases/caseGraph.ts';
 import QuestionEditor from '@/pages/admin/cases/QuestionEditor.tsx';
 import { CaseTextEditor, TermsEditor } from '@/pages/admin/cases/StepEditors.tsx';
 import { useCmsItem, useCmsList } from '@/pages/admin/useCms.ts';
+import { useCurrentUser } from '@/providers/AuthProvider.tsx';
 import { useHeaderTitle } from '@/stores/headerTitle.ts';
 
 /** "Bewerk inhoud" of a case: the flow overview with an editor for each step below it. */
@@ -73,9 +73,13 @@ export default function CaseEditor() {
             <>
               <PageHeader
                 title={data.name ?? 'Naamloze casus'}
-                description={`${CASE_TYPE_LABELS[data.type]} · ${caseQuestions.length} vragen`}
+                description={`${CASE_TYPE_LABELS[data.type]} · ${caseQuestions.length} ${caseQuestions.length === 1 ? 'vraag' : 'vragen'}`}
                 actions={
-                  <Button component={Link} to={`/admin/modules/${moduleId}${data.type === 'TEST' ? '?tab=tests' : ''}`} variant='secondary'>
+                  <Button
+                    component={Link}
+                    to={`/admin/modules/${moduleId}${data.type === 'TEST' ? '?tab=tests' : ''}`}
+                    variant='secondary'
+                  >
                     Ga terug
                   </Button>
                 }

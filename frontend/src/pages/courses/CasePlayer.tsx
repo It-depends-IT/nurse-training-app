@@ -1,12 +1,13 @@
 import { Alert, Modal } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
+import { IconCheck } from '@tabler/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router';
 import type { CaseWithProgress, Module, QuestionWithOptions, UserCaseProgress } from '@/lib/types/api.ts';
+import { getCase, getCurrentQuestion, getModule, startCase, submitQuestion } from '@/api/courses/courses.ts';
 import completedIcon from '@/assets/icons/casus-afgerond.svg';
 import endedIcon from '@/assets/icons/casus-beeindigd.svg';
-import { getCase, getCurrentQuestion, getModule, startCase, submitQuestion } from '@/api/courses/courses.ts';
 import Button from '@/elements/buttons/Button.tsx';
 import Card from '@/elements/cards/Card.tsx';
 import QueryBoundary from '@/elements/feedback/QueryBoundary.tsx';
@@ -15,6 +16,7 @@ import RichText from '@/elements/richText/RichText.tsx';
 import { isInProgress } from '@/lib/format/labels.ts';
 import { notify } from '@/lib/notify.ts';
 import { queryKeys } from '@/lib/queryKeys.ts';
+import { toPlainText } from '@/lib/richText.ts';
 import ChoiceCard from '@/pages/courses/components/ChoiceCard.tsx';
 import TermsModal from '@/pages/courses/components/TermsModal.tsx';
 import TheoryDrawer from '@/pages/courses/components/TheoryDrawer.tsx';
@@ -22,18 +24,27 @@ import { useHeaderTitle } from '@/stores/headerTitle.ts';
 
 type Outcome = { type: 'completed' } | { type: 'failed'; explanation: string | null };
 
+/** One answered question of this attempt. */
+interface RouteStep {
+  question: string;
+  choice: string;
+}
+
 export default function CasePlayer() {
   const { moduleId, caseId } = useParams() as { moduleId: string; caseId: string };
   const location = useLocation();
   const queryClient = useQueryClient();
 
   const module = useQuery({ queryKey: queryKeys.courses.module(moduleId), queryFn: () => getModule(moduleId) });
-  const item = useQuery({ queryKey: queryKeys.courses.case(moduleId, caseId), queryFn: () => getCase(moduleId, caseId) });
+  const item = useQuery({
+    queryKey: queryKeys.courses.case(moduleId, caseId),
+    queryFn: () => getCase(moduleId, caseId),
+  });
 
   // Freshly started cases open on the situation; a resumed case goes straight to its current question
   const [showSituation, setShowSituation] = useState(() => !!(location.state as { fresh?: boolean } | null)?.fresh);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
-  const [route, setRoute] = useState<string[]>([]);
+  const [route, setRoute] = useState<RouteStep[]>([]);
 
   useHeaderTitle(module.data?.title ? `Module - ${module.data.title}` : null);
 
@@ -56,13 +67,7 @@ export default function CasePlayer() {
 
           if (outcome) {
             return (
-              <CaseOutcome
-                outcome={outcome}
-                route={route}
-                item={data}
-                module={module.data}
-                onRestarted={restart}
-              />
+              <CaseOutcome outcome={outcome} route={route} item={data} module={module.data} onRestarted={restart} />
             );
           }
 
@@ -82,8 +87,9 @@ export default function CasePlayer() {
             <QuestionStep
               item={data}
               questionNumber={route.length + 1}
-              onAnswered={(choice, response) => {
-                setRoute((current) => [...current, choice]);
+              previousCorrect={route.length > 0}
+              onAnswered={(step, response) => {
+                setRoute((current) => [...current, step]);
 
                 if (response.next_question) {
                   queryClient.setQueryData(queryKeys.courses.currentQuestion(moduleId, caseId), response.next_question);
@@ -129,10 +135,12 @@ function Situation({ item, onContinue }: { item: CaseWithProgress; onContinue: (
 interface QuestionStepProps {
   item: CaseWithProgress;
   questionNumber: number;
-  onAnswered: (choice: string, response: Awaited<ReturnType<typeof submitQuestion>>) => void;
+  /** Whether the user got here by answering a previous question correctly. */
+  previousCorrect: boolean;
+  onAnswered: (step: RouteStep, response: Awaited<ReturnType<typeof submitQuestion>>) => void;
 }
 
-function QuestionStep({ item, questionNumber, onAnswered }: QuestionStepProps) {
+function QuestionStep({ item, questionNumber, previousCorrect, onAnswered }: QuestionStepProps) {
   const moduleId = item.module_uuid;
   const caseId = item.uuid;
   const navigate = useNavigate();
@@ -154,7 +162,7 @@ function QuestionStep({ item, questionNumber, onAnswered }: QuestionStepProps) {
     onSuccess: (response, { current, optionId }) => {
       const choice = current.options?.find((option) => option.uuid === optionId)?.text ?? '';
       setSelected(null);
-      onAnswered(choice, response);
+      onAnswered({ question: toPlainText(current.description), choice }, response);
     },
     onError: notify.apiError,
   });
@@ -178,6 +186,15 @@ function QuestionStep({ item, questionNumber, onAnswered }: QuestionStepProps) {
           return (
             <div className='grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]'>
               <section aria-labelledby='question-title'>
+                {previousCorrect && (
+                  <p
+                    role='status'
+                    className='mb-3 inline-flex items-center gap-2 rounded-full bg-[#e8f3e7] px-3 py-1 text-sm font-semibold text-success'
+                  >
+                    <IconCheck size={16} aria-hidden />
+                    Goed gekozen. Op naar de volgende vraag.
+                  </p>
+                )}
                 <p className='text-sm text-ink-secondary'>
                   {item.name} · Vraag {questionNumber}
                 </p>
@@ -259,7 +276,7 @@ function QuestionStep({ item, questionNumber, onAnswered }: QuestionStepProps) {
 
 interface CaseOutcomeProps {
   outcome: Outcome;
-  route: string[];
+  route: RouteStep[];
   item: CaseWithProgress;
   module: Module | undefined;
   onRestarted?: (progress: UserCaseProgress) => void;
@@ -289,7 +306,7 @@ function CaseOutcome({ outcome, route, item, module, onRestarted }: CaseOutcomeP
               <p>Deze keuze was niet de juiste stap in deze situatie.</p>
             )}
             {route.length > 0 && (
-              <p className='mt-4 text-sm font-semibold'>Jouw keuze: {route[route.length - 1]}</p>
+              <p className='mt-4 text-sm font-semibold'>Jouw keuze: {route[route.length - 1].choice}</p>
             )}
           </Card>
           <Card padding='lg' className='bg-line-subtle'>
@@ -321,14 +338,19 @@ function CaseOutcome({ outcome, route, item, module, onRestarted }: CaseOutcomeP
         <img src={completedIcon} alt='' width={24} height={24} />
         Casus afgerond
       </h1>
-      <p className='mb-6 text-ink-secondary'>Je hebt de oefenroute doorlopen. Bespreek wat je hebt geleerd met je begeleider.</p>
+      <p className='mb-6 text-ink-secondary'>
+        Je hebt de oefenroute doorlopen. Bespreek wat je hebt geleerd met je begeleider.
+      </p>
       <div className='grid gap-6 lg:grid-cols-2'>
         <Card padding='lg'>
           <h2 className='mb-3 text-lg font-semibold'>Jouw route</h2>
           {route.length > 0 ? (
-            <ol className='list-decimal pl-5'>
-              {route.map((choice, index) => (
-                <li key={index}>{choice}</li>
+            <ol className='flex list-decimal flex-col gap-2 pl-5'>
+              {route.map((step, index) => (
+                <li key={index}>
+                  {step.question && <span className='block text-sm text-ink-secondary'>{step.question}</span>}
+                  {step.choice}
+                </li>
               ))}
             </ol>
           ) : (
