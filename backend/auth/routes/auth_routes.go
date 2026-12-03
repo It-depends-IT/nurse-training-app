@@ -44,9 +44,11 @@ func AuthRoutes(
 		Method:      http.MethodPost,
 		Path:        "/register",
 		Summary:     "Register an account",
-		Description: "Creates a user in the company whose domain matches the email address and emails them a verification token " +
-			"(see /email/verify). The user can't log in until the email address is verified; they then get the default roles " +
-			"of their company. When the Origin header is one of WEBAUTHN_RP_ORIGINS, the email links to <origin>/verify-email?token=<token>.",
+		Description: "Creates a user in the company whose domain matches the email address and emails them a verification token. " +
+			"The user picks their password at /email/verify, and then gets the default roles of their company. " +
+			"When the Origin header is one of WEBAUTHN_RP_ORIGINS, the email links to <origin>/verify-email?token=<token>. " +
+			"An address can only be registered once: registering it again is 409, also before it is verified. " +
+			"A lost email can be sent again with /email/resend.",
 		DefaultStatus: http.StatusCreated,
 		Errors:        []int{http.StatusConflict, http.StatusUnprocessableEntity},
 	}, authController.Register)

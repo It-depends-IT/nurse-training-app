@@ -114,11 +114,11 @@ func emailVerificationEmail(verification models.EmailVerification, token string)
 	lines := []string{
 		greeting + ",",
 		"",
-		"Bedankt voor uw registratie. Bevestig uw e-mailadres om in te kunnen loggen.",
+		"Bedankt voor uw registratie. Bevestig uw e-mailadres en kies een wachtwoord om in te kunnen loggen.",
 	}
 	if link, ok := tokenLink(verification.Origin, emailVerificationPath, token); ok {
 		lines = append(lines,
-			"Klik op de onderstaande link om uw e-mailadres te bevestigen:",
+			"Klik op de onderstaande link om uw e-mailadres te bevestigen en een wachtwoord te kiezen:",
 			"",
 			link,
 			"",
@@ -126,7 +126,7 @@ func emailVerificationEmail(verification models.EmailVerification, token string)
 		)
 	} else {
 		lines = append(lines,
-			"Gebruik de onderstaande code om uw e-mailadres te bevestigen:",
+			"Gebruik de onderstaande code om uw e-mailadres te bevestigen en een wachtwoord te kiezen:",
 			"",
 			token,
 		)

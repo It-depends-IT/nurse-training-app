@@ -39,7 +39,9 @@ func (repo *EmailVerificationRepository) CreateEmailVerification(ctx context.Con
 func (repo *EmailVerificationRepository) GetValidEmailVerification(ctx context.Context, tokenHash string, now time.Time) (models.EmailVerification, error) {
 	var verification models.EmailVerification
 
-	err := repo.DB.WithContext(ctx).Where("token_hash = ?", tokenHash).
+	err := repo.DB.WithContext(ctx).
+		Preload("User").
+		Where("token_hash = ?", tokenHash).
 		Where("used_at IS NULL").
 		Where("expires_at > ?", now).
 		First(&verification).Error
@@ -47,7 +49,12 @@ func (repo *EmailVerificationRepository) GetValidEmailVerification(ctx context.C
 	return verification, err
 }
 
-func (repo *EmailVerificationRepository) UseEmailVerification(ctx context.Context, verification models.EmailVerification, usedAt time.Time) error {
+func (repo *EmailVerificationRepository) UseEmailVerification(
+	ctx context.Context,
+	verification models.EmailVerification,
+	passwordHash string,
+	usedAt time.Time,
+) error {
 	return repo.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		res := tx.Model(&models.EmailVerification{}).
 			Where("uuid = ?", verification.UUID).
@@ -70,17 +77,20 @@ func (repo *EmailVerificationRepository) UseEmailVerification(ctx context.Contex
 		res = tx.Model(&models.User{}).
 			Where("uuid = ?", verification.UserUUID).
 			Where("email_verified_at IS NULL").
-			Update("email_verified_at", usedAt)
-		if res.Error != nil || res.RowsAffected == 0 {
+			Updates(map[string]any{
+				"email_verified_at":   usedAt,
+				"password_hash":       passwordHash,
+				"password_changed_at": usedAt,
+			})
+		if res.Error != nil {
 			return res.Error
 		}
-
-		var user models.User
-		if err := tx.First(&user, "uuid = ?", verification.UserUUID).Error; err != nil {
-			return err
+		// Already verified: the token must not set a new password.
+		if res.RowsAffected == 0 {
+			return gorm.ErrRecordNotFound
 		}
 
-		return rbac.AssignDefaultRoles(tx, user)
+		return rbac.AssignDefaultRoles(tx, *verification.User)
 	})
 }
 

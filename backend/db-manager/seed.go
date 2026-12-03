@@ -45,7 +45,7 @@ func seed(db *gorm.DB, logger *slog.Logger) error {
 			CompanyUUID: company.UUID,
 		}
 
-		now := time.Now()
+		now := time.Now().UTC()
 		admin := models.User{
 			UUID:            uuid.New(),
 			NameFirst:       ptr("Admin"),

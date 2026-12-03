@@ -33,7 +33,6 @@ var (
 
 type RegisterInput struct {
 	Email     string
-	Password  string
 	NameFirst *string
 	NameLast  *string
 	Origin    string
@@ -86,18 +85,12 @@ func (s *AuthService) Register(ctx context.Context, in RegisterInput) (models.Us
 		return models.User{}, err
 	}
 
-	hash, err := util.HashPassword(in.Password)
-	if err != nil {
-		return models.User{}, err
-	}
-
 	user := models.User{
-		NameFirst:    in.NameFirst,
-		NameLast:     in.NameLast,
-		Email:        email,
-		Status:       enums.UserStatusOnboarding,
-		CompanyUUID:  company.UUID,
-		PasswordHash: &hash,
+		NameFirst:   in.NameFirst,
+		NameLast:    in.NameLast,
+		Email:       email,
+		Status:      enums.UserStatusOnboarding,
+		CompanyUUID: company.UUID,
 	}
 	verification := s.Verifications.newEmailVerification(in.Origin, time.Now().UTC())
 	if err := s.Users.CreateUser(ctx, &user, &verification); err != nil {

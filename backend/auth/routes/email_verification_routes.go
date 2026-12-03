@@ -28,12 +28,13 @@ func EmailVerificationRoutes(
 		OperationID: "VerifyEmail",
 		Method:      http.MethodPost,
 		Path:        "/verify",
-		Summary:     "Verify an email address",
-		Description: "Verifies the email address with the token from the verification email, which /register sends. " +
-			"The user can log in from then on and gets the default roles of their company. " +
-			"Invalidates every other verification token of the account.",
+		Summary:     "Verify an email address and set a password",
+		Description: "Verifies the email address with the token from the verification email, which /register sends, and sets " +
+			"the user's password. The user can log in from then on and gets the default roles of their company. " +
+			"Invalidates every other verification token of the account. Responds 403 when the user is inactive " +
+			"and 422 when the password confirmation doesn't match.",
 		DefaultStatus: http.StatusNoContent,
-		Errors:        []int{http.StatusUnauthorized},
+		Errors:        []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusUnprocessableEntity},
 	}, emailVerificationController.VerifyEmail)
 
 	huma.Register(email, huma.Operation{

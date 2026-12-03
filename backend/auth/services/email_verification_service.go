@@ -111,7 +111,11 @@ func (s *EmailVerificationService) queue(ctx context.Context, verification model
 	}
 }
 
-func (s *EmailVerificationService) VerifyEmail(ctx context.Context, token string) error {
+func (s *EmailVerificationService) VerifyEmail(ctx context.Context, token, password, confirmation string) error {
+	if password != confirmation {
+		return ErrPasswordMismatch
+	}
+
 	now := time.Now().UTC()
 
 	verification, err := s.Repo.GetValidEmailVerification(ctx, util.HashOneTimeToken(token), now)
@@ -122,7 +126,16 @@ func (s *EmailVerificationService) VerifyEmail(ctx context.Context, token string
 		return err
 	}
 
-	err = s.Repo.UseEmailVerification(ctx, verification, now)
+	if verification.User.Status == enums.UserStatusInactive {
+		return ErrInactiveUser
+	}
+
+	hash, err := util.HashPassword(password)
+	if err != nil {
+		return err
+	}
+
+	err = s.Repo.UseEmailVerification(ctx, verification, hash, now)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return ErrInvalidEmailVerification
 	}

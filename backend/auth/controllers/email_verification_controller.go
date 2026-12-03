@@ -17,7 +17,7 @@ func NewEmailVerificationController(service *services.EmailVerificationService) 
 }
 
 func (ctrl *EmailVerificationController) VerifyEmail(ctx context.Context, in *dto.BodyInput[dto.VerifyEmailRequest]) (*struct{}, error) {
-	if err := ctrl.Service.VerifyEmail(ctx, in.Body.Token); err != nil {
+	if err := ctrl.Service.VerifyEmail(ctx, in.Body.Token, in.Body.Password, in.Body.PasswordConfirmation); err != nil {
 		return nil, authError(err)
 	}
 

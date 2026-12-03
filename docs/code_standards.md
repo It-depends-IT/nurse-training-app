@@ -504,11 +504,13 @@ Work that shouldn't block a request, such as sending email, goes through RabbitM
 
 ### Email verification
 
-1. `POST /api/auth/register` creates the user and an `email_verifications` row (valid for 24 hours) in one transaction, then publishes an `EmailVerificationMessage` to the `email-verifications` queue and sets `queued_at`. A failed publish doesn't fail the registration: the reconciler queues it later, like password resets. The `Origin` header is checked against `WEBAUTHN_RP_ORIGINS` in the same way as for password resets.
+1. `POST /api/auth/register` takes the email address and names, but no password. It creates the user and an `email_verifications` row (valid for 24 hours) in one transaction, then publishes an `EmailVerificationMessage` to the `email-verifications` queue and sets `queued_at`. A failed publish doesn't fail the registration: the reconciler queues it later, like password resets. The `Origin` header is checked against `WEBAUTHN_RP_ORIGINS` in the same way as for password resets.
 2. `queue-worker` generates the token, stores only its SHA-256 hash (`util.NewOneTimeToken`), emails it to the user and sets `sent_at`. With a stored origin the email links to `<origin>/verify-email?token=<token>`.
-3. `POST /api/auth/email/verify` takes the token. In one transaction it sets the user's `email_verified_at`, marks every open verification of the user as used and assigns the company's default roles. An unknown, expired or used token is `401`.
+3. `POST /api/auth/email/verify` takes the token, `password` and `password_confirmation`. In one transaction it sets the user's `email_verified_at` and password, marks every open verification of the user as used and assigns the company's default roles. An unknown, expired or used token is `401`, an inactive user `403` and a confirmation that doesn't match `422`.
 4. `POST /api/auth/email/resend` sends a new verification. Like `/password/forgot` it always responds `204`, also for unknown, inactive or already verified addresses, and creates at most one verification per user per minute.
 
+- The password is set at verification, not at registration, so someone who registers another person's address never knows its password: only the owner of the address receives the token, and can get a new one with `/email/resend`.
+- An address can only be registered once: registering it again is `409`, also before it is verified. Users who made a mistake while registering (for example in their name) ask a company admin to fix or remove the account in the CMS.
 - Logging in with a password or passkey (`checkCanLogIn`) responds `403` until `email_verified_at` is set. The check runs after the password or passkey was verified, so it doesn't reveal which addresses have an account.
 - Users created in the CMS are verified when they are created, because the admin vouches for the address. `cms` must never overwrite `email_verified_at` (it is omitted from `UpdateUser`).
 - `db-manager` marks every user that existed before the column was added as verified, once, in the migration that adds it.

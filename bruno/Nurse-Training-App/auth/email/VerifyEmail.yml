@@ -10,7 +10,9 @@ http:
     type: json
     data: |-
       {
-        "token": "token from the email"
+        "token": "token from the email",
+        "password": "password123",
+        "password_confirmation": "password123"
       }
 
 settings:
