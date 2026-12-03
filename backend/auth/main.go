@@ -115,7 +115,6 @@ func newRouter(
 	auth := huma.NewGroup(api, "/api/auth")
 	httpapi.TrackClient(auth)
 
-	// Everything except sessions and roles needs a Turnstile token.
 	human := huma.NewGroup(auth)
 	httpapi.RequireTurnstile(human, verifier)
 
