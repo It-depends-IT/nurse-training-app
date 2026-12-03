@@ -10,6 +10,7 @@ import (
 	"backend/shared/httpserver"
 	"backend/shared/logging"
 	"backend/shared/queue"
+	"backend/shared/turnstile"
 	"context"
 	"log/slog"
 	"os"
@@ -83,7 +84,13 @@ func main() {
 		os.Exit(1)
 	}
 
-	r := newRouter(db, tokens, webAuthn, publisher, logger)
+	verifier, err := turnstile.NewVerifier(cfg.TurnstileSecretKey, logger)
+	if err != nil {
+		logger.Error("failed to configure turnstile", "error", err)
+		os.Exit(1)
+	}
+
+	r := newRouter(db, tokens, webAuthn, publisher, verifier, logger)
 
 	if err := httpserver.Run(ctx, cfg.Port, r, logger); err != nil {
 		logger.Error("failed to start server", "error", err)
@@ -96,6 +103,7 @@ func newRouter(
 	tokens *authtoken.Manager,
 	webAuthn *webauthn.WebAuthn,
 	publisher *queue.Publisher,
+	verifier *turnstile.Verifier,
 	logger *slog.Logger,
 ) *gin.Engine {
 	r := httpserver.NewRouter()
@@ -107,13 +115,16 @@ func newRouter(
 	auth := huma.NewGroup(api, "/api/auth")
 	httpapi.TrackClient(auth)
 
-	routes.AuthRoutes(auth, db, tokens, publisher, webAuthn.Config.RPOrigins, logger)
+	human := huma.NewGroup(auth)
+	httpapi.RequireTurnstile(human, verifier)
+
+	routes.AuthRoutes(auth, db, tokens, verifier, publisher, webAuthn.Config.RPOrigins, logger)
 	routes.PasskeyRoutes(auth, db, tokens, webAuthn)
 	routes.SessionRoutes(auth, db, tokens)
 	routes.RoleRoutes(auth, db, tokens)
 	routes.UserRoleRoutes(auth, db, tokens)
-	routes.PasswordResetRoutes(auth, db, publisher, webAuthn.Config.RPOrigins, logger)
-	routes.EmailVerificationRoutes(auth, db, publisher, webAuthn.Config.RPOrigins, logger)
+	routes.PasswordResetRoutes(human, db, publisher, webAuthn.Config.RPOrigins, logger)
+	routes.EmailVerificationRoutes(human, db, publisher, webAuthn.Config.RPOrigins, logger)
 
 	return r
 }

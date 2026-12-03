@@ -19,6 +19,7 @@ backend/
 │   │   └── enums/          # Postgres enum types
 │   ├── queue/              # RabbitMQ topology, messages, publisher and consumer loop
 │   ├── storage/            # S3 object storage
+│   ├── turnstile/          # Cloudflare Turnstile token verification
 │   ├── util/               # Password hashing, one-time email tokens, Dutch date formatting
 │   └── rbac/               # Resolves a user's effective permissions from their roles
 ├── auth/                   # Registration, email verification, login, 2FA, passkeys, password reset
@@ -139,6 +140,14 @@ Every access token `authtoken.Manager` issues is recorded in the `tokens` table 
 
 - `cms` and `courses` protect their whole `/api/<service>` group in `main.go`.
 - `auth` creates a `public` and an `authenticated` group per route file and registers each operation on the right one.
+
+### Bot protection (Turnstile)
+
+Every `auth` endpoint except sessions, roles (including user roles), `/me`, `/logout` and `/2fa/*` needs a [Cloudflare Turnstile](https://developers.cloudflare.com/turnstile/) token in the `X-Turnstile-Token` header. `main.go` applies `httpapi.RequireTurnstile` to one group and passes it to `PasskeyRoutes`, `PasswordResetRoutes` and `EmailVerificationRoutes`; `SessionRoutes`, `RoleRoutes` and `UserRoleRoutes` get the plain `/api/auth` group. `AuthRoutes` also gets the plain group and the verifier, and applies `RequireTurnstile` only to its `public` group (register and login). Register new auth routes on the group that matches.
+
+- The token is checked with Cloudflare's siteverify API before authentication, together with the client's IP address. A missing, invalid, expired or already used token is `400`; while siteverify is unavailable the request is `503`.
+- A token can only be verified once, so the frontend needs a new one for every request, also for the second step of a login (`/login/2fa`, `/passkey/complete-login`).
+- `TURNSTILE_SECRET_KEY` is required. Locally it defaults to Cloudflare's always-passing test key, which accepts the dummy token `XXXX.DUMMY.TOKEN.XXXX`.
 
 ### Authorization (RBAC)
 
@@ -356,7 +365,7 @@ import (
 2. Load configuration with `config.Load()` and validate the variables only this service needs.
 3. Create a cancellable context with `signal.NotifyContext` for `SIGINT`/`SIGTERM`.
 4. Connect to the database with `database.Connect(ctx, url, logger, database.ServiceOptions)` and `defer database.Close(db)`. It waits for the database with backoff; `db-manager` uses `database.MigrationOptions`.
-5. Create the remaining dependencies: `authtoken.NewManager`, queue publisher, storage, mailer, WebAuthn.
+5. Create the remaining dependencies: `authtoken.NewManager`, queue publisher, storage, mailer, WebAuthn, Turnstile verifier.
 6. Build the router in `newRouter(...)`: create the Gin engine with `httpserver.NewRouter()` (logging, recovery, request deadline and `/livez`), register the readiness check on `health.Path`, the Huma API with `humagin.New(r, httpapi.Config(title, version, description, "/api/<service>"))`, a `huma.NewGroup(api, "/api/<service>")` (with `httpapi.RequireAuth` when the whole service is protected), and call each `<Resource>Routes` function.
 7. Start the server with `httpserver.Run(ctx, cfg.Port, r, logger)`, which applies server timeouts and drains in-flight requests on shutdown. Never use `r.Run`.
 
@@ -370,7 +379,7 @@ Every API is served under `/api/<service>`, which is how HAProxy routes requests
 
 - Configuration comes from environment variables, loaded through `backend/shared/config` (which also reads `.env` files for local development). Add new variables to `config.Config`, `.env.example` and `docker-compose.yml`.
 - Every variable read by `config.Load()` can also be given as `<NAME>_FILE`, the path of a file holding the value (trailing newlines are stripped). Kubernetes uses this to mount secrets as files, e.g. `DATABASE_URL_FILE` and `JWT_SECRET_FILE`. Setting both `<NAME>` and `<NAME>_FILE` is an error. Read new variables with `env.get` so they support this too.
-- `config.Load()` only fails on `DATABASE_URL` or malformed values. Each service checks what it needs itself: `authtoken.NewManager` requires a `JWT_SECRET` of at least 32 characters, `storage.New` requires `S3_BUCKET`, and `auth`, `cms`, `courses` and `queue-worker` check `RABBITMQ_URL` and SMTP settings in `main.go`.
+- `config.Load()` only fails on `DATABASE_URL` or malformed values. Each service checks what it needs itself: `authtoken.NewManager` requires a `JWT_SECRET` of at least 32 characters, `turnstile.NewVerifier` requires `TURNSTILE_SECRET_KEY`, `storage.New` requires `S3_BUCKET`, and `auth`, `cms`, `courses` and `queue-worker` check `RABBITMQ_URL` and SMTP settings in `main.go`.
 - Optional variables have defaults (`PORT` defaults to `8080`, `SMTP_PORT` to `587`, `S3_REGION` to `us-east-1`).
 - Never hard-code credentials or connection strings.
 
@@ -444,6 +453,7 @@ Only add the requests for endpoints that exist; a read-only resource has just th
 - **Path parameters:** use Bruno's `:param` syntax with the same names as the route (`:id`, or `:moduleId`, `:caseId`, `:userId/:departmentId`), and declare every parameter under `params` with `type: path`, so it can be filled in from the Params tab.
 - **Body:** requests that send a body include an example JSON body (`body.type: json`) with every field the input accepts.
 - **Auth:** protected requests use `auth: inherit`; the collection sends `Bearer {{token}}`. Public endpoints (`Register`, `Login`, `LoginTwoFactor`) leave `auth` out. Requests that return a token store it with an after-response script (`bru.setVar("token", res.body.token)`).
+- **Turnstile:** `auth` requests that need a Turnstile token send the header `X-Turnstile-Token: "{{turnstile_token}}"`. Every environment sets `turnstile_token` to the dummy token, which only the test secret key accepts.
 - **Settings:** keep Bruno's default `settings` block.
 
 ```yaml

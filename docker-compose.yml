@@ -10,6 +10,7 @@ services:
         JWT_SECRET: ${JWT_SECRET:-dev-only-insecure-jwt-secret-change-me}
         WEBAUTHN_RP_ID: ${WEBAUTHN_RP_ID:-localhost}
         WEBAUTHN_RP_ORIGINS: ${WEBAUTHN_RP_ORIGINS:-https://localhost}
+        TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-1x0000000000000000000000000000000AA}
         RABBITMQ_URL: amqp://${RABBITMQ_USER:-nurse}:${RABBITMQ_PASSWORD:-nurse}@rabbitmq:5672/
         S3_ENDPOINT: http://rustfs:9000
         S3_REGION: us-east-1
