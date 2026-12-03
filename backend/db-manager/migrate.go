@@ -17,17 +17,22 @@ var obsoleteTables = []string{
 	"revoked_tokens",
 }
 
-// migrate runs the migration in five phases:
+// migrate runs the migration in six phases:
 //  1. create the enum types (and add any new enum values).
-//  2. create/alter the tables without foreign keys.
-//  3. add missing foreign key constraints.
-//  4. drop tables that are no longer used.
-//  5. create the built-in roles.
+//  2. add columns that existing rows need a value for, together with that value.
+//  3. create/alter the tables without foreign keys.
+//  4. add missing foreign key constraints.
+//  5. drop tables that are no longer used.
+//  6. create the built-in roles.
 //
 // Splitting tables and constraints allows circular references between tables.
 func migrate(db *gorm.DB, enumTypes []enums.Enum, values []any, logger *slog.Logger) error {
 	if err := migrateEnums(db, enumTypes, logger); err != nil {
 		return fmt.Errorf("enums: %w", err)
+	}
+
+	if err := addEmailVerifiedAt(db, logger); err != nil {
+		return fmt.Errorf("email_verified_at: %w", err)
 	}
 
 	if err := migrateTables(db, values); err != nil {
@@ -152,6 +157,33 @@ func dropObsoleteTables(db *gorm.DB, logger *slog.Logger) error {
 	}
 
 	return nil
+}
+
+// addEmailVerifiedAt adds users.email_verified_at and marks the users that
+// existed before email verification was added as verified, so they can still
+// log in. Both happen in one transaction: once the column exists, the existing
+// users can no longer be told apart from new, unverified ones.
+func addEmailVerifiedAt(db *gorm.DB, logger *slog.Logger) error {
+	return db.Transaction(func(tx *gorm.DB) error {
+		migrator := tx.Migrator()
+		if !migrator.HasTable(&models.User{}) || migrator.HasColumn(&models.User{}, "EmailVerifiedAt") {
+			return nil
+		}
+
+		if err := migrator.AddColumn(&models.User{}, "EmailVerifiedAt"); err != nil {
+			return err
+		}
+
+		res := tx.Model(&models.User{}).
+			Where("email_verified_at IS NULL").
+			Update("email_verified_at", gorm.Expr("created"))
+		if res.Error != nil {
+			return res.Error
+		}
+
+		logger.Info("marked existing users as verified", "count", res.RowsAffected)
+		return nil
+	})
 }
 
 // migrateSystemRoles makes sure the built-in roles exist. They have no company

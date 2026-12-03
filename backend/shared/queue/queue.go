@@ -17,6 +17,9 @@ const (
 	PasswordResetQueue           = "password-resets"
 	PasswordResetDeadLetterQueue = "password-resets.dead"
 
+	EmailVerificationQueue           = "email-verifications"
+	EmailVerificationDeadLetterQueue = "email-verifications.dead"
+
 	deliveryLimit = 5
 )
 
@@ -63,12 +66,20 @@ type PasswordResetMessage struct {
 	PasswordResetUUID uuid.UUID `json:"password_reset_uuid"`
 }
 
+type EmailVerificationMessage struct {
+	EmailVerificationUUID uuid.UUID `json:"email_verification_uuid"`
+}
+
 func declare(ch *amqp.Channel) error {
 	if err := declareQueue(ch, CertificateQueue, CertificateDeadLetterQueue); err != nil {
 		return err
 	}
 
-	return declareQueue(ch, PasswordResetQueue, PasswordResetDeadLetterQueue)
+	if err := declareQueue(ch, PasswordResetQueue, PasswordResetDeadLetterQueue); err != nil {
+		return err
+	}
+
+	return declareQueue(ch, EmailVerificationQueue, EmailVerificationDeadLetterQueue)
 }
 
 func declareQueue(ch *amqp.Channel, queue string, deadLetterQueue string) error {

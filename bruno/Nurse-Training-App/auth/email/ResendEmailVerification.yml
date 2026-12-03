@@ -1,0 +1,24 @@
+info:
+  name: Resend Email Verification
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{auth_base_url}}/email/resend"
+  headers:
+    - name: Origin
+      value: https://localhost
+  body:
+    type: json
+    data: |-
+      {
+        "email": "new.nurse@demo-hospital.test"
+      }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

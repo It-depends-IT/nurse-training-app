@@ -11,7 +11,7 @@ import (
 type RoleDto struct {
 	Name        string              `json:"name" minLength:"1" maxLength:"255" pattern:"\\S" patternDescription:"not blank"`
 	Description *string             `json:"description,omitempty" nullable:"true"`
-	IsDefault   bool                `json:"is_default" doc:"Assign the role to users that are created in the CMS for this company. Self-registered users don't get it."`
+	IsDefault   bool                `json:"is_default" doc:"Assign the role to users that are created in the CMS for this company, and to self-registered users once they verify their email address."`
 	Permissions []RolePermissionDto `json:"permissions" doc:"Access per resource. Write access includes read access."`
 }
 

@@ -16,6 +16,8 @@ type User struct {
 	CompanyUUID uuid.UUID        `gorm:"type:uuid;not null" json:"company_uuid"`
 	Created     time.Time        `gorm:"type:timestamp;not null;default:now()" json:"created"`
 
+	EmailVerifiedAt *time.Time `gorm:"type:timestamp" json:"email_verified_at" doc:"When the user proved they own the email address. Users can't log in before it is set."`
+
 	PasswordHash      *string    `gorm:"type:varchar(255)" json:"-"`
 	PasswordChangedAt *time.Time `gorm:"type:timestamp" json:"-"`
 	TOTPSecret        *string    `gorm:"column:totp_secret;type:varchar(255)" json:"-"`

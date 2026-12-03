@@ -19,9 +19,9 @@ backend/
 │   │   └── enums/          # Postgres enum types
 │   ├── queue/              # RabbitMQ topology, messages, publisher and consumer loop
 │   ├── storage/            # S3 object storage
-│   ├── util/               # Password hashing, password reset tokens, Dutch date formatting
+│   ├── util/               # Password hashing, one-time email tokens, Dutch date formatting
 │   └── rbac/               # Resolves a user's effective permissions from their roles
-├── auth/                   # Registration, login, 2FA, passkeys, password reset
+├── auth/                   # Registration, email verification, login, 2FA, passkeys, password reset
 ├── cms/                    # Content management (CRUD for every resource)
 ├── courses/                # Course content and progress for trainees
 ├── queue-worker/           # Background jobs (see "Background jobs")
@@ -159,7 +159,7 @@ httpapi.RequirePermission(modules, enums.PermissionResourceModules)
 - `rbac.Permissions.Can` always takes the company the access is for, so a company admin is never treated as an admin of another company. `RequirePermission` checks the user's own company.
 - `RequirePermission` doesn't know which company a row belongs to. CMS repositories take the user's `rbac.Permissions` and limit every query to their company with the helpers in `repositories/scope.go`: `inCompany` for reads, updates and deletes, and `checkInCompany` for every UUID a written row references. General admins aren't limited. `withoutProtectedUsers` keeps users from changing or deleting admins whose role they couldn't assign: general admins can only be changed by general admins, company admins only by company admins.
 - Users can't move to another company: `PUT /users/{id}` rejects a different `company_uuid` with `422`.
-- Default roles (`is_default`) are only assigned to users created in the CMS. Self-registered users get no roles until an admin assigns them, since registering doesn't prove that they own their email address.
+- Default roles (`is_default`) are assigned to users created in the CMS, and to self-registered users once they have verified their email address (see "Email verification"). Registering alone doesn't prove that they own the address.
 - Built-in roles: a **general admin** can do everything in every company, a **company admin** everything in their own company. Every other role is a custom role of one company and grants only its configured permissions.
 
 ## Controllers
@@ -501,6 +501,19 @@ Work that shouldn't block a request, such as sending email, goes through RabbitM
 2. `queue-worker` generates the token, stores only its SHA-256 hash (`util.NewPasswordResetToken`), emails it to the user and sets `sent_at`. With a stored origin the email links to `<origin>/reset-password?token=<token>`, and always contains the token itself as well. Generating it in the worker keeps the token out of the queue. A redelivered message that wasn't marked as sent yet replaces the token, so only the last email works.
 3. `POST /api/auth/password/reset` takes the token, `password` and `password_confirmation`. It sets the password and marks the reset, and every other open reset of the user, as used in one transaction. It also sets the user's `password_changed_at`. An unknown, expired or used token is `401`; a confirmation that doesn't match is `422`.
 4. `authtoken.Authenticate` rejects tokens issued before `password_changed_at` (`IssuedBeforePasswordChange`), so a reset logs out every existing session in every service. `LoginTwoFactor` rejects 2FA challenges issued before it, since they prove the old password. Anything else that changes a password must set `password_changed_at` too, and `cms` must never overwrite it (it is omitted from `UpdateUser`).
+
+### Email verification
+
+1. `POST /api/auth/register` takes the email address and names, but no password. It creates the user and an `email_verifications` row (valid for 24 hours) in one transaction, then publishes an `EmailVerificationMessage` to the `email-verifications` queue and sets `queued_at`. A failed publish doesn't fail the registration: the reconciler queues it later, like password resets. The `Origin` header is checked against `WEBAUTHN_RP_ORIGINS` in the same way as for password resets.
+2. `queue-worker` generates the token, stores only its SHA-256 hash (`util.NewOneTimeToken`), emails it to the user and sets `sent_at`. With a stored origin the email links to `<origin>/verify-email?token=<token>`.
+3. `POST /api/auth/email/verify` takes the token, `password` and `password_confirmation`. In one transaction it sets the user's `email_verified_at` and password, marks every open verification of the user as used and assigns the company's default roles. An unknown, expired or used token is `401`, an inactive user `403` and a confirmation that doesn't match `422`.
+4. `POST /api/auth/email/resend` sends a new verification. Like `/password/forgot` it always responds `204`, also for unknown, inactive or already verified addresses, and creates at most one verification per user per minute.
+
+- The password is set at verification, not at registration, so someone who registers another person's address never knows its password: only the owner of the address receives the token, and can get a new one with `/email/resend`.
+- An address can only be registered once: registering it again is `409`, also before it is verified. Users who made a mistake while registering (for example in their name) ask a company admin to fix or remove the account in the CMS.
+- Logging in with a password or passkey (`checkCanLogIn`) responds `403` until `email_verified_at` is set. The check runs after the password or passkey was verified, so it doesn't reveal which addresses have an account.
+- Users created in the CMS are verified when they are created, because the admin vouches for the address. `cms` must never overwrite `email_verified_at` (it is omitted from `UpdateUser`).
+- `db-manager` marks every user that existed before the column was added as verified, once, in the migration that adds it.
 
 `queue-worker` consumes every queue in its own goroutine, so a slow job in one queue doesn't hold up the others.
 

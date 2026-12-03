@@ -2,9 +2,11 @@ package repositories
 
 import (
 	"backend/shared/models"
+	"context"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type UserRepository struct {
@@ -33,12 +35,15 @@ func (repo *UserRepository) GetUserByEmail(email string) (models.User, error) {
 	return user, err
 }
 
-//TODO do email verification so users can get there roles automatically instead of waiting on a admin
+func (repo *UserRepository) CreateUser(ctx context.Context, user *models.User, verification *models.EmailVerification) error {
+	return repo.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(user).Error; err != nil {
+			return err
+		}
 
-// CreateUser creates a self-registered user. They don't get the company's
-// default roles, since nothing proves that they own their email address.
-func (repo *UserRepository) CreateUser(user *models.User) error {
-	return repo.DB.Create(user).Error
+		verification.UserUUID = user.UUID
+		return tx.Omit(clause.Associations).Create(verification).Error
+	})
 }
 
 func (repo *UserRepository) UpdateTOTP(id uuid.UUID, secret *string, enabled bool) error {

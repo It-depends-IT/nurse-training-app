@@ -214,8 +214,8 @@ func (s *PasskeyService) FinishLogin(token string, response []byte, client autht
 	if err != nil || credential.Authenticator.CloneWarning {
 		return LoginResult{}, ErrInvalidPasskey
 	}
-	if owner.user.Status == enums.UserStatusInactive {
-		return LoginResult{}, ErrInactiveUser
+	if err := checkCanLogIn(owner.user); err != nil {
+		return LoginResult{}, err
 	}
 
 	// Store the new sign count and flags.

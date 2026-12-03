@@ -6,16 +6,25 @@ import (
 	"backend/auth/services"
 	"backend/shared/authtoken"
 	"backend/shared/httpapi"
+	"log/slog"
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
 	"gorm.io/gorm"
 )
 
-func AuthRoutes(api huma.API, db *gorm.DB, tokens *authtoken.Manager) {
+func AuthRoutes(
+	api huma.API,
+	db *gorm.DB,
+	tokens *authtoken.Manager,
+	publisher services.EmailVerificationPublisher,
+	allowedOrigins []string,
+	logger *slog.Logger,
+) {
 	userRepo := repositories.NewUserRepository(db)
 	passkeyRepo := repositories.NewPasskeyRepository(db)
-	authService := services.NewAuthService(userRepo, passkeyRepo, tokens)
+	emailVerificationService := newEmailVerificationService(db, publisher, allowedOrigins, logger)
+	authService := services.NewAuthService(userRepo, passkeyRepo, tokens, emailVerificationService)
 	authController := controllers.NewAuthController(authService)
 
 	public := huma.NewGroup(api)
@@ -31,11 +40,15 @@ func AuthRoutes(api huma.API, db *gorm.DB, tokens *authtoken.Manager) {
 	httpapi.LoadPermissions(withPermissions, tokens)
 
 	huma.Register(public, huma.Operation{
-		OperationID:   "Register",
-		Method:        http.MethodPost,
-		Path:          "/register",
-		Summary:       "Register an account",
-		Description:   "Creates a user in the company whose domain matches the email address. The user gets no roles until an admin assigns them.",
+		OperationID: "Register",
+		Method:      http.MethodPost,
+		Path:        "/register",
+		Summary:     "Register an account",
+		Description: "Creates a user in the company whose domain matches the email address and emails them a verification token. " +
+			"The user picks their password at /email/verify, and then gets the default roles of their company. " +
+			"When the Origin header is one of WEBAUTHN_RP_ORIGINS, the email links to <origin>/verify-email?token=<token>. " +
+			"An address can only be registered once: registering it again is 409, also before it is verified. " +
+			"A lost email can be sent again with /email/resend.",
 		DefaultStatus: http.StatusCreated,
 		Errors:        []int{http.StatusConflict, http.StatusUnprocessableEntity},
 	}, authController.Register)
@@ -46,7 +59,8 @@ func AuthRoutes(api huma.API, db *gorm.DB, tokens *authtoken.Manager) {
 		Path:        "/login",
 		Summary:     "Log in",
 		Description: "When the user has 2FA enabled, responds with two_factor_required and a challenge_token " +
-			"instead of a token; exchange it for a token at /login/2fa.",
+			"instead of a token; exchange it for a token at /login/2fa. Responds 403 when the user is inactive " +
+			"or hasn't verified their email address yet.",
 		Errors: []int{http.StatusUnauthorized, http.StatusForbidden},
 	}, authController.Login)
 

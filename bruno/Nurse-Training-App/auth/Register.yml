@@ -6,12 +6,14 @@ info:
 http:
   method: POST
   url: "{{auth_base_url}}/register"
+  headers:
+    - name: Origin
+      value: https://localhost
   body:
     type: json
     data: |-
       {
         "email": "new.nurse@demo-hospital.test",
-        "password": "password123",
         "name_first": "New",
         "name_last": "Nurse"
       }

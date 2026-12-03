@@ -1,0 +1,23 @@
+info:
+  name: Verify Email
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{auth_base_url}}/email/verify"
+  body:
+    type: json
+    data: |-
+      {
+        "token": "token from the email",
+        "password": "password123",
+        "password_confirmation": "password123"
+      }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

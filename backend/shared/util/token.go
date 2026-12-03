@@ -6,12 +6,12 @@ import (
 	"encoding/hex"
 )
 
-func NewPasswordResetToken() (token string, hash string) {
+func NewOneTimeToken() (token string, hash string) {
 	token = rand.Text()
-	return token, HashPasswordResetToken(token)
+	return token, HashOneTimeToken(token)
 }
 
-func HashPasswordResetToken(token string) string {
+func HashOneTimeToken(token string) string {
 	sum := sha256.Sum256([]byte(token))
 	return hex.EncodeToString(sum[:])
 }
