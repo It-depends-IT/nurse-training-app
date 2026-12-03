@@ -6,6 +6,7 @@ import (
 	"backend/auth/services"
 	"backend/shared/authtoken"
 	"backend/shared/httpapi"
+	"backend/shared/turnstile"
 	"log/slog"
 	"net/http"
 
@@ -17,6 +18,7 @@ func AuthRoutes(
 	api huma.API,
 	db *gorm.DB,
 	tokens *authtoken.Manager,
+	verifier *turnstile.Verifier,
 	publisher services.EmailVerificationPublisher,
 	allowedOrigins []string,
 	logger *slog.Logger,
@@ -29,6 +31,7 @@ func AuthRoutes(
 
 	public := huma.NewGroup(api)
 	public.UseSimpleModifier(huma.OperationTags("Auth"))
+	httpapi.RequireTurnstile(public, verifier)
 
 	authenticated := huma.NewGroup(api)
 	authenticated.UseSimpleModifier(huma.OperationTags("Auth"))

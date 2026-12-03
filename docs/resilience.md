@@ -21,7 +21,7 @@ flowchart LR
 
 Postgres is the only dependency the API services cannot work without. Everything else should degrade one feature, not the service.
 
-Cloudflare Turnstile fails closed: while siteverify is unreachable, the auth endpoints that need a Turnstile token (everything except sessions and roles) answer `503`, since letting requests through would switch off the bot protection.
+Cloudflare Turnstile fails closed: while siteverify is unreachable, the auth endpoints that need a Turnstile token (everything except sessions, roles, `/me`, `/logout` and `/2fa/*`) answer `503`, since letting requests through would switch off the bot protection.
 
 ## Failure points
 

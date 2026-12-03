@@ -118,8 +118,8 @@ func newRouter(
 	human := huma.NewGroup(auth)
 	httpapi.RequireTurnstile(human, verifier)
 
-	routes.AuthRoutes(human, db, tokens, publisher, webAuthn.Config.RPOrigins, logger)
-	routes.PasskeyRoutes(human, db, tokens, webAuthn)
+	routes.AuthRoutes(auth, db, tokens, verifier, publisher, webAuthn.Config.RPOrigins, logger)
+	routes.PasskeyRoutes(auth, db, tokens, webAuthn)
 	routes.SessionRoutes(auth, db, tokens)
 	routes.RoleRoutes(auth, db, tokens)
 	routes.UserRoleRoutes(auth, db, tokens)

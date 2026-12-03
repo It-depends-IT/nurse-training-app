@@ -143,7 +143,7 @@ Every access token `authtoken.Manager` issues is recorded in the `tokens` table 
 
 ### Bot protection (Turnstile)
 
-Every `auth` endpoint except sessions and roles (including user roles) needs a [Cloudflare Turnstile](https://developers.cloudflare.com/turnstile/) token in the `X-Turnstile-Token` header. `main.go` applies `httpapi.RequireTurnstile` to one group and passes it to `AuthRoutes`, `PasskeyRoutes`, `PasswordResetRoutes` and `EmailVerificationRoutes`; `SessionRoutes`, `RoleRoutes` and `UserRoleRoutes` get the plain `/api/auth` group. Register new auth routes on the group that matches.
+Every `auth` endpoint except sessions, roles (including user roles), `/me`, `/logout` and `/2fa/*` needs a [Cloudflare Turnstile](https://developers.cloudflare.com/turnstile/) token in the `X-Turnstile-Token` header. `main.go` applies `httpapi.RequireTurnstile` to one group and passes it to `PasskeyRoutes`, `PasswordResetRoutes` and `EmailVerificationRoutes`; `SessionRoutes`, `RoleRoutes` and `UserRoleRoutes` get the plain `/api/auth` group. `AuthRoutes` also gets the plain group and the verifier, and applies `RequireTurnstile` only to its `public` group (register and login). Register new auth routes on the group that matches.
 
 - The token is checked with Cloudflare's siteverify API before authentication, together with the client's IP address. A missing, invalid, expired or already used token is `400`; while siteverify is unavailable the request is `503`.
 - A token can only be verified once, so the frontend needs a new one for every request, also for the second step of a login (`/login/2fa`, `/passkey/complete-login`).
