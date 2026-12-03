@@ -9,8 +9,8 @@ import (
 type CurrentUserDto struct {
 	models.User
 
-	GeneralAdmin bool                `json:"general_admin" doc:"Full access to every company"`
-	CompanyAdmin bool                `json:"company_admin" doc:"Full access to the user's own company"`
+	GeneralAdmin bool                `json:"general_admin,omitempty" doc:"Full access to every company. Left out when false."`
+	CompanyAdmin bool                `json:"company_admin,omitempty" doc:"Full access to the user's own company. Left out when false."`
 	Permissions  []RolePermissionDto `json:"permissions" doc:"Effective access per resource in the user's own company. Resources without access are left out."`
 }
 
