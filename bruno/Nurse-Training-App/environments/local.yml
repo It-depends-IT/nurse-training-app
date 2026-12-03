@@ -6,3 +6,5 @@ variables:
     value: http://localhost:8002/api/cms
   - name: courses_base_url
     value: http://localhost:8003/api/courses
+  - name: turnstile_token
+    value: XXXX.DUMMY.TOKEN.XXXX

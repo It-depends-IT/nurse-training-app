@@ -11,6 +11,7 @@ flowchart LR
     auth & cms & courses --> postgres[(Postgres)]
     auth & cms & courses -->|publish| rabbitmq[[RabbitMQ]]
     courses -->|download PDF| s3[(S3)]
+    auth -->|siteverify| turnstile[Cloudflare Turnstile]
     rabbitmq -->|consume| worker[queue-worker]
     worker --> postgres
     worker -->|re-queue| rabbitmq
@@ -19,6 +20,8 @@ flowchart LR
 ```
 
 Postgres is the only dependency the API services cannot work without. Everything else should degrade one feature, not the service.
+
+Cloudflare Turnstile fails closed: while siteverify is unreachable, the auth endpoints that need a Turnstile token (everything except sessions and roles) answer `503`, since letting requests through would switch off the bot protection.
 
 ## Failure points
 
@@ -49,6 +52,7 @@ All policies are built from [failsafe-go](https://failsafe-go.dev/) in `backend/
 | RabbitMQ publish          | 2s                | 2 (100–500ms backoff) | 3 failures in a row  | 15s      | broker nack                  |
 | S3                        | 20s               | AWS SDK's own         | 5 failures in a row  | 30s      | `storage.ErrNotFound`        |
 | SMTP                      | 45s               | 2 (2–10s backoff)     | 3 failures in a row  | 1m       | `mailer.ErrPermanent`        |
+| Turnstile siteverify      | 5s                | 2 (250ms–1s backoff)  | 5 failures in a row  | 30s      | `turnstile.ErrInvalidToken`  |
 | Postgres (worker)         | 15s               | 3 (0.5–5s backoff)    | 5 failures in a row  | 15s      | `gorm.ErrRecordNotFound`     |
 | Startup (Postgres)        | 5s                | until 2m              | –                    | –        | –                            |
 | Startup / reconnect (AMQP) | 5s               | until 10m, then again | –                    | –        | –                            |

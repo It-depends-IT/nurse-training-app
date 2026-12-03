@@ -15,10 +15,19 @@
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"
         integrity="sha384-lQXOAyZwHXE55JFyrOMB7nY2Wv+m5ZWNtJcHrd1rceRQXAYNLak8ukN5TjBTcIwz"
         crossorigin="anonymous"></script>
+<!-- Turnstile must be loaded from Cloudflare itself; a copy on a CDN breaks when the challenge changes. -->
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"></script>
 </head>
 <body>
 <h1>Passkey test</h1>
 <p>Dev tool for the auth API. Status: <b id="status">logged out</b></p>
+
+<fieldset>
+  <legend>0. Turnstile</legend>
+  <input id="sitekey" placeholder="site key" size="28" value="1x00000000000000000000AA">
+  <small>The default is Cloudflare's always-passing test key, which matches the dev stack's test secret.</small>
+  <div id="turnstile"></div>
+</fieldset>
 
 <fieldset>
   <legend>1. Log in with password</legend>
@@ -81,8 +90,43 @@ function setToken(t, user) {
   $('status').textContent = t ? `logged in${user ? ' as ' + user.email : ''}` : 'logged out';
 }
 
+let widget = null;
+let pending = null;
+let turnstileQueue = Promise.resolve();
+
+function renderTurnstile(sitekey) {
+  if (widget) turnstile.remove(widget.id);
+  widget = {
+    sitekey,
+    id: turnstile.render('#turnstile', {
+      sitekey,
+      execution: 'execute',
+      callback: (t) => pending?.resolve(t),
+      'error-callback': (code) => { pending?.reject(new Error('Turnstile failed: ' + code)); return true; },
+      'timeout-callback': () => pending?.reject(new Error('Turnstile challenge timed out')),
+    }),
+  };
+}
+
+// Every auth request on this page needs its own token, since a token can only be used once.
+// Tokens are requested one at a time because they all come from the same widget.
+function turnstileToken() {
+  const next = turnstileQueue.then(() => new Promise((resolve, reject) => {
+    if (!window.turnstile) return reject(new Error('Turnstile failed to load (offline?)'));
+    turnstile.ready(() => {
+      pending = { resolve, reject };
+      const sitekey = $('sitekey').value.trim();
+      if (widget?.sitekey !== sitekey) renderTurnstile(sitekey);
+      else turnstile.reset(widget.id);
+      turnstile.execute(widget.id);
+    });
+  }));
+  turnstileQueue = next.catch(() => {});
+  return next;
+}
+
 async function api(method, path, body) {
-  const headers = { 'Content-Type': 'application/json' };
+  const headers = { 'Content-Type': 'application/json', 'X-Turnstile-Token': await turnstileToken() };
   if (token) headers.Authorization = 'Bearer ' + token;
   const res = await fetch(API + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
   const data = res.status === 204 ? null : await res.json().catch(() => null);

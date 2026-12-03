@@ -6,6 +6,9 @@ info:
 http:
   method: POST
   url: "{{auth_base_url}}/login/2fa"
+  headers:
+    - name: X-Turnstile-Token
+      value: "{{turnstile_token}}"
   body:
     type: json
     data: |-

@@ -17,6 +17,8 @@ type Config struct {
 	WebAuthnRPID    string
 	WebAuthnOrigins []string
 
+	TurnstileSecretKey string
+
 	RabbitMQURL string
 	SMTP        SMTPConfig
 	S3          S3Config
@@ -50,6 +52,8 @@ func Load() (Config, error) {
 		JWTSecret:   env.get("JWT_SECRET"),
 
 		WebAuthnRPID: env.get("WEBAUTHN_RP_ID"),
+
+		TurnstileSecretKey: env.get("TURNSTILE_SECRET_KEY"),
 
 		RabbitMQURL: env.get("RABBITMQ_URL"),
 		SMTP: SMTPConfig{

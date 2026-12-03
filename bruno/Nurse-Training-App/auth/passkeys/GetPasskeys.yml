@@ -6,6 +6,9 @@ info:
 http:
   method: GET
   url: "{{auth_base_url}}/passkeys"
+  headers:
+    - name: X-Turnstile-Token
+      value: "{{turnstile_token}}"
   auth: inherit
 
 settings:

@@ -9,3 +9,6 @@ variables:
   - name: courses_base_url
     value: https://test.kube.homelabserver.dev/api/courses
     description: ""
+  - name: turnstile_token
+    value: XXXX.DUMMY.TOKEN.XXXX
+    description: ""
