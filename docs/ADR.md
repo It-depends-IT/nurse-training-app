@@ -9,3 +9,4 @@
 - [ADR-007: API](./ADR/ADR-007.md)
 - [ADR-008: Docker Workflows](./ADR/ADR-008.md)
 - [ADR-009: Resilience](./ADR/ADR-009.md)
+- [ADR-010: Security component in the C3 diagram](./ADR/ADR-010.md)
