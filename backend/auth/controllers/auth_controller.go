@@ -20,12 +20,13 @@ func NewAuthController(service *services.AuthService) *AuthController {
 	}
 }
 
-func (ctrl *AuthController) Register(ctx context.Context, in *dto.BodyInput[dto.RegisterRequest]) (*dto.Output[models.User], error) {
-	user, err := ctrl.Service.Register(services.RegisterInput{
+func (ctrl *AuthController) Register(ctx context.Context, in *dto.RegisterInput) (*dto.Output[models.User], error) {
+	user, err := ctrl.Service.Register(ctx, services.RegisterInput{
 		Email:     in.Body.Email,
 		Password:  in.Body.Password,
 		NameFirst: in.Body.NameFirst,
 		NameLast:  in.Body.NameLast,
+		Origin:    in.Origin,
 	})
 	if err != nil {
 		return nil, authError(err)

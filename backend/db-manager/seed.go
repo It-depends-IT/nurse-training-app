@@ -45,23 +45,26 @@ func seed(db *gorm.DB, logger *slog.Logger) error {
 			CompanyUUID: company.UUID,
 		}
 
+		now := time.Now()
 		admin := models.User{
-			UUID:         uuid.New(),
-			NameFirst:    ptr("Admin"),
-			NameLast:     ptr("User"),
-			Email:        "admin@demo-hospital.test",
-			Status:       enums.UserStatusActive,
-			CompanyUUID:  company.UUID,
-			PasswordHash: &passwordHash,
+			UUID:            uuid.New(),
+			NameFirst:       ptr("Admin"),
+			NameLast:        ptr("User"),
+			Email:           "admin@demo-hospital.test",
+			Status:          enums.UserStatusActive,
+			CompanyUUID:     company.UUID,
+			PasswordHash:    &passwordHash,
+			EmailVerifiedAt: &now,
 		}
 		nurse := models.User{
-			UUID:         uuid.New(),
-			NameFirst:    ptr("Nina"),
-			NameLast:     ptr("Nurse"),
-			Email:        "nurse@demo-hospital.test",
-			Status:       enums.UserStatusOnboarding,
-			CompanyUUID:  company.UUID,
-			PasswordHash: &passwordHash,
+			UUID:            uuid.New(),
+			NameFirst:       ptr("Nina"),
+			NameLast:        ptr("Nurse"),
+			Email:           "nurse@demo-hospital.test",
+			Status:          enums.UserStatusOnboarding,
+			CompanyUUID:     company.UUID,
+			PasswordHash:    &passwordHash,
+			EmailVerifiedAt: &now,
 		}
 
 		module := models.Module{

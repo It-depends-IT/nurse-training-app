@@ -6,6 +6,7 @@ import (
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type Permissions struct {
@@ -83,7 +84,7 @@ func AssignDefaultRoles(db *gorm.DB, user models.User) error {
 		userRoles[i] = models.UserRole{UserUUID: user.UUID, RoleUUID: roleId}
 	}
 
-	return db.Create(&userRoles).Error
+	return db.Clauses(clause.OnConflict{DoNothing: true}).Create(&userRoles).Error
 }
 
 func (p Permissions) Can(companyId uuid.UUID, resource enums.PermissionResource, access enums.PermissionAccess) bool {

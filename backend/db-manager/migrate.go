@@ -17,18 +17,22 @@ var obsoleteTables = []string{
 	"revoked_tokens",
 }
 
-// migrate runs the migration in five phases:
+// migrate runs the migration in six phases:
 //  1. create the enum types (and add any new enum values).
 //  2. create/alter the tables without foreign keys.
 //  3. add missing foreign key constraints.
 //  4. drop tables that are no longer used.
 //  5. create the built-in roles.
+//  6. fill in data for columns that were just added.
 //
 // Splitting tables and constraints allows circular references between tables.
 func migrate(db *gorm.DB, enumTypes []enums.Enum, values []any, logger *slog.Logger) error {
 	if err := migrateEnums(db, enumTypes, logger); err != nil {
 		return fmt.Errorf("enums: %w", err)
 	}
+
+	// Checked before the tables are altered, since the column always exists afterwards.
+	backfillEmailVerified := db.Migrator().HasTable(&models.User{}) && !db.Migrator().HasColumn(&models.User{}, "EmailVerifiedAt")
 
 	if err := migrateTables(db, values); err != nil {
 		return fmt.Errorf("tables: %w", err)
@@ -44,6 +48,12 @@ func migrate(db *gorm.DB, enumTypes []enums.Enum, values []any, logger *slog.Log
 
 	if err := migrateSystemRoles(db, logger); err != nil {
 		return fmt.Errorf("system roles: %w", err)
+	}
+
+	if backfillEmailVerified {
+		if err := backfillEmailVerifiedAt(db, logger); err != nil {
+			return fmt.Errorf("backfill email_verified_at: %w", err)
+		}
 	}
 
 	return nil
@@ -151,6 +161,20 @@ func dropObsoleteTables(db *gorm.DB, logger *slog.Logger) error {
 		logger.Info("dropped obsolete table", "table", table)
 	}
 
+	return nil
+}
+
+// backfillEmailVerifiedAt marks the users that existed before email
+// verification was added as verified, so they can still log in.
+func backfillEmailVerifiedAt(db *gorm.DB, logger *slog.Logger) error {
+	res := db.Model(&models.User{}).
+		Where("email_verified_at IS NULL").
+		Update("email_verified_at", gorm.Expr("created"))
+	if res.Error != nil {
+		return res.Error
+	}
+
+	logger.Info("marked existing users as verified", "count", res.RowsAffected)
 	return nil
 }
 

@@ -7,8 +7,10 @@ import (
 	"backend/shared/models/enums"
 	"backend/shared/rbac"
 	"backend/shared/util"
+	"context"
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/pquerna/otp/totp"
 	"gorm.io/gorm"
@@ -19,6 +21,7 @@ const totpIssuer = "Nurse Training"
 var (
 	ErrInvalidCredentials = errors.New("invalid email or password")
 	ErrInactiveUser       = errors.New("user is inactive")
+	ErrEmailNotVerified   = errors.New("email address is not verified")
 	ErrUnknownCompany     = errors.New("no company is registered for this email domain")
 	ErrInvalidTOTP        = errors.New("invalid two-factor code")
 	ErrInvalidChallenge   = errors.New("invalid or expired two-factor challenge")
@@ -33,6 +36,7 @@ type RegisterInput struct {
 	Password  string
 	NameFirst *string
 	NameLast  *string
+	Origin    string
 }
 
 type LoginResult struct {
@@ -50,20 +54,27 @@ type TOTPSetup struct {
 }
 
 type AuthService struct {
-	Users    *repositories.UserRepository
-	Passkeys *repositories.PasskeyRepository
-	Tokens   *authtoken.Manager
+	Users         *repositories.UserRepository
+	Passkeys      *repositories.PasskeyRepository
+	Tokens        *authtoken.Manager
+	Verifications *EmailVerificationService
 }
 
-func NewAuthService(users *repositories.UserRepository, passkeys *repositories.PasskeyRepository, tokens *authtoken.Manager) *AuthService {
+func NewAuthService(
+	users *repositories.UserRepository,
+	passkeys *repositories.PasskeyRepository,
+	tokens *authtoken.Manager,
+	verifications *EmailVerificationService,
+) *AuthService {
 	return &AuthService{
-		Users:    users,
-		Passkeys: passkeys,
-		Tokens:   tokens,
+		Users:         users,
+		Passkeys:      passkeys,
+		Tokens:        tokens,
+		Verifications: verifications,
 	}
 }
 
-func (s *AuthService) Register(in RegisterInput) (models.User, error) {
+func (s *AuthService) Register(ctx context.Context, in RegisterInput) (models.User, error) {
 	email := normalizeEmail(in.Email)
 
 	_, domain, _ := strings.Cut(email, "@")
@@ -88,9 +99,12 @@ func (s *AuthService) Register(in RegisterInput) (models.User, error) {
 		CompanyUUID:  company.UUID,
 		PasswordHash: &hash,
 	}
-	if err := s.Users.CreateUser(&user); err != nil {
+	verification := s.Verifications.newEmailVerification(in.Origin, time.Now().UTC())
+	if err := s.Users.CreateUser(ctx, &user, &verification); err != nil {
 		return models.User{}, err
 	}
+
+	s.Verifications.queue(ctx, verification)
 
 	return s.Users.GetUser(user.UUID)
 }
@@ -107,8 +121,8 @@ func (s *AuthService) Login(email, pass string, client authtoken.Client) (LoginR
 	if ok, err := util.VerifyPassword(pass, *user.PasswordHash); err != nil || !ok {
 		return LoginResult{}, ErrInvalidCredentials
 	}
-	if user.Status == enums.UserStatusInactive {
-		return LoginResult{}, ErrInactiveUser
+	if err := checkCanLogIn(user); err != nil {
+		return LoginResult{}, err
 	}
 
 	if user.TOTPEnabled {
@@ -143,8 +157,8 @@ func (s *AuthService) LoginTwoFactor(challenge, code string, client authtoken.Cl
 		return LoginResult{}, err
 	}
 
-	if user.Status == enums.UserStatusInactive {
-		return LoginResult{}, ErrInactiveUser
+	if err := checkCanLogIn(user); err != nil {
+		return LoginResult{}, err
 	}
 	// 2FA may have been disabled since the challenge was issued.
 	if !user.TOTPEnabled {
@@ -159,6 +173,16 @@ func (s *AuthService) LoginTwoFactor(challenge, code string, client authtoken.Cl
 	}
 
 	return s.issueToken(user, client)
+}
+
+func checkCanLogIn(user models.User) error {
+	if user.Status == enums.UserStatusInactive {
+		return ErrInactiveUser
+	}
+	if user.EmailVerifiedAt == nil {
+		return ErrEmailNotVerified
+	}
+	return nil
 }
 
 func (s *AuthService) issueToken(user models.User, client authtoken.Client) (LoginResult, error) {

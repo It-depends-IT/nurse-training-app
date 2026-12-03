@@ -83,7 +83,7 @@ func (s *PasswordResetService) ForgotPassword(ctx context.Context, email string,
 	reset := models.PasswordReset{
 		UUID:      uuid.New(),
 		UserUUID:  user.UUID,
-		Origin:    s.allowedOrigin(origin),
+		Origin:    allowedOrigin(s.AllowedOrigins, origin),
 		ExpiresAt: now.Add(passwordResetTTL),
 		Created:   now,
 	}
@@ -110,8 +110,8 @@ func (s *PasswordResetService) ForgotPassword(ctx context.Context, email string,
 	return nil
 }
 
-func (s *PasswordResetService) allowedOrigin(origin string) *string {
-	if !slices.Contains(s.AllowedOrigins, origin) {
+func allowedOrigin(allowedOrigins []string, origin string) *string {
+	if !slices.Contains(allowedOrigins, origin) {
 		return nil
 	}
 	return &origin
@@ -124,7 +124,7 @@ func (s *PasswordResetService) ResetPassword(ctx context.Context, token, newPass
 
 	now := time.Now().UTC()
 
-	reset, err := s.Repo.GetValidPasswordReset(ctx, util.HashPasswordResetToken(token), now)
+	reset, err := s.Repo.GetValidPasswordReset(ctx, util.HashOneTimeToken(token), now)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return ErrInvalidPasswordReset
 	}

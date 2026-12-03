@@ -73,7 +73,7 @@ Policy semantics are covered by unit tests in `backend/shared/resilience`.
 ## Known gaps
 
 - **Duplicate emails across worker replicas.** The worker checks `sent_at` before sending, but two replicas handling a duplicate message at the same moment could both send. This needs a claim on the row (like the reconciler's) before sending; with a single worker it cannot happen. For password resets, the second email replaces the token, so the first email's token stops working.
-- **One outbox column per message type.** Certificates and password resets each have a `queued_at` column and an `Outbox` registered with the reconciler. With more message types, a separate outbox table (ADR-009) becomes worth it.
+- **One outbox column per message type.** Certificates, password resets and email verifications each have a `queued_at` column and an `Outbox` registered with the reconciler. With more message types, a separate outbox table (ADR-009) becomes worth it.
 - **Request cancellation.** Repositories don't use the request context, so a query keeps running after the client gave up, until `statement_timeout`. Passing `ctx` through every repository would fix this and is worth doing when they are touched.
 - **Auth depends on Postgres on every request** (revocation list, user, permissions). A database outage therefore makes every API unavailable. Caching permissions for a short time would soften this, at the cost of revocations taking effect later.
 - **No worker health check.** `queue-worker` has no HTTP server, so a stuck consumer is only visible in the logs.

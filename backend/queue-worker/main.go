@@ -74,9 +74,14 @@ func main() {
 	passwordResetService := services.NewPasswordResetService(passwordResetRepo, mail, databaseGuard)
 	passwordResetConsumer := consumers.NewPasswordResetConsumer(passwordResetService, logger)
 
+	emailVerificationRepo := repositories.NewEmailVerificationRepository(db)
+	emailVerificationService := services.NewEmailVerificationService(emailVerificationRepo, mail, databaseGuard)
+	emailVerificationConsumer := consumers.NewEmailVerificationConsumer(emailVerificationService, logger)
+
 	reconciler := services.NewReconciler(logger)
 	services.Watch(reconciler, queue.CertificateQueue, services.CertificateOutbox{Repo: certificateRepo, Publisher: publisher})
 	services.Watch(reconciler, queue.PasswordResetQueue, services.PasswordResetOutbox{Repo: passwordResetRepo, Publisher: publisher})
+	services.Watch(reconciler, queue.EmailVerificationQueue, services.EmailVerificationOutbox{Repo: emailVerificationRepo, Publisher: publisher})
 
 	var workers sync.WaitGroup
 	workers.Go(func() { reconciler.Run(ctx) })
@@ -85,6 +90,9 @@ func main() {
 	})
 	workers.Go(func() {
 		queue.Consume(ctx, cfg.RabbitMQURL, queue.PasswordResetQueue, passwordResetConsumer.HandlePasswordReset, logger)
+	})
+	workers.Go(func() {
+		queue.Consume(ctx, cfg.RabbitMQURL, queue.EmailVerificationQueue, emailVerificationConsumer.HandleEmailVerification, logger)
 	})
 	workers.Wait()
 

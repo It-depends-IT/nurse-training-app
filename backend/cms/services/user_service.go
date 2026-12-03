@@ -5,6 +5,7 @@ import (
 	"backend/shared/models"
 	"backend/shared/rbac"
 	"errors"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -30,6 +31,10 @@ func (s *UserService) GetUser(permissions rbac.Permissions, id uuid.UUID) (model
 }
 
 func (s *UserService) CreateUser(permissions rbac.Permissions, user *models.User) error {
+	// The admin vouches for the email address, like for the default roles the user gets.
+	now := time.Now().UTC()
+	user.EmailVerifiedAt = &now
+
 	return s.Repo.CreateUser(permissions, user)
 }
 

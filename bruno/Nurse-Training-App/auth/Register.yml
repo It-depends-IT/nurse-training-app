@@ -6,6 +6,9 @@ info:
 http:
   method: POST
   url: "{{auth_base_url}}/register"
+  headers:
+    - name: Origin
+      value: https://localhost
   body:
     type: json
     data: |-

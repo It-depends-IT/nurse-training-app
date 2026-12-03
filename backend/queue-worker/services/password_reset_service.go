@@ -78,7 +78,7 @@ func (s *PasswordResetService) SendPasswordReset(ctx context.Context, id uuid.UU
 		return false, ErrPasswordResetExpired
 	}
 
-	token, hash := util.NewPasswordResetToken()
+	token, hash := util.NewOneTimeToken()
 
 	err = s.db.Run(ctx, func(ctx context.Context) error {
 		return s.Repo.SetPasswordResetToken(ctx, id, hash)
@@ -117,7 +117,7 @@ func passwordResetEmail(reset models.PasswordReset, token string) mailer.Message
 		"",
 		"We hebben een verzoek ontvangen om het wachtwoord van uw account te herstellen.",
 	}
-	if link, ok := passwordResetLink(reset, token); ok {
+	if link, ok := tokenLink(reset.Origin, passwordResetPath, token); ok {
 		lines = append(lines,
 			"Klik op de onderstaande link om een nieuw wachtwoord in te stellen:",
 			"",
@@ -148,17 +148,17 @@ func passwordResetEmail(reset models.PasswordReset, token string) mailer.Message
 	}
 }
 
-func passwordResetLink(reset models.PasswordReset, token string) (string, bool) {
-	if reset.Origin == nil {
+func tokenLink(origin *string, path string, token string) (string, bool) {
+	if origin == nil {
 		return "", false
 	}
 
-	link, err := url.Parse(*reset.Origin)
+	link, err := url.Parse(*origin)
 	if err != nil {
 		return "", false
 	}
 
-	link.Path = passwordResetPath
+	link.Path = path
 	link.RawQuery = url.Values{"token": {token}}.Encode()
 
 	return link.String(), true

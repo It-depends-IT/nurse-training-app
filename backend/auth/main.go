@@ -107,12 +107,13 @@ func newRouter(
 	auth := huma.NewGroup(api, "/api/auth")
 	httpapi.TrackClient(auth)
 
-	routes.AuthRoutes(auth, db, tokens)
+	routes.AuthRoutes(auth, db, tokens, publisher, webAuthn.Config.RPOrigins, logger)
 	routes.PasskeyRoutes(auth, db, tokens, webAuthn)
 	routes.SessionRoutes(auth, db, tokens)
 	routes.RoleRoutes(auth, db, tokens)
 	routes.UserRoleRoutes(auth, db, tokens)
 	routes.PasswordResetRoutes(auth, db, publisher, webAuthn.Config.RPOrigins, logger)
+	routes.EmailVerificationRoutes(auth, db, publisher, webAuthn.Config.RPOrigins, logger)
 
 	return r
 }

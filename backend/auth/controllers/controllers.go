@@ -32,9 +32,11 @@ func authError(err error) error {
 		errors.Is(err, services.ErrInvalidChallenge),
 		errors.Is(err, services.ErrInvalidPasskey),
 		errors.Is(err, services.ErrInvalidPasskeyToken),
-		errors.Is(err, services.ErrInvalidPasswordReset):
+		errors.Is(err, services.ErrInvalidPasswordReset),
+		errors.Is(err, services.ErrInvalidEmailVerification):
 		return huma.Error401Unauthorized(err.Error())
-	case errors.Is(err, services.ErrInactiveUser):
+	case errors.Is(err, services.ErrInactiveUser),
+		errors.Is(err, services.ErrEmailNotVerified):
 		return huma.Error403Forbidden(err.Error())
 	case errors.Is(err, services.ErrTOTPEnabled),
 		errors.Is(err, services.ErrTOTPNotEnabled),
