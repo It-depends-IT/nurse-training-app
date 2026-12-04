@@ -5,6 +5,8 @@ import (
 	"backend/cms/services"
 	"backend/shared/models"
 	"context"
+
+	"github.com/google/uuid"
 )
 
 type UserDepartmentController struct {
@@ -26,7 +28,7 @@ func (ctrl *UserDepartmentController) GetUserDepartments(ctx context.Context, _ 
 	return output(departments), nil
 }
 
-func (ctrl *UserDepartmentController) GetUserDepartmentByID(ctx context.Context, in *UserDepartmentKey) (*Output[models.UserDepartment], error) {
+func (ctrl *UserDepartmentController) GetUserDepartmentByID(ctx context.Context, in *dto.UserDepartmentKey) (*Output[models.UserDepartment], error) {
 	department, err := ctrl.Service.GetUserDepartmentByID(permissions(ctx), in.UserID, in.DepartmentID)
 	if err != nil {
 		return nil, dbError(err, "user department")
@@ -36,7 +38,7 @@ func (ctrl *UserDepartmentController) GetUserDepartmentByID(ctx context.Context,
 }
 
 func (ctrl *UserDepartmentController) PostUserDepartment(ctx context.Context, in *BodyInput[dto.UserDepartmentInput]) (*Output[models.UserDepartment], error) {
-	department := in.Body.ToModel(uuid.Nil)
+	department := in.Body.ToModel(uuid.New())
 
 	if err := ctrl.Service.CreateUserDepartment(permissions(ctx), &department); err != nil {
 		return nil, dbError(err, "user department")
@@ -45,7 +47,7 @@ func (ctrl *UserDepartmentController) PostUserDepartment(ctx context.Context, in
 	return output(department), nil
 }
 
-func (ctrl *UserDepartmentController) DeleteUserDepartment(ctx context.Context, in *UserDepartmentKey) (*struct{}, error) {
+func (ctrl *UserDepartmentController) DeleteUserDepartment(ctx context.Context, in *dto.UserDepartmentKey) (*struct{}, error) {
 	if err := ctrl.Service.DeleteUserDepartment(permissions(ctx), in.UserID, in.DepartmentID); err != nil {
 		return nil, dbError(err, "user department")
 	}
