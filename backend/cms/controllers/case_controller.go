@@ -42,7 +42,7 @@ func (ctrl *CaseController) GetCase(ctx context.Context, in *IDInput) (*Output[m
 }
 
 func (ctrl *CaseController) PostCase(ctx context.Context, in *BodyInput[dto.CaseDto]) (*Output[models.Case], error) {
-	caseModel := in.Body.ToModel(uuid.Nil)
+	caseModel := in.Body.ToModel(uuid.New())
 
 	if err := ctrl.Service.CreateCase(permissions(ctx), &caseModel); err != nil {
 		return nil, dbError(err, "case")
@@ -74,8 +74,8 @@ func (ctrl *CaseController) PostCompleteCase(ctx context.Context, in *BodyInput[
 	var startQuestion *models.Question
 
 	if in.Body.Module != nil {
-		m := in.Body.Module.ToModel(uuid.Nil)
-		if err := ctrl.ModuleService.CreateModule(&m); err != nil {
+		m := in.Body.Module.ToModel(uuid.New())
+		if err := ctrl.ModuleService.CreateModule(permissions(ctx), &m); err != nil {
 			return nil, dbError(err, "module")
 		}
 		module = &m
@@ -83,17 +83,17 @@ func (ctrl *CaseController) PostCompleteCase(ctx context.Context, in *BodyInput[
 	}
 
 	if in.Body.StartQuestion != nil {
-		q := in.Body.StartQuestion.ToModel(uuid.Nil)
-		if err := ctrl.QuestionService.CreateQuestion(&q); err != nil {
+		q := in.Body.StartQuestion.ToModel(uuid.New())
+		if err := ctrl.QuestionService.CreateQuestion(permissions(ctx), &q); err != nil {
 			return nil, dbError(err, "question")
 		}
 		startQuestion = &q
 		in.Body.StartQuestionUUID = &q.UUID
 	}
 
-	caseModel := in.Body.ToModelComplete(uuid.Nil, module, startQuestion)
+	caseModel := in.Body.ToModelComplete(uuid.New(), module, startQuestion)
 
-	if err := ctrl.Service.CreateCase(&caseModel); err != nil {
+	if err := ctrl.Service.CreateCase(permissions(ctx), &caseModel); err != nil {
 		return nil, dbError(err, "case")
 	}
 
