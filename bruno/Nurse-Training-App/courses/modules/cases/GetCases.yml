@@ -10,15 +10,6 @@ http:
     - name: moduleId
       value: 5c97f91d-2978-4341-896b-0cc91e1d2b25
       type: path
-    - name: type
-      value:
-      type: query
-    - name: sortBy
-      value:
-      type: query
-    - name: sortOrder
-      value:
-      type: query
   auth: inherit
 
 settings:

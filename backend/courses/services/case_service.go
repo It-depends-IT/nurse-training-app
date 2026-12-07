@@ -11,13 +11,6 @@ import (
 	"gorm.io/gorm"
 )
 
-type GetCasesParams struct {
-	ModuleID  uuid.UUID
-	Type      *enums.CaseType
-	SortBy    string
-	SortOrder string
-}
-
 type CaseWithProgress struct {
 	Case     models.Case
 	Progress models.UserCaseProgress
@@ -35,8 +28,8 @@ func NewCaseService(repo *repositories.CaseRepository, progressRepo *repositorie
 	}
 }
 
-func (s *CaseService) GetCases(userId uuid.UUID, params *GetCasesParams) ([]CaseWithProgress, error) {
-	cases, err := s.Repo.GetCases(userId, *params)
+func (s *CaseService) GetCases(userId uuid.UUID, moduleId uuid.UUID) ([]CaseWithProgress, error) {
+	cases, err := s.Repo.GetCases(userId, moduleId)
 	if err != nil {
 		return nil, err
 	}

@@ -3,7 +3,6 @@ package controllers
 import (
 	"backend/courses/services"
 	"backend/shared/models"
-	"backend/shared/models/enums"
 	"context"
 
 	"github.com/google/uuid"
@@ -12,13 +11,6 @@ import (
 type CaseIDInput struct {
 	ModuleID uuid.UUID `path:"moduleId" doc:"Module UUID"`
 	CaseID   uuid.UUID `path:"caseId" doc:"Case UUID"`
-}
-
-type GetCasesInput struct {
-	ModuleID  uuid.UUID       `path:"moduleId" doc:"Module UUID"`
-	Type      *enums.CaseType `query:"type" doc:"Filter by case type"`
-	SortBy    string          `query:"sortBy" doc:"Field to sort by (name, estimated_study_time, sort_index)"`
-	SortOrder string          `query:"sortOrder" doc:"Sort order (asc, desc)"`
 }
 
 type CaseResponse struct {
@@ -43,19 +35,13 @@ func NewCaseController(service *services.CaseService) *CaseController {
 	}
 }
 
-func (ctrl *CaseController) GetCases(ctx context.Context, in *GetCasesInput) (*Output[[]CaseResponse], error) {
+func (ctrl *CaseController) GetCases(ctx context.Context, in *ModuleIDInput) (*Output[[]CaseResponse], error) {
 	userId, err := currentUserID(ctx)
 	if err != nil {
 		return nil, err
 	}
 
-	params := &services.GetCasesParams{
-		ModuleID:  in.ModuleID,
-		Type:      in.Type,
-		SortBy:    in.SortBy,
-		SortOrder: in.SortOrder,
-	}
-	cases, err := ctrl.Service.GetCases(userId, params)
+	cases, err := ctrl.Service.GetCases(userId, in.ModuleID)
 	if err != nil {
 		return nil, apiError(err, "case")
 	}
