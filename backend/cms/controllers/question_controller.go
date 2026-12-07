@@ -74,8 +74,8 @@ func (ctrl *QuestionController) GetQuestionComplete(ctx context.Context, in *IDI
 	return output(complete), nil
 }
 
-func (ctrl *QuestionController) PostQuestionComplete(ctx context.Context, in *BodyInput[dto.CompleteQuestionDto]) (*Output[dto.CompleteQuestionDto], error) {
-	complete, err := ctrl.Service.CreateQuestionComplete(permissions(ctx), in.Body)
+func (ctrl *QuestionController) PostQuestionCompleteBulk(ctx context.Context, in *BodyInput[[]dto.CompleteQuestionDto]) (*Output[[]dto.CompleteQuestionDto], error) {
+	complete, err := ctrl.Service.CreateQuestionCompleteBulk(permissions(ctx), in.Body)
 	if err != nil {
 		return nil, dbError(err, "question")
 	}
@@ -85,6 +85,15 @@ func (ctrl *QuestionController) PostQuestionComplete(ctx context.Context, in *Bo
 
 func (ctrl *QuestionController) UpdateQuestionComplete(ctx context.Context, in *IDBodyInput[dto.CompleteQuestionDto]) (*Output[dto.CompleteQuestionDto], error) {
 	complete, err := ctrl.Service.UpdateQuestionComplete(permissions(ctx), in.ID, &in.Body)
+	if err != nil {
+		return nil, dbError(err, "question")
+	}
+
+	return output(complete), nil
+}
+
+func (ctrl *QuestionController) PostQuestionComplete(ctx context.Context, in *BodyInput[dto.CompleteQuestionDto]) (*Output[dto.CompleteQuestionDto], error) {
+	complete, err := ctrl.Service.CreateQuestionComplete(permissions(ctx), in.Body)
 	if err != nil {
 		return nil, dbError(err, "question")
 	}

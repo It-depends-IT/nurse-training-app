@@ -51,12 +51,16 @@ func (s *QuestionService) UpdateQuestionComplete(permissions rbac.Permissions, i
 
 	return *in, nil
 }
+
 func (s *QuestionService) CreateQuestionComplete(permissions rbac.Permissions, in dto.CompleteQuestionDto) (dto.CompleteQuestionDto, error) {
 	question := in.ToModelComplete(uuid.Nil, in.Options)
 
 	err := s.Repo.DB.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Create(&question).Error; err != nil {
 			return err
+		}
+		for i := range in.Options {
+			in.Options[i].QuestionUUID = question.UUID
 		}
 		if err := tx.Create(&in.Options).Error; err != nil {
 			return err
@@ -71,6 +75,36 @@ func (s *QuestionService) CreateQuestionComplete(permissions rbac.Permissions, i
 	in.UUID = question.UUID
 
 	return in, nil
+}
+
+func (s *QuestionService) CreateQuestionCompleteBulk(permissions rbac.Permissions, ins []dto.CompleteQuestionDto) ([]dto.CompleteQuestionDto, error) {
+	results := make([]dto.CompleteQuestionDto, 0, len(ins))
+
+	err := s.Repo.DB.Transaction(func(tx *gorm.DB) error {
+		for _, in := range ins {
+			question := in.ToModelComplete(uuid.Nil, in.Options)
+
+			if err := tx.Create(&question).Error; err != nil {
+				return err
+			}
+			for i := range in.Options {
+				in.Options[i].QuestionUUID = question.UUID
+			}
+			if err := tx.Create(&in.Options).Error; err != nil {
+				return err
+			}
+
+			in.UUID = question.UUID
+			results = append(results, in)
+		}
+		return nil
+	})
+
+	if err != nil {
+		return nil, err
+	}
+
+	return results, nil
 }
 
 func (s *QuestionService) GetQuestionComplete(permissions rbac.Permissions, id uuid.UUID) (dto.CompleteQuestionDto, error) {
