@@ -18,18 +18,18 @@ func NewQuestionRepository(db *gorm.DB) *QuestionRepository {
 	}
 }
 
-func (repo *QuestionRepository) scoped(permissions rbac.Permissions) *gorm.DB {
-	return inCompany(repo.DB, permissions, "case_uuid", caseUUIDs)
+func (repo *QuestionRepository) scoped(db *gorm.DB, permissions rbac.Permissions) *gorm.DB {
+	return inCompany(db, permissions, "case_uuid", caseUUIDs)
 }
 
-func (repo *QuestionRepository) checkReferences(permissions rbac.Permissions, question *models.Question) error {
-	return checkInCompany(repo.DB, permissions, ref(caseUUIDs, &question.CaseUUID))
+func (repo *QuestionRepository) checkReferences(db *gorm.DB, permissions rbac.Permissions, question *models.Question) error {
+	return checkInCompany(db, permissions, ref(caseUUIDs, &question.CaseUUID))
 }
 
 func (repo *QuestionRepository) GetQuestions(permissions rbac.Permissions) ([]models.Question, error) {
 	var questions []models.Question
 
-	err := repo.scoped(permissions).Find(&questions).Error
+	err := repo.scoped(repo.DB, permissions).Find(&questions).Error
 
 	return questions, err
 }
@@ -37,13 +37,13 @@ func (repo *QuestionRepository) GetQuestions(permissions rbac.Permissions) ([]mo
 func (repo *QuestionRepository) GetQuestion(permissions rbac.Permissions, id uuid.UUID) (models.Question, error) {
 	var question models.Question
 
-	err := repo.scoped(permissions).First(&question, "uuid = ?", id).Error
+	err := repo.scoped(repo.DB, permissions).First(&question, "uuid = ?", id).Error
 
 	return question, err
 }
 
 func (repo *QuestionRepository) CreateQuestion(permissions rbac.Permissions, question *models.Question) error {
-	if err := repo.checkReferences(permissions, question); err != nil {
+	if err := repo.checkReferences(repo.DB, permissions, question); err != nil {
 		return err
 	}
 
@@ -53,7 +53,7 @@ func (repo *QuestionRepository) CreateQuestion(permissions rbac.Permissions, que
 func (repo *QuestionRepository) BulkCreate(permissions rbac.Permissions, questions []*models.Question) error {
 	return repo.DB.Transaction(func(tx *gorm.DB) error {
 		for _, question := range questions {
-			if err := repo.checkReferences(permissions, question); err != nil {
+			if err := repo.checkReferences(tx, permissions, question); err != nil {
 				return err
 			}
 			if err := tx.Create(question).Error; err != nil {
@@ -65,24 +65,29 @@ func (repo *QuestionRepository) BulkCreate(permissions rbac.Permissions, questio
 }
 
 func (repo *QuestionRepository) UpdateQuestion(permissions rbac.Permissions, question *models.Question) error {
-	if err := repo.checkReferences(permissions, question); err != nil {
+	if err := repo.checkReferences(repo.DB, permissions, question); err != nil {
 		return err
 	}
 
-	return updateAll(repo.scoped(permissions), question)
+	return updateAll(repo.scoped(repo.DB, permissions), question)
 }
 
 func (repo *QuestionRepository) DeleteQuestion(permissions rbac.Permissions, id uuid.UUID) error {
-	return deleteWhere(repo.scoped(permissions), &models.Question{}, "uuid = ?", id)
+	return deleteWhere(repo.scoped(repo.DB, permissions), &models.Question{}, "uuid = ?", id)
 }
 
 func (repo *QuestionRepository) UpdateQuestionComplete(permissions rbac.Permissions, question *models.Question, options []models.Option) error {
 	return repo.DB.Transaction(func(tx *gorm.DB) error {
-		if err := repo.checkReferences(permissions, question); err != nil {
+		var existingQuestion models.Question
+		if err := repo.scoped(tx, permissions).Where("uuid = ?", question.UUID).First(&existingQuestion).Error; err != nil {
 			return err
 		}
 
-		if err := updateAll(tx.Where("uuid = ?", question.UUID), question); err != nil {
+		if err := repo.checkReferences(tx, permissions, question); err != nil {
+			return err
+		}
+
+		if err := updateAll(repo.scoped(tx, permissions), question); err != nil {
 			return err
 		}
 
@@ -104,7 +109,7 @@ func (repo *QuestionRepository) UpdateQuestionComplete(permissions rbac.Permissi
 }
 
 func (repo *QuestionRepository) CreateQuestionCompleteWithTx(tx *gorm.DB, permissions rbac.Permissions, question *models.Question, options []models.Option) error {
-	if err := repo.checkReferences(permissions, question); err != nil {
+	if err := repo.checkReferences(tx, permissions, question); err != nil {
 		return err
 	}
 
