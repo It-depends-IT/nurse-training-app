@@ -28,13 +28,13 @@ func (s *CompanyService) GetCompany(id uuid.UUID) (models.Company, error) {
 func (s *CompanyService) CreateCompany(company *models.Company) error {
 	return s.Repo.CreateCompany(company)
 }
+
 func (s *CompanyService) UpdateCompany(company *models.Company) (models.Company, error) {
 	if err := s.Repo.UpdateCompany(company); err != nil {
 		return models.Company{}, err
 	}
 
 	return s.Repo.GetCompany(company.UUID)
-}
 }
 
 func (s *CompanyService) DeleteCompany(id uuid.UUID) error {
