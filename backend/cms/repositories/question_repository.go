@@ -59,11 +59,15 @@ func (repo *QuestionRepository) GetQuestion(permissions rbac.Permissions, id uui
 }
 
 func (repo *QuestionRepository) CreateQuestion(permissions rbac.Permissions, question *models.Question) error {
-	if err := repo.checkReferences(repo.DB, permissions, question); err != nil {
+	return repo.CreateQuestionWithTx(repo.DB, permissions, question)
+}
+
+func (repo *QuestionRepository) CreateQuestionWithTx(tx *gorm.DB, permissions rbac.Permissions, question *models.Question) error {
+	if err := repo.checkReferences(tx, permissions, question); err != nil {
 		return err
 	}
 
-	return repo.DB.Create(question).Error
+	return tx.Create(question).Error
 }
 
 func (repo *QuestionRepository) BulkCreate(permissions rbac.Permissions, questions []*models.Question) error {

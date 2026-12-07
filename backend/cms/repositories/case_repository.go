@@ -19,21 +19,21 @@ func NewCaseRepository(db *gorm.DB) *CaseRepository {
 	}
 }
 
-func (repo *CaseRepository) scoped(permissions rbac.Permissions) *gorm.DB {
-	return inCompany(repo.DB, permissions, "module_uuid", moduleUUIDs)
+func (repo *CaseRepository) scoped(db *gorm.DB, permissions rbac.Permissions) *gorm.DB {
+	return inCompany(db, permissions, "module_uuid", moduleUUIDs)
 }
 
-func (repo *CaseRepository) checkReferences(permissions rbac.Permissions, caseModel *models.Case) error {
-	return checkInCompany(repo.DB, permissions,
+func (repo *CaseRepository) checkReferences(db *gorm.DB, permissions rbac.Permissions, caseModel *models.Case) error {
+	return checkInCompany(db, permissions,
 		ref(moduleUUIDs, &caseModel.ModuleUUID),
 		ref(questionUUIDs, caseModel.StartQuestionUUID),
 	)
 }
 
 func (repo *CaseRepository) GetCases(permissions rbac.Permissions, params *dto.GetCasesParams) ([]models.Case, error) {
-	cases := []models.Case{}
+	var cases []models.Case
 
-	query := repo.scoped(permissions)
+	query := repo.scoped(repo.DB, permissions)
 
 	if params.Type != nil {
 		query = query.Where("type = ?", *params.Type)
@@ -71,27 +71,35 @@ func (repo *CaseRepository) GetCases(permissions rbac.Permissions, params *dto.G
 func (repo *CaseRepository) GetCase(permissions rbac.Permissions, id uuid.UUID) (models.Case, error) {
 	var caseModel models.Case
 
-	err := repo.scoped(permissions).First(&caseModel, "uuid = ?", id).Error
+	err := repo.scoped(repo.DB, permissions).First(&caseModel, "uuid = ?", id).Error
 
 	return caseModel, err
 }
 
 func (repo *CaseRepository) CreateCase(permissions rbac.Permissions, caseModel *models.Case) error {
-	if err := repo.checkReferences(permissions, caseModel); err != nil {
+	return repo.CreateCaseWithTx(repo.DB, permissions, caseModel)
+}
+
+func (repo *CaseRepository) CreateCaseWithTx(tx *gorm.DB, permissions rbac.Permissions, caseModel *models.Case) error {
+	if err := repo.checkReferences(tx, permissions, caseModel); err != nil {
 		return err
 	}
 
-	return repo.DB.Create(caseModel).Error
+	return tx.Create(caseModel).Error
 }
 
 func (repo *CaseRepository) UpdateCase(permissions rbac.Permissions, caseModel *models.Case) error {
-	if err := repo.checkReferences(permissions, caseModel); err != nil {
+	return repo.UpdateCaseWithTx(repo.DB, permissions, caseModel)
+}
+
+func (repo *CaseRepository) UpdateCaseWithTx(tx *gorm.DB, permissions rbac.Permissions, caseModel *models.Case) error {
+	if err := repo.checkReferences(tx, permissions, caseModel); err != nil {
 		return err
 	}
 
-	return updateAll(repo.scoped(permissions), caseModel)
+	return updateAll(repo.scoped(tx, permissions), caseModel)
 }
 
 func (repo *CaseRepository) DeleteCase(permissions rbac.Permissions, id uuid.UUID) error {
-	return deleteWhere(repo.scoped(permissions), &models.Case{}, "uuid = ?", id)
+	return deleteWhere(repo.scoped(repo.DB, permissions), &models.Case{}, "uuid = ?", id)
 }

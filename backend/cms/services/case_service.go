@@ -7,15 +7,20 @@ import (
 	"backend/shared/rbac"
 
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 )
 
 type CaseService struct {
-	Repo *repositories.CaseRepository
+	Repo            *repositories.CaseRepository
+	ModuleService   *ModuleService
+	QuestionService *QuestionService
 }
 
-func NewCaseService(repo *repositories.CaseRepository) *CaseService {
+func NewCaseService(repo *repositories.CaseRepository, moduleService *ModuleService, questionService *QuestionService) *CaseService {
 	return &CaseService{
-		Repo: repo,
+		Repo:            repo,
+		ModuleService:   moduleService,
+		QuestionService: questionService,
 	}
 }
 
@@ -37,4 +42,57 @@ func (s *CaseService) UpdateCase(permissions rbac.Permissions, caseModel *models
 
 func (s *CaseService) DeleteCase(permissions rbac.Permissions, id uuid.UUID) error {
 	return s.Repo.DeleteCase(permissions, id)
+}
+
+func (s *CaseService) CreateCompleteCase(permissions rbac.Permissions, in dto.CaseDto) (models.Case, error) {
+	var caseID uuid.UUID
+
+	err := s.Repo.DB.Transaction(func(tx *gorm.DB) error {
+		var module *models.Module
+		caseID = uuid.New()
+
+		if in.Module != nil {
+			m := in.Module.ToModel(uuid.New())
+			if err := s.ModuleService.CreateModuleWithTx(tx, permissions, &m); err != nil {
+				return err
+			}
+			module = &m
+		}
+
+		moduleUUID := in.ModuleUUID
+		if module != nil {
+			moduleUUID = module.UUID
+		}
+		if moduleUUID == uuid.Nil {
+			return gorm.ErrForeignKeyViolated
+		}
+
+		caseModel := in.ToModelComplete(caseID, module, nil)
+		caseModel.ModuleUUID = moduleUUID
+
+		if err := s.Repo.CreateCaseWithTx(tx, permissions, &caseModel); err != nil {
+			return err
+		}
+
+		if in.StartQuestion != nil {
+			q := in.StartQuestion.ToModel(uuid.New())
+			q.CaseUUID = caseID
+			if err := s.QuestionService.CreateQuestionWithTx(tx, permissions, &q); err != nil {
+				return err
+			}
+
+			caseModel.StartQuestionUUID = &q.UUID
+			if err := s.Repo.UpdateCaseWithTx(tx, permissions, &caseModel); err != nil {
+				return err
+			}
+		}
+
+		return nil
+	})
+
+	if err != nil {
+		return models.Case{}, err
+	}
+
+	return s.GetCase(permissions, caseID)
 }

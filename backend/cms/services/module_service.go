@@ -7,6 +7,7 @@ import (
 	"log/slog"
 
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 )
 
 type ModuleService struct {
@@ -37,6 +38,10 @@ func (s *ModuleService) GetModule(permissions rbac.Permissions, id uuid.UUID) (m
 
 func (s *ModuleService) CreateModule(permissions rbac.Permissions, module *models.Module) error {
 	return s.Repo.CreateModule(permissions, module)
+}
+
+func (s *ModuleService) CreateModuleWithTx(tx *gorm.DB, permissions rbac.Permissions, module *models.Module) error {
+	return s.Repo.CreateModuleWithTx(tx, permissions, module)
 }
 
 func (s *ModuleService) UpdateModule(permissions rbac.Permissions, module *models.Module, issueExistingCertificates bool) error {

@@ -7,7 +7,6 @@ import (
 	"backend/shared/models/enums"
 	"context"
 
-	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
 )
 
@@ -90,37 +89,8 @@ func (ctrl *CaseController) DeleteCase(ctx context.Context, in *IDInput) (*struc
 }
 
 func (ctrl *CaseController) PostCompleteCase(ctx context.Context, in *BodyInput[dto.CaseDto]) (*Output[models.Case], error) {
-	perms := permissions(ctx)
-	var module *models.Module
-	var startQuestion *models.Question
-
-	if in.Body.Module != nil {
-		if !perms.Can(perms.CompanyUUID, enums.PermissionResourceModules, enums.PermissionAccessWrite) {
-			return nil, huma.Error403Forbidden("insufficient permissions to create modules")
-		}
-		m := in.Body.Module.ToModel(uuid.New())
-		if err := ctrl.ModuleService.CreateModule(perms, &m); err != nil {
-			return nil, dbError(err, "module")
-		}
-		module = &m
-		in.Body.ModuleUUID = m.UUID
-	}
-
-	if in.Body.StartQuestion != nil {
-		if !perms.Can(perms.CompanyUUID, enums.PermissionResourceQuestions, enums.PermissionAccessWrite) {
-			return nil, huma.Error403Forbidden("insufficient permissions to create questions")
-		}
-		q := in.Body.StartQuestion.ToModel(uuid.New())
-		if err := ctrl.QuestionService.CreateQuestion(perms, &q); err != nil {
-			return nil, dbError(err, "question")
-		}
-		startQuestion = &q
-		in.Body.StartQuestionUUID = &q.UUID
-	}
-
-	caseModel := in.Body.ToModelComplete(uuid.New(), module, startQuestion)
-
-	if err := ctrl.Service.CreateCase(perms, &caseModel); err != nil {
+	caseModel, err := ctrl.Service.CreateCompleteCase(permissions(ctx), in.Body)
+	if err != nil {
 		return nil, dbError(err, "case")
 	}
 

@@ -34,6 +34,10 @@ func (s *QuestionService) CreateQuestion(permissions rbac.Permissions, question 
 	return s.Repo.CreateQuestion(permissions, question)
 }
 
+func (s *QuestionService) CreateQuestionWithTx(tx *gorm.DB, permissions rbac.Permissions, question *models.Question) error {
+	return s.Repo.CreateQuestionWithTx(tx, permissions, question)
+}
+
 func (s *QuestionService) UpdateQuestion(permissions rbac.Permissions, question *models.Question) error {
 	return s.Repo.UpdateQuestion(permissions, question)
 }
