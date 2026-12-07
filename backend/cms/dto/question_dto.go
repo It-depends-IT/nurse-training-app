@@ -33,6 +33,16 @@ func (in QuestionDto) ToModel(id uuid.UUID) models.Question {
 	}
 }
 
+func (in CompleteQuestionDto) ToModel(id uuid.UUID) models.Question {
+	return models.Question{
+		UUID:           id,
+		CaseUUID:       in.CaseUUID,
+		Description:    in.Description,
+		Type:           in.Type,
+		OptionSortType: in.OptionSortType,
+	}
+}
+
 func (in CompleteQuestionDto) ToModelComplete(id uuid.UUID, options []models.Option) CompleteQuestionDto {
 	return CompleteQuestionDto{
 		UUID:           id,

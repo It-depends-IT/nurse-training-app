@@ -34,14 +34,15 @@ func (s *QuestionService) CreateQuestion(permissions rbac.Permissions, question 
 	return s.Repo.CreateQuestion(permissions, question)
 }
 
-func (s *QuestionService) UpdateQuestion(permissions rbac.Permissions, question *models.Question) error {
-	return s.Repo.UpdateQuestion(permissions, question)
-}
+func (s *QuestionService) UpdateQuestionComplete(permissions rbac.Permissions, id uuid.UUID, in *dto.CompleteQuestionDto) (dto.CompleteQuestionDto, error) {
+	question := in.ToModel(id)
 
-func (s *QuestionService) DeleteQuestion(permissions rbac.Permissions, id uuid.UUID) error {
-	return s.Repo.DeleteQuestion(permissions, id)
-}
+	if err := s.Repo.UpdateQuestionComplete(permissions, &question, in.Options); err != nil {
+		return dto.CompleteQuestionDto{}, err
+	}
 
+	return *in, nil
+}
 func (s *QuestionService) CreateQuestionComplete(permissions rbac.Permissions, in dto.CompleteQuestionDto) (dto.CompleteQuestionDto, error) {
 	question := in.ToModelComplete(uuid.Nil, in.Options)
 

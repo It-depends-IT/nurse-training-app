@@ -1,0 +1,20 @@
+info:
+  name: Update Question Complete
+  type: http
+  seq: 1
+
+http:
+  method: PUT
+  url: "{{cms_base_url}}/questions/complete/:id"
+  params:
+    - name: id
+      value:
+      type: path
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

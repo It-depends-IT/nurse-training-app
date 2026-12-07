@@ -72,3 +72,30 @@ func (repo *QuestionRepository) UpdateQuestion(permissions rbac.Permissions, que
 func (repo *QuestionRepository) DeleteQuestion(permissions rbac.Permissions, id uuid.UUID) error {
 	return deleteWhere(repo.scoped(permissions), &models.Question{}, "uuid = ?", id)
 }
+
+func (repo *QuestionRepository) UpdateQuestionComplete(permissions rbac.Permissions, question *models.Question, options []models.Option) error {
+	return repo.DB.Transaction(func(tx *gorm.DB) error {
+		if err := repo.checkReferences(permissions, question); err != nil {
+			return err
+		}
+
+		if err := updateAll(tx.Where("uuid = ?", question.UUID), question).Error; err != nil {
+			return err
+		}
+
+		if err := tx.Where("question_uuid = ?", question.UUID).Delete(&models.Option{}).Error; err != nil {
+			return err
+		}
+
+		if len(options) > 0 {
+			for i := range options {
+				options[i].QuestionUUID = question.UUID
+			}
+			if err := tx.Create(&options).Error; err != nil {
+				return err
+			}
+		}
+
+		return nil
+	})
+}

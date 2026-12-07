@@ -80,4 +80,12 @@ func QuestionRoutes(api huma.API, db *gorm.DB) {
 		DefaultStatus: http.StatusCreated,
 		Errors:        []int{http.StatusConflict},
 	}, questionController.PostQuestionComplete)
+
+	huma.Register(questions, huma.Operation{
+		OperationID: "UpdateQuestionComplete",
+		Method:      http.MethodPut,
+		Path:        "/complete/{id}",
+		Summary:     "Update a complete question",
+		Errors:      []int{http.StatusNotFound, http.StatusConflict},
+	}, questionController.UpdateQuestionComplete)
 }
