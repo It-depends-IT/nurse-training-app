@@ -4,8 +4,10 @@ import (
 	"backend/cms/dto"
 	"backend/cms/services"
 	"backend/shared/models"
+	"backend/shared/models/enums"
 	"context"
 
+	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
 )
 
@@ -75,7 +77,12 @@ func (ctrl *QuestionController) GetQuestionComplete(ctx context.Context, in *IDI
 }
 
 func (ctrl *QuestionController) PostQuestionCompleteBulk(ctx context.Context, in *BodyInput[[]dto.CompleteQuestionDto]) (*Output[[]dto.CompleteQuestionDto], error) {
-	complete, err := ctrl.Service.CreateQuestionCompleteBulk(permissions(ctx), in.Body)
+	perms := permissions(ctx)
+	if !perms.Can(perms.CompanyUUID, enums.PermissionResourceOptions, enums.PermissionAccessWrite) {
+		return nil, huma.Error403Forbidden("insufficient permissions to create options")
+	}
+
+	complete, err := ctrl.Service.CreateQuestionCompleteBulk(perms, in.Body)
 	if err != nil {
 		return nil, dbError(err, "question")
 	}
@@ -84,7 +91,12 @@ func (ctrl *QuestionController) PostQuestionCompleteBulk(ctx context.Context, in
 }
 
 func (ctrl *QuestionController) UpdateQuestionComplete(ctx context.Context, in *IDBodyInput[dto.CompleteQuestionDto]) (*Output[dto.CompleteQuestionDto], error) {
-	complete, err := ctrl.Service.UpdateQuestionComplete(permissions(ctx), in.ID, &in.Body)
+	perms := permissions(ctx)
+	if !perms.Can(perms.CompanyUUID, enums.PermissionResourceOptions, enums.PermissionAccessWrite) {
+		return nil, huma.Error403Forbidden("insufficient permissions to update options")
+	}
+
+	complete, err := ctrl.Service.UpdateQuestionComplete(perms, in.ID, &in.Body)
 	if err != nil {
 		return nil, dbError(err, "question")
 	}
@@ -93,7 +105,12 @@ func (ctrl *QuestionController) UpdateQuestionComplete(ctx context.Context, in *
 }
 
 func (ctrl *QuestionController) PostQuestionComplete(ctx context.Context, in *BodyInput[dto.CompleteQuestionDto]) (*Output[dto.CompleteQuestionDto], error) {
-	complete, err := ctrl.Service.CreateQuestionComplete(permissions(ctx), in.Body)
+	perms := permissions(ctx)
+	if !perms.Can(perms.CompanyUUID, enums.PermissionResourceOptions, enums.PermissionAccessWrite) {
+		return nil, huma.Error403Forbidden("insufficient permissions to create options")
+	}
+
+	complete, err := ctrl.Service.CreateQuestionComplete(perms, in.Body)
 	if err != nil {
 		return nil, dbError(err, "question")
 	}

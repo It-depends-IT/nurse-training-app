@@ -7,6 +7,7 @@ import (
 	"backend/shared/models/enums"
 	"context"
 
+	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
 )
 
@@ -16,8 +17,8 @@ type CaseIDInput struct {
 
 type GetCasesInput struct {
 	Type      enums.CaseType `query:"type" doc:"Filter by case type"`
-	SortBy    string          `query:"sortBy" doc:"Field to sort by (name, estimated_study_time, sort_index)"`
-	SortOrder string          `query:"sortOrder" doc:"Sort order (asc, desc)"`
+	SortBy    string         `query:"sortBy" doc:"Field to sort by (name, estimated_study_time, sort_index)"`
+	SortOrder string         `query:"sortOrder" doc:"Sort order (asc, desc)"`
 }
 
 type CaseController struct {
@@ -89,12 +90,16 @@ func (ctrl *CaseController) DeleteCase(ctx context.Context, in *IDInput) (*struc
 }
 
 func (ctrl *CaseController) PostCompleteCase(ctx context.Context, in *BodyInput[dto.CaseDto]) (*Output[models.Case], error) {
+	perms := permissions(ctx)
 	var module *models.Module
 	var startQuestion *models.Question
 
 	if in.Body.Module != nil {
+		if !perms.Can(perms.CompanyUUID, enums.PermissionResourceModules, enums.PermissionAccessWrite) {
+			return nil, huma.Error403Forbidden("insufficient permissions to create modules")
+		}
 		m := in.Body.Module.ToModel(uuid.New())
-		if err := ctrl.ModuleService.CreateModule(permissions(ctx), &m); err != nil {
+		if err := ctrl.ModuleService.CreateModule(perms, &m); err != nil {
 			return nil, dbError(err, "module")
 		}
 		module = &m
@@ -102,8 +107,11 @@ func (ctrl *CaseController) PostCompleteCase(ctx context.Context, in *BodyInput[
 	}
 
 	if in.Body.StartQuestion != nil {
+		if !perms.Can(perms.CompanyUUID, enums.PermissionResourceQuestions, enums.PermissionAccessWrite) {
+			return nil, huma.Error403Forbidden("insufficient permissions to create questions")
+		}
 		q := in.Body.StartQuestion.ToModel(uuid.New())
-		if err := ctrl.QuestionService.CreateQuestion(permissions(ctx), &q); err != nil {
+		if err := ctrl.QuestionService.CreateQuestion(perms, &q); err != nil {
 			return nil, dbError(err, "question")
 		}
 		startQuestion = &q
@@ -112,7 +120,7 @@ func (ctrl *CaseController) PostCompleteCase(ctx context.Context, in *BodyInput[
 
 	caseModel := in.Body.ToModelComplete(uuid.New(), module, startQuestion)
 
-	if err := ctrl.Service.CreateCase(permissions(ctx), &caseModel); err != nil {
+	if err := ctrl.Service.CreateCase(perms, &caseModel); err != nil {
 		return nil, dbError(err, "case")
 	}
 
