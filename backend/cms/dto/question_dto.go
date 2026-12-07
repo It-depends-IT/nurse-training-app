@@ -43,13 +43,13 @@ func (in CompleteQuestionDto) ToModel(id uuid.UUID) models.Question {
 	}
 }
 
-func (in CompleteQuestionDto) ToModelComplete(id uuid.UUID, options []models.Option) CompleteQuestionDto {
+func FromModel(question models.Question, options []models.Option) CompleteQuestionDto {
 	return CompleteQuestionDto{
-		UUID:           id,
-		CaseUUID:       in.CaseUUID,
-		Description:    in.Description,
-		Type:           in.Type,
-		OptionSortType: in.OptionSortType,
+		UUID:           question.UUID,
+		CaseUUID:       question.CaseUUID,
+		Description:    question.Description,
+		Type:           question.Type,
+		OptionSortType: question.OptionSortType,
 		Options:        options,
 	}
 }

@@ -53,20 +53,9 @@ func (s *QuestionService) UpdateQuestionComplete(permissions rbac.Permissions, i
 }
 
 func (s *QuestionService) CreateQuestionComplete(permissions rbac.Permissions, in dto.CompleteQuestionDto) (dto.CompleteQuestionDto, error) {
-	question := in.ToModelComplete(uuid.Nil, in.Options)
+	question := in.ToModel(uuid.Nil)
 
-	err := s.Repo.DB.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Create(&question).Error; err != nil {
-			return err
-		}
-		for i := range in.Options {
-			in.Options[i].QuestionUUID = question.UUID
-		}
-		if err := tx.Create(&in.Options).Error; err != nil {
-			return err
-		}
-		return nil
-	})
+	err := s.Repo.CreateQuestionComplete(permissions, &question, in.Options)
 
 	if err != nil {
 		return dto.CompleteQuestionDto{}, err
@@ -82,15 +71,9 @@ func (s *QuestionService) CreateQuestionCompleteBulk(permissions rbac.Permission
 
 	err := s.Repo.DB.Transaction(func(tx *gorm.DB) error {
 		for _, in := range ins {
-			question := in.ToModelComplete(uuid.Nil, in.Options)
+			question := in.ToModel(uuid.Nil)
 
-			if err := tx.Create(&question).Error; err != nil {
-				return err
-			}
-			for i := range in.Options {
-				in.Options[i].QuestionUUID = question.UUID
-			}
-			if err := tx.Create(&in.Options).Error; err != nil {
+			if err := s.Repo.CreateQuestionCompleteWithTx(tx, permissions, &question, in.Options); err != nil {
 				return err
 			}
 
@@ -125,14 +108,5 @@ func (s *QuestionService) GetQuestionComplete(permissions rbac.Permissions, id u
 		}
 	}
 
-	completeDto := dto.CompleteQuestionDto{
-		UUID:           question.UUID,
-		CaseUUID:       question.CaseUUID,
-		Description:    question.Description,
-		Type:           question.Type,
-		OptionSortType: question.OptionSortType,
-		Options:        resultOptions,
-	}
-
-	return completeDto, nil
+	return dto.FromModel(question, resultOptions), nil
 }

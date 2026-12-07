@@ -50,9 +50,12 @@ func (repo *QuestionRepository) CreateQuestion(permissions rbac.Permissions, que
 	return repo.DB.Create(question).Error
 }
 
-func (repo *QuestionRepository) BulkCreate(questions []*models.Question) error {
+func (repo *QuestionRepository) BulkCreate(permissions rbac.Permissions, questions []*models.Question) error {
 	return repo.DB.Transaction(func(tx *gorm.DB) error {
 		for _, question := range questions {
+			if err := repo.checkReferences(permissions, question); err != nil {
+				return err
+			}
 			if err := tx.Create(question).Error; err != nil {
 				return err
 			}
@@ -97,5 +100,33 @@ func (repo *QuestionRepository) UpdateQuestionComplete(permissions rbac.Permissi
 		}
 
 		return nil
+	})
+}
+
+func (repo *QuestionRepository) CreateQuestionCompleteWithTx(tx *gorm.DB, permissions rbac.Permissions, question *models.Question, options []models.Option) error {
+	if err := repo.checkReferences(permissions, question); err != nil {
+		return err
+	}
+
+	if err := tx.Create(question).Error; err != nil {
+		return err
+	}
+
+	for i := range options {
+		options[i].QuestionUUID = question.UUID
+	}
+
+	if len(options) > 0 {
+		if err := tx.Create(&options).Error; err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+func (repo *QuestionRepository) CreateQuestionComplete(permissions rbac.Permissions, question *models.Question, options []models.Option) error {
+	return repo.DB.Transaction(func(tx *gorm.DB) error {
+		return repo.CreateQuestionCompleteWithTx(tx, permissions, question, options)
 	})
 }
