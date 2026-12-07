@@ -23,7 +23,7 @@ func (repo *UserRepository) scoped(permissions rbac.Permissions) *gorm.DB {
 }
 
 func (repo *UserRepository) GetUsers(permissions rbac.Permissions) ([]models.User, error) {
-	users := []models.User{}
+	users := make([]models.User, 0)
 
 	err := repo.scoped(permissions).Find(&users).Error
 

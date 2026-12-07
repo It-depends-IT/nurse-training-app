@@ -43,7 +43,7 @@ func (repo *QuestionRepository) checkOptionReferences(db *gorm.DB, permissions r
 }
 
 func (repo *QuestionRepository) GetQuestions(permissions rbac.Permissions) ([]models.Question, error) {
-	var questions []models.Question
+	questions := make([]models.Question, 0)
 
 	err := repo.scoped(repo.DB, permissions).Find(&questions).Error
 

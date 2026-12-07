@@ -31,7 +31,7 @@ func (repo *CaseRepository) checkReferences(db *gorm.DB, permissions rbac.Permis
 }
 
 func (repo *CaseRepository) GetCases(permissions rbac.Permissions, params *dto.GetCasesParams) ([]models.Case, error) {
-	var cases []models.Case
+	cases := make([]models.Case, 0)
 
 	query := repo.scoped(repo.DB, permissions)
 

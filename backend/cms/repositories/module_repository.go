@@ -27,7 +27,7 @@ func (repo *ModuleRepository) checkReferences(db *gorm.DB, permissions rbac.Perm
 }
 
 func (repo *ModuleRepository) GetModules(permissions rbac.Permissions) ([]models.Module, error) {
-	var modules []models.Module
+	modules := make([]models.Module, 0)
 
 	err := repo.scoped(repo.DB, permissions).Find(&modules).Error
 

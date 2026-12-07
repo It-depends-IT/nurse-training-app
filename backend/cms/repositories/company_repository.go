@@ -18,7 +18,7 @@ func NewCompanyRepository(db *gorm.DB) *CompanyRepository {
 }
 
 func (repo *CompanyRepository) GetCompanies() ([]models.Company, error) {
-	companies := []models.Company{}
+	companies := make([]models.Company, 0)
 
 	err := repo.DB.Find(&companies).Error
 

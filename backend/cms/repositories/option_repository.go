@@ -30,7 +30,7 @@ func (repo *OptionRepository) checkReferences(permissions rbac.Permissions, opti
 }
 
 func (repo *OptionRepository) GetOptions(permissions rbac.Permissions) ([]models.Option, error) {
-	options := []models.Option{}
+	options := make([]models.Option, 0)
 
 	err := repo.scoped(permissions).Find(&options).Error
 
