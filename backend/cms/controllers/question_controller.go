@@ -84,7 +84,7 @@ func (ctrl *QuestionController) PostQuestionComplete(ctx context.Context, in *Bo
 }
 
 func (ctrl *QuestionController) UpdateQuestionComplete(ctx context.Context, in *IDBodyInput[dto.CompleteQuestionDto]) (*Output[dto.CompleteQuestionDto], error) {
-	complete, err := ctrl.Service.UpdateQuestionComplete(permissions(ctx), in.ID, in.Body)
+	complete, err := ctrl.Service.UpdateQuestionComplete(permissions(ctx), in.ID, &in.Body)
 	if err != nil {
 		return nil, dbError(err, "question")
 	}
