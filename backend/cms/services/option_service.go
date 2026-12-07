@@ -22,6 +22,10 @@ func (s *OptionService) GetOptions(permissions rbac.Permissions) ([]models.Optio
 	return s.Repo.GetOptions(permissions)
 }
 
+func (s *OptionService) GetOptionsByQuestion(permissions rbac.Permissions, questionID uuid.UUID) ([]models.Option, error) {
+	return s.Repo.GetOptionsByQuestion(permissions, questionID)
+}
+
 func (s *OptionService) GetOption(permissions rbac.Permissions, id uuid.UUID) (models.Option, error) {
 	return s.Repo.GetOption(permissions, id)
 }

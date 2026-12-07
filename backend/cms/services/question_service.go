@@ -104,17 +104,10 @@ func (s *QuestionService) GetQuestionComplete(permissions rbac.Permissions, id u
 		return dto.CompleteQuestionDto{}, err
 	}
 
-	options, err := s.OptionService.GetOptions(permissions)
+	options, err := s.OptionService.GetOptionsByQuestion(permissions, question.UUID)
 	if err != nil {
 		return dto.CompleteQuestionDto{}, err
 	}
 
-	var resultOptions []models.Option
-	for _, opt := range options {
-		if opt.QuestionUUID == question.UUID {
-			resultOptions = append(resultOptions, opt)
-		}
-	}
-
-	return dto.FromModel(question, resultOptions), nil
+	return dto.FromModel(question, options), nil
 }
