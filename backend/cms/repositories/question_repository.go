@@ -70,20 +70,6 @@ func (repo *QuestionRepository) CreateQuestionWithTx(tx *gorm.DB, permissions rb
 	return tx.Create(question).Error
 }
 
-func (repo *QuestionRepository) BulkCreate(permissions rbac.Permissions, questions []*models.Question) error {
-	return repo.DB.Transaction(func(tx *gorm.DB) error {
-		for _, question := range questions {
-			if err := repo.checkReferences(tx, permissions, question); err != nil {
-				return err
-			}
-			if err := tx.Create(question).Error; err != nil {
-				return err
-			}
-		}
-		return nil
-	})
-}
-
 func (repo *QuestionRepository) UpdateQuestion(permissions rbac.Permissions, question *models.Question) error {
 	if err := repo.checkReferences(repo.DB, permissions, question); err != nil {
 		return err
