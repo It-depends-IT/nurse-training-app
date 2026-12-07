@@ -22,6 +22,10 @@ func (s *OptionService) GetOptions(permissions rbac.Permissions) ([]models.Optio
 	return s.Repo.GetOptions(permissions)
 }
 
+func (s *OptionService) GetOptionsByQuestion(permissions rbac.Permissions, questionID uuid.UUID) ([]models.Option, error) {
+	return s.Repo.GetOptionsByQuestion(permissions, questionID)
+}
+
 func (s *OptionService) GetOption(permissions rbac.Permissions, id uuid.UUID) (models.Option, error) {
 	return s.Repo.GetOption(permissions, id)
 }
@@ -30,8 +34,12 @@ func (s *OptionService) CreateOption(permissions rbac.Permissions, option *model
 	return s.Repo.CreateOption(permissions, option)
 }
 
-func (s *OptionService) UpdateOption(permissions rbac.Permissions, option *models.Option) error {
-	return s.Repo.UpdateOption(permissions, option)
+func (s *OptionService) UpdateOption(permissions rbac.Permissions, option *models.Option) (models.Option, error) {
+	if err := s.Repo.UpdateOption(permissions, option); err != nil {
+		return models.Option{}, err
+	}
+
+	return s.Repo.GetOption(permissions, option.UUID)
 }
 
 func (s *OptionService) DeleteOption(permissions rbac.Permissions, id uuid.UUID) error {

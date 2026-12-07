@@ -1,30 +1,15 @@
 package controllers
 
 import (
+	"backend/cms/dto"
 	"backend/cms/services"
 	"backend/shared/models"
 	"backend/shared/models/enums"
 	"context"
 
+	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
 )
-
-type QuestionInput struct {
-	CaseUUID       uuid.UUID            `json:"case_uuid"`
-	Description    *string              `json:"description,omitempty" nullable:"true"`
-	Type           enums.QuestionType   `json:"type"`
-	OptionSortType enums.OptionSortType `json:"option_sort_type"`
-}
-
-func (in QuestionInput) model(id uuid.UUID) models.Question {
-	return models.Question{
-		UUID:           id,
-		CaseUUID:       in.CaseUUID,
-		Description:    in.Description,
-		Type:           in.Type,
-		OptionSortType: in.OptionSortType,
-	}
-}
 
 type QuestionController struct {
 	Service *services.QuestionService
@@ -54,8 +39,8 @@ func (ctrl *QuestionController) GetQuestion(ctx context.Context, in *IDInput) (*
 	return output(question), nil
 }
 
-func (ctrl *QuestionController) PostQuestion(ctx context.Context, in *BodyInput[QuestionInput]) (*Output[models.Question], error) {
-	question := in.Body.model(uuid.Nil)
+func (ctrl *QuestionController) PostQuestion(ctx context.Context, in *BodyInput[dto.QuestionDto]) (*Output[models.Question], error) {
+	question := in.Body.ToModel(uuid.Nil)
 
 	if err := ctrl.Service.CreateQuestion(permissions(ctx), &question); err != nil {
 		return nil, dbError(err, "question")
@@ -64,14 +49,15 @@ func (ctrl *QuestionController) PostQuestion(ctx context.Context, in *BodyInput[
 	return output(question), nil
 }
 
-func (ctrl *QuestionController) UpdateQuestion(ctx context.Context, in *IDBodyInput[QuestionInput]) (*Output[models.Question], error) {
-	question := in.Body.model(in.ID)
+func (ctrl *QuestionController) UpdateQuestion(ctx context.Context, in *IDBodyInput[dto.QuestionDto]) (*Output[models.Question], error) {
+	question := in.Body.ToModel(in.ID)
 
-	if err := ctrl.Service.UpdateQuestion(permissions(ctx), &question); err != nil {
+	updatedQuestion, err := ctrl.Service.UpdateQuestion(permissions(ctx), &question)
+	if err != nil {
 		return nil, dbError(err, "question")
 	}
 
-	return ctrl.GetQuestion(ctx, &IDInput{ID: in.ID})
+	return output(updatedQuestion), nil
 }
 
 func (ctrl *QuestionController) DeleteQuestion(ctx context.Context, in *IDInput) (*struct{}, error) {
@@ -80,4 +66,55 @@ func (ctrl *QuestionController) DeleteQuestion(ctx context.Context, in *IDInput)
 	}
 
 	return nil, nil
+}
+
+func (ctrl *QuestionController) GetQuestionComplete(ctx context.Context, in *IDInput) (*Output[dto.CompleteQuestionDto], error) {
+	complete, err := ctrl.Service.GetQuestionComplete(permissions(ctx), in.ID)
+	if err != nil {
+		return nil, dbError(err, "question")
+	}
+
+	return output(complete), nil
+}
+
+func (ctrl *QuestionController) PostQuestionCompleteBulk(ctx context.Context, in *BodyInput[[]dto.CompleteQuestionDto]) (*Output[[]dto.CompleteQuestionDto], error) {
+	perms := permissions(ctx)
+	if !perms.Can(perms.CompanyUUID, enums.PermissionResourceOptions, enums.PermissionAccessWrite) {
+		return nil, huma.Error403Forbidden("insufficient permissions to create options")
+	}
+
+	complete, err := ctrl.Service.CreateQuestionCompleteBulk(perms, in.Body)
+	if err != nil {
+		return nil, dbError(err, "question")
+	}
+
+	return output(complete), nil
+}
+
+func (ctrl *QuestionController) UpdateQuestionComplete(ctx context.Context, in *IDBodyInput[dto.CompleteQuestionDto]) (*Output[dto.CompleteQuestionDto], error) {
+	perms := permissions(ctx)
+	if !perms.Can(perms.CompanyUUID, enums.PermissionResourceOptions, enums.PermissionAccessWrite) {
+		return nil, huma.Error403Forbidden("insufficient permissions to update options")
+	}
+
+	updatedComplete, err := ctrl.Service.UpdateQuestionComplete(perms, in.ID, &in.Body)
+	if err != nil {
+		return nil, dbError(err, "question")
+	}
+
+	return output(updatedComplete), nil
+}
+
+func (ctrl *QuestionController) PostQuestionComplete(ctx context.Context, in *BodyInput[dto.CompleteQuestionDto]) (*Output[dto.CompleteQuestionDto], error) {
+	perms := permissions(ctx)
+	if !perms.Can(perms.CompanyUUID, enums.PermissionResourceOptions, enums.PermissionAccessWrite) {
+		return nil, huma.Error403Forbidden("insufficient permissions to create options")
+	}
+
+	complete, err := ctrl.Service.CreateQuestionComplete(perms, in.Body)
+	if err != nil {
+		return nil, dbError(err, "question")
+	}
+
+	return output(complete), nil
 }

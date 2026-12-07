@@ -1,11 +1,21 @@
 info:
   name: Post Theory
   type: http
-  seq: 3
+  seq: 1
 
 http:
   method: POST
   url: "{{cms_base_url}}/theories"
+  body:
+    type: json
+    data: |-
+      {
+        "module_uuid": "00000000-0000-0000-0000-000000000000",
+        "name": "Sample Theory",
+        "description": "Theory description",
+        "estimated_study_time": 60,
+        "sort_index": 1
+      }
   auth: inherit
 
 settings:

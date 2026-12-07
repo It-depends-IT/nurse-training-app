@@ -1,16 +1,24 @@
 info:
   name: Update Company Department
   type: http
-  seq: 4
+  seq: 3
 
 http:
   method: PUT
   url: "{{cms_base_url}}/company-departments/:id"
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Updated Dept Name",
+        "description": "Updated description",
+        "company_uuid": "00000000-0000-0000-0000-000000000000"
+      }
+  auth: inherit
   params:
     - name: id
-      value: ""
+      value: "00000000-0000-0000-0000-000000000000"
       type: path
-  auth: inherit
 
 settings:
   encodeUrl: true

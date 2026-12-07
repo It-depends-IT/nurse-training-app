@@ -1,16 +1,29 @@
 info:
   name: Update Option
   type: http
-  seq: 4
+  seq: 3
 
 http:
   method: PUT
   url: "{{cms_base_url}}/options/:id"
+  body:
+    type: json
+    data: |-
+      {
+        "question_uuid": "00000000-0000-0000-0000-000000000000",
+        "next_question_uuid": "00000000-0000-0000-0000-000000000000",
+        "ends_case": false,
+        "is_correct": true,
+        "explanation": "Updated explanation",
+        "text": "Updated option text",
+        "image_uuid": "00000000-0000-0000-0000-000000000000",
+        "sort_index": 2
+      }
+  auth: inherit
   params:
     - name: id
-      value: ""
+      value: "00000000-0000-0000-0000-000000000000"
       type: path
-  auth: inherit
 
 settings:
   encodeUrl: true

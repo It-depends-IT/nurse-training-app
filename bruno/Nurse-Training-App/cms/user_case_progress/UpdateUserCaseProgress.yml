@@ -1,19 +1,25 @@
 info:
   name: Update User Case Progress
   type: http
-  seq: 4
+  seq: 3
 
 http:
   method: PUT
   url: "{{cms_base_url}}/user-case-progress/:userId/:caseId"
+  body:
+    type: json
+    data: |-
+      {
+        "status": "IN_PROGRESS"
+      }
+  auth: inherit
   params:
     - name: userId
-      value: ""
+      value: "00000000-0000-0000-0000-000000000000"
       type: path
     - name: caseId
-      value: ""
+      value: "00000000-0000-0000-0000-000000000000"
       type: path
-  auth: inherit
 
 settings:
   encodeUrl: true

@@ -18,18 +18,18 @@ func NewModuleRepository(db *gorm.DB) *ModuleRepository {
 	}
 }
 
-func (repo *ModuleRepository) scoped(permissions rbac.Permissions) *gorm.DB {
-	return inCompany(repo.DB, permissions, "department_uuid", departmentUUIDs)
+func (repo *ModuleRepository) scoped(db *gorm.DB, permissions rbac.Permissions) *gorm.DB {
+	return inCompany(db, permissions, "department_uuid", departmentUUIDs)
 }
 
-func (repo *ModuleRepository) checkReferences(permissions rbac.Permissions, module *models.Module) error {
-	return checkInCompany(repo.DB, permissions, ref(departmentUUIDs, &module.DepartmentUUID))
+func (repo *ModuleRepository) checkReferences(db *gorm.DB, permissions rbac.Permissions, module *models.Module) error {
+	return checkInCompany(db, permissions, ref(departmentUUIDs, &module.DepartmentUUID))
 }
 
 func (repo *ModuleRepository) GetModules(permissions rbac.Permissions) ([]models.Module, error) {
-	modules := []models.Module{}
+	modules := make([]models.Module, 0)
 
-	err := repo.scoped(permissions).Find(&modules).Error
+	err := repo.scoped(repo.DB, permissions).Find(&modules).Error
 
 	return modules, err
 }
@@ -37,27 +37,31 @@ func (repo *ModuleRepository) GetModules(permissions rbac.Permissions) ([]models
 func (repo *ModuleRepository) GetModule(permissions rbac.Permissions, id uuid.UUID) (models.Module, error) {
 	var module models.Module
 
-	err := repo.scoped(permissions).First(&module, "uuid = ?", id).Error
+	err := repo.scoped(repo.DB, permissions).First(&module, "uuid = ?", id).Error
 
 	return module, err
 }
 
 func (repo *ModuleRepository) CreateModule(permissions rbac.Permissions, module *models.Module) error {
-	if err := repo.checkReferences(permissions, module); err != nil {
+	return repo.CreateModuleWithTx(repo.DB, permissions, module)
+}
+
+func (repo *ModuleRepository) CreateModuleWithTx(tx *gorm.DB, permissions rbac.Permissions, module *models.Module) error {
+	if err := repo.checkReferences(tx, permissions, module); err != nil {
 		return err
 	}
 
-	return repo.DB.Create(module).Error
+	return tx.Create(module).Error
 }
 
 func (repo *ModuleRepository) UpdateModule(permissions rbac.Permissions, module *models.Module) error {
-	if err := repo.checkReferences(permissions, module); err != nil {
+	if err := repo.checkReferences(repo.DB, permissions, module); err != nil {
 		return err
 	}
 
-	return updateAll(repo.scoped(permissions), module)
+	return updateAll(repo.scoped(repo.DB, permissions), module)
 }
 
 func (repo *ModuleRepository) DeleteModule(permissions rbac.Permissions, id uuid.UUID) error {
-	return deleteWhere(repo.scoped(permissions), &models.Module{}, "uuid = ?", id)
+	return deleteWhere(repo.scoped(repo.DB, permissions), &models.Module{}, "uuid = ?", id)
 }

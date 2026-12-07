@@ -1,11 +1,21 @@
 info:
   name: Post User
   type: http
-  seq: 3
+  seq: 1
 
 http:
   method: POST
   url: "{{cms_base_url}}/users"
+  body:
+    type: json
+    data: |-
+      {
+        "name_first": "John",
+        "name_last": "Doe",
+        "email": "john.doe@example.com",
+        "status": "ACTIVE",
+        "company_uuid": "00000000-0000-0000-0000-000000000000"
+      }
   auth: inherit
 
 settings:

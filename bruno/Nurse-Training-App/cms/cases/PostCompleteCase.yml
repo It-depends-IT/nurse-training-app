@@ -1,0 +1,38 @@
+info:
+  name: Post Complete Case
+  type: http
+  seq: 6
+
+http:
+  method: POST
+  url: "{{cms_base_url}}/cases/complete"
+  body:
+    type: json
+    data: |-
+      {
+        "module_uuid": "00000000-0000-0000-0000-000000000000",
+        "name": "Complete Case",
+        "description": "Complete case description",
+        "type": "theory",
+        "background_text": "Complete case background",
+        "estimated_study_time": 90,
+        "start_question_uuid": "00000000-0000-0000-0000-000000000000",
+        "sort_index": 3,
+        "module": {
+          "name": "Module for complete case",
+          "description": "Module description",
+          "sort_index": 1
+        },
+        "start_question": {
+          "text": "Start question text",
+          "sort_index": 1
+        }
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

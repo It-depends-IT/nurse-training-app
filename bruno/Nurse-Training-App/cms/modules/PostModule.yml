@@ -1,11 +1,21 @@
 info:
   name: Post Module
   type: http
-  seq: 3
+  seq: 1
 
 http:
   method: POST
   url: "{{cms_base_url}}/modules"
+  body:
+    type: json
+    data: |-
+      {
+        "department_uuid": "00000000-0000-0000-0000-000000000000",
+        "title": "Sample Module Title",
+        "description": "Module description",
+        "estimated_study_time": 120,
+        "certificate_enabled": true
+      }
   auth: inherit
 
 settings:

@@ -1,16 +1,26 @@
 info:
   name: Update Theory
   type: http
-  seq: 4
+  seq: 3
 
 http:
   method: PUT
   url: "{{cms_base_url}}/theories/:id"
+  body:
+    type: json
+    data: |-
+      {
+        "module_uuid": "00000000-0000-0000-0000-000000000000",
+        "name": "Updated Theory Name",
+        "description": "Updated description",
+        "estimated_study_time": 90,
+        "sort_index": 2
+      }
+  auth: inherit
   params:
     - name: id
-      value: ""
+      value: "00000000-0000-0000-0000-000000000000"
       type: path
-  auth: inherit
 
 settings:
   encodeUrl: true
