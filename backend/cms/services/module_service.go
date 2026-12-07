@@ -44,13 +44,13 @@ func (s *ModuleService) CreateModuleWithTx(tx *gorm.DB, permissions rbac.Permiss
 	return s.Repo.CreateModuleWithTx(tx, permissions, module)
 }
 
-func (s *ModuleService) UpdateModule(permissions rbac.Permissions, module *models.Module, issueExistingCertificates bool) error {
+func (s *ModuleService) UpdateModule(permissions rbac.Permissions, module *models.Module, issueExistingCertificates bool) (models.Module, error) {
 	if err := s.Repo.UpdateModule(permissions, module); err != nil {
-		return err
+		return models.Module{}, err
 	}
 
 	if !issueExistingCertificates || !module.CertificateEnabled {
-		return nil
+		return s.Repo.GetModule(permissions, module.UUID)
 	}
 
 	issued, err := s.Certificates.IssueToCompletedUsers(module.UUID)
@@ -59,7 +59,7 @@ func (s *ModuleService) UpdateModule(permissions rbac.Permissions, module *model
 			"error", err, "module_uuid", module.UUID, "issued", issued)
 	}
 
-	return nil
+	return s.Repo.GetModule(permissions, module.UUID)
 }
 
 func (s *ModuleService) DeleteModule(permissions rbac.Permissions, id uuid.UUID) error {

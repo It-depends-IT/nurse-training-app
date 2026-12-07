@@ -52,11 +52,12 @@ func (ctrl *QuestionController) PostQuestion(ctx context.Context, in *BodyInput[
 func (ctrl *QuestionController) UpdateQuestion(ctx context.Context, in *IDBodyInput[dto.QuestionDto]) (*Output[models.Question], error) {
 	question := in.Body.ToModel(in.ID)
 
-	if err := ctrl.Service.UpdateQuestion(permissions(ctx), &question); err != nil {
+	updatedQuestion, err := ctrl.Service.UpdateQuestion(permissions(ctx), &question)
+	if err != nil {
 		return nil, dbError(err, "question")
 	}
 
-	return output(question), nil
+	return output(updatedQuestion), nil
 }
 
 func (ctrl *QuestionController) DeleteQuestion(ctx context.Context, in *IDInput) (*struct{}, error) {
@@ -96,12 +97,12 @@ func (ctrl *QuestionController) UpdateQuestionComplete(ctx context.Context, in *
 		return nil, huma.Error403Forbidden("insufficient permissions to update options")
 	}
 
-	complete, err := ctrl.Service.UpdateQuestionComplete(perms, in.ID, &in.Body)
+	updatedComplete, err := ctrl.Service.UpdateQuestionComplete(perms, in.ID, &in.Body)
 	if err != nil {
 		return nil, dbError(err, "question")
 	}
 
-	return output(complete), nil
+	return output(updatedComplete), nil
 }
 
 func (ctrl *QuestionController) PostQuestionComplete(ctx context.Context, in *BodyInput[dto.CompleteQuestionDto]) (*Output[dto.CompleteQuestionDto], error) {

@@ -38,8 +38,12 @@ func (s *QuestionService) CreateQuestionWithTx(tx *gorm.DB, permissions rbac.Per
 	return s.Repo.CreateQuestionWithTx(tx, permissions, question)
 }
 
-func (s *QuestionService) UpdateQuestion(permissions rbac.Permissions, question *models.Question) error {
-	return s.Repo.UpdateQuestion(permissions, question)
+func (s *QuestionService) UpdateQuestion(permissions rbac.Permissions, question *models.Question) (models.Question, error) {
+	if err := s.Repo.UpdateQuestion(permissions, question); err != nil {
+		return models.Question{}, err
+	}
+
+	return s.Repo.GetQuestion(permissions, question.UUID)
 }
 
 func (s *QuestionService) DeleteQuestion(permissions rbac.Permissions, id uuid.UUID) error {
@@ -53,7 +57,7 @@ func (s *QuestionService) UpdateQuestionComplete(permissions rbac.Permissions, i
 		return dto.CompleteQuestionDto{}, err
 	}
 
-	return *in, nil
+	return s.GetQuestionComplete(permissions, id)
 }
 
 func (s *QuestionService) CreateQuestionComplete(permissions rbac.Permissions, in dto.CompleteQuestionDto) (dto.CompleteQuestionDto, error) {

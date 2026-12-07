@@ -73,11 +73,12 @@ func (ctrl *CaseController) PostCase(ctx context.Context, in *BodyInput[dto.Case
 func (ctrl *CaseController) UpdateCase(ctx context.Context, in *IDBodyInput[dto.CaseDto]) (*Output[models.Case], error) {
 	caseModel := in.Body.ToModel(in.ID)
 
-	if err := ctrl.Service.UpdateCase(permissions(ctx), &caseModel); err != nil {
+	updatedCase, err := ctrl.Service.UpdateCase(permissions(ctx), &caseModel)
+	if err != nil {
 		return nil, dbError(err, "case")
 	}
 
-	return output(caseModel), nil
+	return output(updatedCase), nil
 }
 
 func (ctrl *CaseController) DeleteCase(ctx context.Context, in *IDInput) (*struct{}, error) {

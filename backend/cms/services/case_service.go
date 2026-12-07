@@ -36,8 +36,12 @@ func (s *CaseService) CreateCase(permissions rbac.Permissions, caseModel *models
 	return s.Repo.CreateCase(permissions, caseModel)
 }
 
-func (s *CaseService) UpdateCase(permissions rbac.Permissions, caseModel *models.Case) error {
-	return s.Repo.UpdateCase(permissions, caseModel)
+func (s *CaseService) UpdateCase(permissions rbac.Permissions, caseModel *models.Case) (models.Case, error) {
+	if err := s.Repo.UpdateCase(permissions, caseModel); err != nil {
+		return models.Case{}, err
+	}
+
+	return s.Repo.GetCase(permissions, caseModel.UUID)
 }
 
 func (s *CaseService) DeleteCase(permissions rbac.Permissions, id uuid.UUID) error {

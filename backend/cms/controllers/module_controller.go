@@ -50,11 +50,12 @@ func (ctrl *ModuleController) PostModule(ctx context.Context, in *BodyInput[dto.
 func (ctrl *ModuleController) UpdateModule(ctx context.Context, in *IDBodyInput[dto.ModuleUpdateDto]) (*Output[models.Module], error) {
 	module := in.Body.ToModel(in.ID)
 
-	if err := ctrl.Service.UpdateModule(permissions(ctx), &module, in.Body.IssueExistingCertificates); err != nil {
+	updatedModule, err := ctrl.Service.UpdateModule(permissions(ctx), &module, in.Body.IssueExistingCertificates)
+	if err != nil {
 		return nil, dbError(err, "module")
 	}
 
-	return output(module), nil
+	return output(updatedModule), nil
 }
 
 func (ctrl *ModuleController) DeleteModule(ctx context.Context, in *IDInput) (*struct{}, error) {

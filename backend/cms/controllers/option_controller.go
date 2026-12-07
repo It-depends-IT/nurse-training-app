@@ -50,11 +50,12 @@ func (ctrl *OptionController) PostOption(ctx context.Context, in *BodyInput[dto.
 func (ctrl *OptionController) UpdateOption(ctx context.Context, in *IDBodyInput[dto.OptionDto]) (*Output[models.Option], error) {
 	option := in.Body.ToModel(in.ID)
 
-	if err := ctrl.Service.UpdateOption(permissions(ctx), &option); err != nil {
+	updatedOption, err := ctrl.Service.UpdateOption(permissions(ctx), &option)
+	if err != nil {
 		return nil, dbError(err, "option")
 	}
 
-	return output(option), nil
+	return output(updatedOption), nil
 }
 
 func (ctrl *OptionController) DeleteOption(ctx context.Context, in *IDInput) (*struct{}, error) {

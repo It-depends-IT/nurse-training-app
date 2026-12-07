@@ -50,11 +50,12 @@ func (ctrl *CompanyController) PostCompany(ctx context.Context, in *BodyInput[dt
 func (ctrl *CompanyController) UpdateCompany(ctx context.Context, in *IDBodyInput[dto.CompanyDto]) (*Output[models.Company], error) {
 	company := in.Body.ToModel(in.ID)
 
-	if err := ctrl.Service.UpdateCompany(&company); err != nil {
+	updatedCompany, err := ctrl.Service.UpdateCompany(&company)
+	if err != nil {
 		return nil, dbError(err, "company")
 	}
 
-	return output(company), nil
+	return output(updatedCompany), nil
 }
 
 func (ctrl *CompanyController) DeleteCompany(ctx context.Context, in *IDInput) (*struct{}, error) {

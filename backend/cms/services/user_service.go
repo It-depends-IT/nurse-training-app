@@ -38,16 +38,20 @@ func (s *UserService) CreateUser(permissions rbac.Permissions, user *models.User
 	return s.Repo.CreateUser(permissions, user)
 }
 
-func (s *UserService) UpdateUser(permissions rbac.Permissions, user *models.User) error {
+func (s *UserService) UpdateUser(permissions rbac.Permissions, user *models.User) (models.User, error) {
 	existing, err := s.Repo.GetUser(permissions, user.UUID)
 	if err != nil {
-		return err
+		return models.User{}, err
 	}
 	if existing.CompanyUUID != user.CompanyUUID {
-		return ErrCompanyChange
+		return models.User{}, ErrCompanyChange
 	}
 
-	return s.Repo.UpdateUser(permissions, user)
+	if err := s.Repo.UpdateUser(permissions, user); err != nil {
+		return models.User{}, err
+	}
+
+	return s.Repo.GetUser(permissions, user.UUID)
 }
 
 func (s *UserService) DeleteUser(permissions rbac.Permissions, id uuid.UUID) error {

@@ -34,8 +34,12 @@ func (s *OptionService) BulkCreate(options []*models.Option) error {
 	return s.Repo.BulkCreate(options)
 }
 
-func (s *OptionService) UpdateOption(permissions rbac.Permissions, option *models.Option) error {
-	return s.Repo.UpdateOption(permissions, option)
+func (s *OptionService) UpdateOption(permissions rbac.Permissions, option *models.Option) (models.Option, error) {
+	if err := s.Repo.UpdateOption(permissions, option); err != nil {
+		return models.Option{}, err
+	}
+
+	return s.Repo.GetOption(permissions, option.UUID)
 }
 
 func (s *OptionService) DeleteOption(permissions rbac.Permissions, id uuid.UUID) error {

@@ -50,11 +50,12 @@ func (ctrl *UserController) PostUser(ctx context.Context, in *BodyInput[dto.User
 func (ctrl *UserController) UpdateUser(ctx context.Context, in *IDBodyInput[dto.UserDto]) (*Output[models.User], error) {
 	user := in.Body.ToModel(in.ID)
 
-	if err := ctrl.Service.UpdateUser(permissions(ctx), &user); err != nil {
+	updatedUser, err := ctrl.Service.UpdateUser(permissions(ctx), &user)
+	if err != nil {
 		return nil, dbError(err, "user")
 	}
 
-	return output(user), nil
+	return output(updatedUser), nil
 }
 
 func (ctrl *UserController) DeleteUser(ctx context.Context, in *IDInput) (*struct{}, error) {
