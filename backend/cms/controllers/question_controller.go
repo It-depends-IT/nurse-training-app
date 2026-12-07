@@ -66,7 +66,7 @@ func (ctrl *QuestionController) DeleteQuestion(ctx context.Context, in *IDInput)
 }
 
 func (ctrl *QuestionController) GetQuestionComplete(ctx context.Context, in *IDInput) (*Output[dto.CompleteQuestionDto], error) {
-	complete, err := ctrl.Service.GetQuestionComplete(in.ID)
+	complete, err := ctrl.Service.GetQuestionComplete(permissions(ctx), in.ID)
 	if err != nil {
 		return nil, dbError(err, "question")
 	}
@@ -75,7 +75,7 @@ func (ctrl *QuestionController) GetQuestionComplete(ctx context.Context, in *IDI
 }
 
 func (ctrl *QuestionController) PostQuestionComplete(ctx context.Context, in *BodyInput[dto.CompleteQuestionDto]) (*Output[dto.CompleteQuestionDto], error) {
-	complete, err := ctrl.Service.CreateQuestionComplete(in.Body)
+	complete, err := ctrl.Service.CreateQuestionComplete(permissions(ctx), in.Body)
 	if err != nil {
 		return nil, dbError(err, "question")
 	}

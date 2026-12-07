@@ -4,10 +4,21 @@ import (
 	"backend/cms/dto"
 	"backend/cms/services"
 	"backend/shared/models"
+	"backend/shared/models/enums"
 	"context"
 
 	"github.com/google/uuid"
 )
+
+type CaseIDInput struct {
+	ID uuid.UUID `path:"id" doc:"Case UUID"`
+}
+
+type GetCasesInput struct {
+	Type      *enums.CaseType `query:"type" doc:"Filter by case type"`
+	SortBy    string          `query:"sortBy" doc:"Field to sort by (name, estimated_study_time, sort_index)"`
+	SortOrder string          `query:"sortOrder" doc:"Sort order (asc, desc)"`
+}
 
 type CaseController struct {
 	Service         *services.CaseService
@@ -23,8 +34,13 @@ func NewCaseController(service *services.CaseService, moduleService *services.Mo
 	}
 }
 
-func (ctrl *CaseController) GetCases(ctx context.Context, _ *struct{}) (*Output[[]models.Case], error) {
-	cases, err := ctrl.Service.GetCases(permissions(ctx))
+func (ctrl *CaseController) GetCases(ctx context.Context, in *GetCasesInput) (*Output[[]models.Case], error) {
+	params := &services.GetCasesParams{
+		Type:      in.Type,
+		SortBy:    in.SortBy,
+		SortOrder: in.SortOrder,
+	}
+	cases, err := ctrl.Service.GetCases(permissions(ctx), params)
 	if err != nil {
 		return nil, dbError(err, "case")
 	}

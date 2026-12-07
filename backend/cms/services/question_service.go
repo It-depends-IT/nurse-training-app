@@ -42,7 +42,7 @@ func (s *QuestionService) DeleteQuestion(permissions rbac.Permissions, id uuid.U
 	return s.Repo.DeleteQuestion(permissions, id)
 }
 
-func (s *QuestionService) CreateQuestionComplete(in dto.CompleteQuestionDto) (dto.CompleteQuestionDto, error) {
+func (s *QuestionService) CreateQuestionComplete(permissions rbac.Permissions, in dto.CompleteQuestionDto) (dto.CompleteQuestionDto, error) {
 	question := in.ToModelComplete(uuid.Nil, in.Options)
 
 	err := s.Repo.DB.Transaction(func(tx *gorm.DB) error {
@@ -64,13 +64,13 @@ func (s *QuestionService) CreateQuestionComplete(in dto.CompleteQuestionDto) (dt
 	return in, nil
 }
 
-func (s *QuestionService) GetQuestionComplete(id uuid.UUID) (dto.CompleteQuestionDto, error) {
-	question, err := s.Repo.GetQuestion(id)
+func (s *QuestionService) GetQuestionComplete(permissions rbac.Permissions, id uuid.UUID) (dto.CompleteQuestionDto, error) {
+	question, err := s.Repo.GetQuestion(permissions, id)
 	if err != nil {
 		return dto.CompleteQuestionDto{}, err
 	}
 
-	options, err := s.OptionService.GetOptions()
+	options, err := s.OptionService.GetOptions(permissions)
 	if err != nil {
 		return dto.CompleteQuestionDto{}, err
 	}
