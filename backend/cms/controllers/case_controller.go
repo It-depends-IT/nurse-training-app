@@ -15,7 +15,7 @@ type CaseIDInput struct {
 }
 
 type GetCasesInput struct {
-	Type      *enums.CaseType `query:"type" doc:"Filter by case type"`
+	Type      enums.CaseType `query:"type" doc:"Filter by case type"`
 	SortBy    string          `query:"sortBy" doc:"Field to sort by (name, estimated_study_time, sort_index)"`
 	SortOrder string          `query:"sortOrder" doc:"Sort order (asc, desc)"`
 }
@@ -36,9 +36,12 @@ func NewCaseController(service *services.CaseService, moduleService *services.Mo
 
 func (ctrl *CaseController) GetCases(ctx context.Context, in *GetCasesInput) (*Output[[]models.Case], error) {
 	params := &dto.GetCasesParams{
-		Type:      in.Type,
+		Type:      nil,
 		SortBy:    in.SortBy,
 		SortOrder: in.SortOrder,
+	}
+	if in.Type != "" {
+		params.Type = &in.Type
 	}
 	cases, err := ctrl.Service.GetCases(permissions(ctx), params)
 	if err != nil {
