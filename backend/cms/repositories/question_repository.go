@@ -79,7 +79,7 @@ func (repo *QuestionRepository) UpdateQuestionComplete(permissions rbac.Permissi
 			return err
 		}
 
-		if err := updateAll(tx.Where("uuid = ?", question.UUID), question).Error; err != nil {
+		if err := updateAll(tx.Where("uuid = ?", question.UUID), question); err != nil {
 			return err
 		}
 
