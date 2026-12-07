@@ -35,7 +35,7 @@ func NewCaseController(service *services.CaseService, moduleService *services.Mo
 }
 
 func (ctrl *CaseController) GetCases(ctx context.Context, in *GetCasesInput) (*Output[[]models.Case], error) {
-	params := &services.GetCasesParams{
+	params := &dto.GetCasesParams{
 		Type:      in.Type,
 		SortBy:    in.SortBy,
 		SortOrder: in.SortOrder,

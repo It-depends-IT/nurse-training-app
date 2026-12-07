@@ -1,19 +1,13 @@
 package repositories
 
 import (
+	"backend/cms/dto"
 	"backend/shared/models"
-	"backend/shared/models/enums"
 	"backend/shared/rbac"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
-
-type GetCasesParams struct {
-	Type      *enums.CaseType
-	SortBy    string
-	SortOrder string
-}
 
 type CaseRepository struct {
 	DB *gorm.DB
@@ -36,7 +30,7 @@ func (repo *CaseRepository) checkReferences(permissions rbac.Permissions, caseMo
 	)
 }
 
-func (repo *CaseRepository) GetCases(permissions rbac.Permissions, params *GetCasesParams) ([]models.Case, error) {
+func (repo *CaseRepository) GetCases(permissions rbac.Permissions, params *dto.GetCasesParams) ([]models.Case, error) {
 	cases := []models.Case{}
 
 	query := repo.scoped(permissions)

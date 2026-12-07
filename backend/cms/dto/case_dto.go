@@ -7,6 +7,12 @@ import (
 	"github.com/google/uuid"
 )
 
+type GetCasesParams struct {
+	Type      *enums.CaseType
+	SortBy    string
+	SortOrder string
+}
+
 type CaseDto struct {
 	ModuleUUID         uuid.UUID      `json:"module_uuid"`
 	Name               *string        `json:"name,omitempty" nullable:"true" maxLength:"255"`
