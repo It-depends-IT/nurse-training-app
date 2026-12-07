@@ -96,5 +96,5 @@ func QuestionRoutes(api huma.API, db *gorm.DB) {
 		Summary:       "Create a complete set of questions",
 		DefaultStatus: http.StatusCreated,
 		Errors:        []int{http.StatusConflict},
-	}, questionController.PostQuestionComplete)
+	}, questionController.PostQuestionCompleteBulk)
 }
