@@ -26,6 +26,22 @@ func (repo *QuestionRepository) checkReferences(db *gorm.DB, permissions rbac.Pe
 	return checkInCompany(db, permissions, ref(caseUUIDs, &question.CaseUUID))
 }
 
+func (repo *QuestionRepository) checkOptionReferences(db *gorm.DB, permissions rbac.Permissions, options []models.Option) error {
+	var refs []reference
+	for i := range options {
+		if options[i].NextQuestionUUID != nil {
+			refs = append(refs, reference{
+				rows: questionUUIDs,
+				id:   options[i].NextQuestionUUID,
+			})
+		}
+	}
+	if len(refs) > 0 {
+		return checkInCompany(db, permissions, refs...)
+	}
+	return nil
+}
+
 func (repo *QuestionRepository) GetQuestions(permissions rbac.Permissions) ([]models.Question, error) {
 	var questions []models.Question
 
@@ -99,6 +115,9 @@ func (repo *QuestionRepository) UpdateQuestionComplete(permissions rbac.Permissi
 			for i := range options {
 				options[i].QuestionUUID = question.UUID
 			}
+			if err := repo.checkOptionReferences(tx, permissions, options); err != nil {
+				return err
+			}
 			if err := tx.Create(&options).Error; err != nil {
 				return err
 			}
@@ -122,6 +141,9 @@ func (repo *QuestionRepository) CreateQuestionCompleteWithTx(tx *gorm.DB, permis
 	}
 
 	if len(options) > 0 {
+		if err := repo.checkOptionReferences(tx, permissions, options); err != nil {
+			return err
+		}
 		if err := tx.Create(&options).Error; err != nil {
 			return err
 		}
