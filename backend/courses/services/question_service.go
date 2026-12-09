@@ -58,7 +58,7 @@ func (s *QuestionService) GetCurrentQuestion(userId uuid.UUID, moduleId uuid.UUI
 	return s.getQuestionWithOptions(caseId, *progress.CurrentQuestionUUID)
 }
 
-func (s *QuestionService) SubmitQuestion(userId uuid.UUID, moduleId uuid.UUID, caseId uuid.UUID, questionId uuid.UUID, optionId uuid.UUID) (SubmitResult, error) {
+func (s *QuestionService) SubmitQuestion(userId uuid.UUID, moduleId uuid.UUID, caseId uuid.UUID, questionId uuid.UUID, optionIds []uuid.UUID) (SubmitResult, error) {
 	progress, err := s.getProgressInCase(userId, moduleId, caseId)
 	if err != nil {
 		return SubmitResult{}, err
@@ -68,23 +68,30 @@ func (s *QuestionService) SubmitQuestion(userId uuid.UUID, moduleId uuid.UUID, c
 		return SubmitResult{}, ErrNotCurrentQuestion
 	}
 
-	option, err := s.Repo.GetOption(questionId, optionId)
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return SubmitResult{}, ErrOptionNotFound
-	}
+	question, err := s.Repo.GetQuestion(caseId, questionId)
 	if err != nil {
 		return SubmitResult{}, err
 	}
 
-	endsCase := !option.IsCorrect || option.EndsCase || option.NextQuestionUUID == nil
-	passed := endsCase && option.IsCorrect
+	options, err := s.Repo.GetOptions(questionId)
+	if err != nil {
+		return SubmitResult{}, err
+	}
+
+	answer, err := evaluateAnswer(question, options, optionIds)
+	if err != nil {
+		return SubmitResult{}, err
+	}
+
+	endsCase := !answer.Correct || answer.EndsCase || answer.NextQuestionUUID == nil
+	passed := endsCase && answer.Correct
 	switch {
-	case !option.IsCorrect:
+	case !answer.Correct:
 		err = s.ProgressRepo.FailUserCaseProgress(userId, caseId, questionId, time.Now())
 	case endsCase:
 		err = s.ProgressRepo.CompleteUserCaseProgress(userId, caseId, questionId, time.Now())
 	default:
-		err = s.ProgressRepo.MoveUserCaseProgress(userId, caseId, questionId, *option.NextQuestionUUID)
+		err = s.ProgressRepo.MoveUserCaseProgress(userId, caseId, questionId, *answer.NextQuestionUUID)
 	}
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		// Another request answered this question first.
@@ -108,10 +115,10 @@ func (s *QuestionService) SubmitQuestion(userId uuid.UUID, moduleId uuid.UUID, c
 
 	result := SubmitResult{Progress: progress}
 	if endsCase {
-		result.Correct = &option.IsCorrect
+		result.Correct = &answer.Correct
 	}
-	if !option.IsCorrect {
-		result.Explanation = option.Explanation
+	if !answer.Correct {
+		result.Explanation = answer.Explanation
 	}
 	if progress.CurrentQuestionUUID != nil {
 		next, err := s.getQuestionWithOptions(caseId, *progress.CurrentQuestionUUID)
@@ -122,6 +129,74 @@ func (s *QuestionService) SubmitQuestion(userId uuid.UUID, moduleId uuid.UUID, c
 	}
 
 	return result, nil
+}
+
+type answerOutcome struct {
+	Correct          bool
+	EndsCase         bool
+	NextQuestionUUID *uuid.UUID
+	Explanation      *string
+}
+
+func evaluateAnswer(question models.Question, options []models.Option, optionIds []uuid.UUID) (answerOutcome, error) {
+	chosen := make(map[uuid.UUID]bool, len(optionIds))
+	for _, id := range optionIds {
+		chosen[id] = true
+	}
+
+	if len(chosen) == 0 {
+		return answerOutcome{}, ErrNoOptionChosen
+	}
+	if len(chosen) > 1 && question.Type != enums.QuestionTypeMultipleAnswer {
+		return answerOutcome{}, ErrSingleOptionOnly
+	}
+
+	var first *models.Option
+	var wrongExplanation, missedExplanation *string
+	correct := true
+	found := 0
+	for i := range options {
+		option := &options[i]
+		if !chosen[option.UUID] {
+			if option.IsCorrect && question.Type == enums.QuestionTypeMultipleAnswer {
+				correct = false
+				missedExplanation = firstNonNil(missedExplanation, option.Explanation)
+			}
+			continue
+		}
+
+		found++
+		if first == nil {
+			first = option
+		}
+		if !option.IsCorrect {
+			correct = false
+			wrongExplanation = firstNonNil(wrongExplanation, option.Explanation)
+		}
+	}
+	if found != len(chosen) {
+		return answerOutcome{}, ErrOptionNotFound
+	}
+
+	result := answerOutcome{
+		Correct:          correct,
+		EndsCase:         first.EndsCase,
+		NextQuestionUUID: first.NextQuestionUUID,
+	}
+	if !correct {
+		result.Explanation = firstNonNil(wrongExplanation, missedExplanation)
+	}
+
+	return result, nil
+}
+
+func firstNonNil[T any](values ...*T) *T {
+	for _, value := range values {
+		if value != nil {
+			return value
+		}
+	}
+	return nil
 }
 
 func (s *QuestionService) getProgressInCase(userId uuid.UUID, moduleId uuid.UUID, caseId uuid.UUID) (models.UserCaseProgress, error) {

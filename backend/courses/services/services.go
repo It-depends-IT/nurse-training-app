@@ -15,6 +15,8 @@ var (
 	ErrCaseHasNoQuestions = errors.New("case has no start question")
 	ErrNotCurrentQuestion = errors.New("question is not the current question of this case")
 	ErrOptionNotFound     = errors.New("option does not belong to this question")
+	ErrNoOptionChosen     = errors.New("choose at least one option")
+	ErrSingleOptionOnly   = errors.New("this question takes exactly one option")
 	ErrCertificatePending = errors.New("certificate is still being generated")
 )
 

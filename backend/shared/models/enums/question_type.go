@@ -6,6 +6,7 @@ const (
 	QuestionTypeMultipleChoice QuestionType = "MULTIPLE_CHOICE"
 	QuestionTypeImage          QuestionType = "IMAGE"
 	QuestionTypeTrueFalse      QuestionType = "TRUE_FALSE"
+	QuestionTypeMultipleAnswer QuestionType = "MULTIPLE_ANSWER"
 )
 
 var QuestionTypeEnum = Enum{
@@ -14,6 +15,7 @@ var QuestionTypeEnum = Enum{
 		string(QuestionTypeMultipleChoice),
 		string(QuestionTypeImage),
 		string(QuestionTypeTrueFalse),
+		string(QuestionTypeMultipleAnswer),
 	},
 }
 
