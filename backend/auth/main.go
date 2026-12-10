@@ -93,13 +93,12 @@ func main() {
 		os.Exit(1)
 	}
 
-	// Only used to sign logo links, which happens locally: auth never contacts the storage itself.
-	files, err := storage.New(ctx, cfg.S3, logger)
+	links, err := storage.NewLinks(cfg.CDN.PublicURL)
 	if err != nil {
-		logger.Error("failed to configure storage", "error", err)
+		logger.Error("failed to configure cdn links", "error", err)
 		os.Exit(1)
 	}
-	brandings := services.NewBrandingService(repositories.NewCompanyBrandingRepository(db), files, logger)
+	brandings := services.NewBrandingService(repositories.NewCompanyBrandingRepository(db), links)
 
 	r := newRouter(db, tokens, webAuthn, publisher, verifier, brandings, logger)
 

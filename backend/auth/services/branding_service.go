@@ -3,50 +3,32 @@ package services
 import (
 	"backend/auth/repositories"
 	"backend/shared/models"
-	"backend/shared/storage"
-	"context"
-	"log/slog"
-	"strconv"
-	"time"
 
 	"github.com/google/uuid"
 )
 
-const (
-	logoLinkWindow = 10 * time.Minute
-	logoLinkTTL    = 15 * time.Minute
-)
-
-var logoCacheControl = "public, max-age=" + strconv.Itoa(int((logoLinkTTL - logoLinkWindow).Seconds()))
-
-type LogoLinkSigner interface {
-	PresignGet(ctx context.Context, key string, opts storage.PresignGetOptions) (string, error)
+type LogoLinks interface {
+	URL(key string) string
 }
 
 type Branding struct {
 	models.CompanyBranding
-	LogoURL          *string
-	LogoURLExpiresAt *time.Time
+	LogoURL *string
 }
 
 type BrandingService struct {
-	Repo   *repositories.CompanyBrandingRepository
-	Signer LogoLinkSigner
-	Logger *slog.Logger
-
-	now func() time.Time
+	Repo  *repositories.CompanyBrandingRepository
+	Links LogoLinks
 }
 
-func NewBrandingService(repo *repositories.CompanyBrandingRepository, signer LogoLinkSigner, logger *slog.Logger) *BrandingService {
+func NewBrandingService(repo *repositories.CompanyBrandingRepository, links LogoLinks) *BrandingService {
 	return &BrandingService{
-		Repo:   repo,
-		Signer: signer,
-		Logger: logger,
-		now:    time.Now,
+		Repo:  repo,
+		Links: links,
 	}
 }
 
-func (s *BrandingService) GetBranding(ctx context.Context, companyId uuid.UUID) (*Branding, error) {
+func (s *BrandingService) GetBranding(companyId uuid.UUID) (*Branding, error) {
 	branding, err := s.Repo.GetCompanyBranding(companyId)
 	if err != nil || branding == nil {
 		return nil, err
@@ -59,19 +41,7 @@ func (s *BrandingService) GetBranding(ctx context.Context, companyId uuid.UUID) 
 		return result, nil
 	}
 
-	signedAt := s.now().UTC().Truncate(logoLinkWindow)
-	url, err := s.Signer.PresignGet(ctx, *asset.Path, storage.PresignGetOptions{
-		SignedAt:     signedAt,
-		Expires:      logoLinkTTL,
-		CacheControl: logoCacheControl,
-	})
-	if err != nil {
-		s.Logger.Warn("failed to sign logo link", "company_uuid", companyId, "asset_uuid", asset.UUID, "error", err)
-		return result, nil
-	}
-
-	expiresAt := signedAt.Add(logoLinkTTL)
+	url := s.Links.URL(*asset.Path)
 	result.LogoURL = &url
-	result.LogoURLExpiresAt = &expiresAt
 	return result, nil
 }

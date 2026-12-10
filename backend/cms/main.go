@@ -12,6 +12,7 @@ import (
 	"backend/shared/httpserver"
 	"backend/shared/logging"
 	"backend/shared/queue"
+	"backend/shared/resilience"
 	"backend/shared/storage"
 	"context"
 	"log/slog"
@@ -72,10 +73,14 @@ func main() {
 		logger.Info("rabbitmq connection established")
 	}
 
-	files, err := storage.New(ctx, cfg.S3, logger)
+	files, err := storage.NewCDN(ctx, cfg.CDN, logger)
 	if err != nil {
-		logger.Error("failed to configure storage", "error", err)
+		logger.Error("failed to configure cdn", "error", err)
 		os.Exit(1)
+	}
+	err = resilience.RetryStartup(ctx, logger, "cdn", time.Minute, files.Setup)
+	if err != nil {
+		logger.Warn("failed to set up cdn bucket", "bucket", files.Bucket, "error", err)
 	}
 
 	optionRepo := repositories.NewOptionRepository(db)
@@ -92,7 +97,7 @@ func main() {
 	}
 }
 
-func newRouter(db *gorm.DB, tokens *authtoken.Manager, publisher *queue.Publisher, files *storage.Storage, logger *slog.Logger, certificates *services.CertificateService, optionService *services.OptionService) *gin.Engine {
+func newRouter(db *gorm.DB, tokens *authtoken.Manager, publisher *queue.Publisher, files *storage.CDN, logger *slog.Logger, certificates *services.CertificateService, optionService *services.OptionService) *gin.Engine {
 	r := httpserver.NewRouter(logger)
 	r.GET(health.Path, gin.WrapH(health.Handler(map[string]health.Check{
 		"database": func(ctx context.Context) error { return database.Ping(ctx, db) },

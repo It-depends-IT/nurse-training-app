@@ -19,6 +19,9 @@ services:
         S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-nurse-dev}
         S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-nurse-dev-secret}
         S3_USE_PATH_STYLE: "true"
+        CDN_S3_BUCKET: ${CDN_S3_BUCKET:-nurse-training-cdn}
+        CDN_S3_SET_PUBLIC_POLICY: "true"
+        CDN_PUBLIC_URL: ${CDN_PUBLIC_URL:-https://localhost/cdn}
       SEED_DATABASE: ${SEED_DATABASE:-false}
     restart: "no"
     depends_on:
@@ -138,6 +141,9 @@ services:
 
   haproxy:
     image: haproxy:3.4.7-alpine
+    environment:
+      S3_BUCKET: ${S3_BUCKET:-nurse-training}
+      CDN_S3_BUCKET: ${CDN_S3_BUCKET:-nurse-training-cdn}
     ports:
       - "80:80"
       - "443:443"

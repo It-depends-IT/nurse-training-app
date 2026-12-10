@@ -22,6 +22,7 @@ type Config struct {
 	RabbitMQURL string
 	SMTP        SMTPConfig
 	S3          S3Config
+	CDN         CDNConfig
 }
 
 type S3Config struct {
@@ -32,6 +33,12 @@ type S3Config struct {
 	AccessKeyID     string
 	SecretAccessKey string
 	UsePathStyle    bool
+}
+
+type CDNConfig struct {
+	S3              S3Config
+	PublicURL       string
+	SetPublicPolicy bool
 }
 
 type SMTPConfig struct {
@@ -72,10 +79,22 @@ func Load() (Config, error) {
 			AccessKeyID:     env.get("S3_ACCESS_KEY_ID"),
 			SecretAccessKey: env.get("S3_SECRET_ACCESS_KEY"),
 		},
+		CDN: CDNConfig{
+			S3: S3Config{
+				Endpoint:        env.get("CDN_S3_ENDPOINT"),
+				Region:          env.get("CDN_S3_REGION"),
+				Bucket:          env.get("CDN_S3_BUCKET"),
+				AccessKeyID:     env.get("CDN_S3_ACCESS_KEY_ID"),
+				SecretAccessKey: env.get("CDN_S3_SECRET_ACCESS_KEY"),
+			},
+			PublicURL: strings.TrimRight(env.get("CDN_PUBLIC_URL"), "/"),
+		},
 	}
 	webAuthnOrigins := env.get("WEBAUTHN_RP_ORIGINS")
 	smtpPort := env.get("SMTP_PORT")
 	s3UsePathStyle := env.get("S3_USE_PATH_STYLE")
+	cdnUsePathStyle := env.get("CDN_S3_USE_PATH_STYLE")
+	cdnSetPublicPolicy := env.get("CDN_S3_SET_PUBLIC_POLICY")
 	if env.err != nil {
 		return cfg, env.err
 	}
@@ -124,6 +143,35 @@ func Load() (Config, error) {
 			return cfg, fmt.Errorf("S3_USE_PATH_STYLE is not a boolean: %w", err)
 		}
 		cfg.S3.UsePathStyle = usePathStyle
+	}
+
+	// The CDN bucket usually sits on the same server as the storage bucket, so
+	// whatever isn't set for it is taken from S3_*.
+	cdn := &cfg.CDN.S3
+	if cdn.Endpoint == "" {
+		cdn.Endpoint = cfg.S3.Endpoint
+	}
+	if cdn.Region == "" {
+		cdn.Region = cfg.S3.Region
+	}
+	if cdn.AccessKeyID == "" && cdn.SecretAccessKey == "" {
+		cdn.AccessKeyID = cfg.S3.AccessKeyID
+		cdn.SecretAccessKey = cfg.S3.SecretAccessKey
+	}
+	cdn.UsePathStyle = cfg.S3.UsePathStyle
+	if raw := cdnUsePathStyle; raw != "" {
+		usePathStyle, err := strconv.ParseBool(raw)
+		if err != nil {
+			return cfg, fmt.Errorf("CDN_S3_USE_PATH_STYLE is not a boolean: %w", err)
+		}
+		cdn.UsePathStyle = usePathStyle
+	}
+	if raw := cdnSetPublicPolicy; raw != "" {
+		setPolicy, err := strconv.ParseBool(raw)
+		if err != nil {
+			return cfg, fmt.Errorf("CDN_S3_SET_PUBLIC_POLICY is not a boolean: %w", err)
+		}
+		cfg.CDN.SetPublicPolicy = setPolicy
 	}
 
 	return cfg, nil

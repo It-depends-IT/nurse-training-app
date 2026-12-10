@@ -30,16 +30,21 @@ var storagePolicy = resilience.Options{
 }
 
 type Storage struct {
-	Client  *s3.Client
-	Bucket  string
-	guard   *resilience.Guard
-	presign *s3.PresignClient
+	Client       *s3.Client
+	Bucket       string
+	guard        *resilience.Guard
+	presign      *s3.PresignClient
+	cacheControl string
 }
 
 func New(ctx context.Context, cfg config.S3Config, logger *slog.Logger) (*Storage, error) {
 	if cfg.Bucket == "" {
 		return nil, errors.New("S3_BUCKET is not set")
 	}
+	return newStorage(ctx, "s3", cfg, logger)
+}
+
+func newStorage(ctx context.Context, name string, cfg config.S3Config, logger *slog.Logger) (*Storage, error) {
 
 	opts := []func(*awsconfig.LoadOptions) error{
 		awsconfig.WithRegion(cfg.Region),
@@ -76,7 +81,7 @@ func New(ctx context.Context, cfg config.S3Config, logger *slog.Logger) (*Storag
 	return &Storage{
 		Client:  client,
 		Bucket:  cfg.Bucket,
-		guard:   resilience.NewGuard("s3", logger, storagePolicy),
+		guard:   resilience.NewGuard(name, logger, storagePolicy),
 		presign: s3.NewPresignClient(publicClient),
 	}, nil
 }
@@ -114,13 +119,17 @@ func (s *Storage) Put(ctx context.Context, key string, contentType string, data 
 }
 
 func (s *Storage) put(ctx context.Context, key string, contentType string, data []byte) error {
-	_, err := s.Client.PutObject(ctx, &s3.PutObjectInput{
+	input := &s3.PutObjectInput{
 		Bucket:        aws.String(s.Bucket),
 		Key:           aws.String(key),
 		Body:          bytes.NewReader(data),
 		ContentLength: aws.Int64(int64(len(data))),
 		ContentType:   aws.String(contentType),
-	})
+	}
+	if s.cacheControl != "" {
+		input.CacheControl = aws.String(s.cacheControl)
+	}
+	_, err := s.Client.PutObject(ctx, input)
 	if err != nil {
 		return fmt.Errorf("put %s: %w", key, err)
 	}
