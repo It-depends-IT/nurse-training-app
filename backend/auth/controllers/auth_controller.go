@@ -77,7 +77,7 @@ func (ctrl *AuthController) Logout(ctx context.Context, _ *struct{}) (*struct{},
 func (ctrl *AuthController) Me(ctx context.Context, _ *struct{}) (*dto.Output[dto.CurrentUserDto], error) {
 	auth := currentAuth(ctx)
 
-	branding, err := ctrl.Service.Branding(ctx, auth.User)
+	branding, err := ctrl.Service.Branding(auth.User)
 	if err != nil {
 		return nil, authError(err)
 	}
@@ -123,8 +123,7 @@ func brandingDto(branding *services.Branding) *dto.CompanyBrandingDto {
 	}
 
 	return &dto.CompanyBrandingDto{
-		CompanyBranding:  branding.CompanyBranding,
-		LogoURL:          branding.LogoURL,
-		LogoURLExpiresAt: branding.LogoURLExpiresAt,
+		CompanyBranding: branding.CompanyBranding,
+		LogoURL:         branding.LogoURL,
 	}
 }

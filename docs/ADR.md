@@ -11,3 +11,4 @@
 - [ADR-009: Resilience](./ADR/ADR-009.md)
 - [ADR-010: Security component in the C3 diagram](./ADR/ADR-010.md)
 - [ADR-011: Move from OpenShift to self-hosted k3s](./ADR/ADR-011.md)
+- [ADR-012: Separate S3 buckets for private storage and public CDN files](./ADR/ADR-012.md)

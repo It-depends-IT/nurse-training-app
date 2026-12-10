@@ -188,7 +188,7 @@ func (s *AuthService) issueToken(user models.User, client authtoken.Client) (Log
 		return LoginResult{}, err
 	}
 
-	branding, err := s.Brandings.GetBranding(context.Background(), user.CompanyUUID)
+	branding, err := s.Brandings.GetBranding(user.CompanyUUID)
 	if err != nil {
 		return LoginResult{}, err
 	}
@@ -201,8 +201,8 @@ func (s *AuthService) issueToken(user models.User, client authtoken.Client) (Log
 	return LoginResult{User: user, Permissions: permissions, Branding: branding, Token: token, Claims: claims}, nil
 }
 
-func (s *AuthService) Branding(ctx context.Context, user models.User) (*Branding, error) {
-	return s.Brandings.GetBranding(ctx, user.CompanyUUID)
+func (s *AuthService) Branding(user models.User) (*Branding, error) {
+	return s.Brandings.GetBranding(user.CompanyUUID)
 }
 
 func (s *AuthService) Logout(auth authtoken.Auth) error {

@@ -13,7 +13,7 @@ type CurrentUserDto struct {
 	CompanyAdmin bool                `json:"company_admin,omitempty" doc:"Full access to the user's own company. Left out when false."`
 	Permissions  []RolePermissionDto `json:"permissions" doc:"Effective access per resource in the user's own company. Resources without access are left out."`
 
-	Branding *CompanyBrandingDto `json:"branding" doc:"Branding of the user's company, with a temporary link to its logo. Null when the company has no branding."`
+	Branding *CompanyBrandingDto `json:"branding" doc:"Branding of the user's company, with a public link to its logo. Null when the company has no branding."`
 }
 
 func NewCurrentUserDto(user models.User, permissions rbac.Permissions, branding *CompanyBrandingDto) CurrentUserDto {

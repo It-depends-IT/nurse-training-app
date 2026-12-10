@@ -6,7 +6,6 @@ import (
 	"backend/shared/models"
 	"backend/shared/models/enums"
 	"backend/shared/util"
-	"context"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -235,7 +234,7 @@ func (s *PasskeyService) FinishLogin(token string, response []byte, client autht
 		return LoginResult{}, err
 	}
 
-	branding, err := s.Brandings.GetBranding(context.Background(), owner.user.CompanyUUID)
+	branding, err := s.Brandings.GetBranding(owner.user.CompanyUUID)
 	if err != nil {
 		return LoginResult{}, err
 	}
