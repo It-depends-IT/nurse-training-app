@@ -147,6 +147,7 @@ func (s *AssetService) ReplaceAsset(ctx context.Context, permissions rbac.Permis
 		return models.Asset{}, err
 	}
 
+	oldPath := asset.Path
 	key := assetKey(*asset.CompanyUUID, asset.UUID)
 	if err := s.Storage.Put(ctx, key, mimetype, in.Data); err != nil {
 		return models.Asset{}, fmt.Errorf("store asset: %w", err)
@@ -160,7 +161,12 @@ func (s *AssetService) ReplaceAsset(ctx context.Context, permissions rbac.Permis
 	asset.Mimetype = &mimetype
 	asset.Size = &size
 	if err := s.Repo.UpdateAssetFile(permissions, &asset); err != nil {
+		s.removeFile(ctx, key)
 		return models.Asset{}, err
+	}
+
+	if oldPath != nil && *oldPath != key {
+		s.removeFile(ctx, *oldPath)
 	}
 
 	return asset, nil
@@ -205,7 +211,7 @@ func detectAssetType(data []byte) (string, error) {
 }
 
 func assetKey(companyId uuid.UUID, id uuid.UUID) string {
-	return assetCollection + "/" + companyId.String() + "/" + id.String()
+	return assetCollection + "/" + companyId.String() + "/" + id.String() + "/" + uuid.NewString()
 }
 
 func assetFilename(name string, id uuid.UUID) string {

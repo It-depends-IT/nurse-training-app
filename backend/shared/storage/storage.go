@@ -9,9 +9,11 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net/http"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	v4 "github.com/aws/aws-sdk-go-v2/aws/signer/v4"
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
@@ -172,14 +174,42 @@ func (s *Storage) delete(ctx context.Context, key string) error {
 	return nil
 }
 
-func (s *Storage) PresignGet(ctx context.Context, key string, ttl time.Duration) (string, error) {
-	req, err := s.presign.PresignGetObject(ctx, &s3.GetObjectInput{
+type PresignGetOptions struct {
+	SignedAt     time.Time
+	Expires      time.Duration
+	CacheControl string
+}
+
+func (s *Storage) PresignGet(ctx context.Context, key string, opts PresignGetOptions) (string, error) {
+	input := &s3.GetObjectInput{
 		Bucket: aws.String(s.Bucket),
 		Key:    aws.String(key),
-	}, s3.WithPresignExpires(ttl))
+	}
+	if opts.CacheControl != "" {
+		input.ResponseCacheControl = aws.String(opts.CacheControl)
+	}
+
+	req, err := s.presign.PresignGetObject(ctx, input, s3.WithPresignExpires(opts.Expires), func(o *s3.PresignOptions) {
+		if !opts.SignedAt.IsZero() {
+			o.Presigner = fixedTimePresigner{inner: o.Presigner, signedAt: opts.SignedAt.UTC()}
+		}
+	})
 	if err != nil {
 		return "", fmt.Errorf("presign %s: %w", key, err)
 	}
 
 	return req.URL, nil
+}
+
+type fixedTimePresigner struct {
+	inner    s3.HTTPPresignerV4
+	signedAt time.Time
+}
+
+func (p fixedTimePresigner) PresignHTTP(
+	ctx context.Context, credentials aws.Credentials, r *http.Request,
+	payloadHash string, service string, region string, _ time.Time,
+	optFns ...func(*v4.SignerOptions),
+) (string, http.Header, error) {
+	return p.inner.PresignHTTP(ctx, credentials, r, payloadHash, service, region, p.signedAt, optFns...)
 }

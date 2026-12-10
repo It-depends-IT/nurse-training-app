@@ -3,22 +3,24 @@ package services
 import (
 	"backend/auth/repositories"
 	"backend/shared/models"
+	"backend/shared/storage"
 	"context"
 	"log/slog"
 	"strconv"
-	"sync"
 	"time"
 
 	"github.com/google/uuid"
 )
 
 const (
-	logoLinkTTL          = 15 * time.Minute
-	logoLinkMinRemaining = 5 * time.Minute
+	logoLinkWindow = 10 * time.Minute
+	logoLinkTTL    = 15 * time.Minute
 )
 
+var logoCacheControl = "public, max-age=" + strconv.Itoa(int((logoLinkTTL - logoLinkWindow).Seconds()))
+
 type LogoLinkSigner interface {
-	PresignGet(ctx context.Context, key string, ttl time.Duration) (string, error)
+	PresignGet(ctx context.Context, key string, opts storage.PresignGetOptions) (string, error)
 }
 
 type Branding struct {
@@ -27,19 +29,12 @@ type Branding struct {
 	LogoURLExpiresAt *time.Time
 }
 
-type logoLink struct {
-	url       string
-	expiresAt time.Time
-}
-
 type BrandingService struct {
 	Repo   *repositories.CompanyBrandingRepository
 	Signer LogoLinkSigner
 	Logger *slog.Logger
 
-	now   func() time.Time
-	mu    sync.Mutex
-	links map[string]logoLink
+	now func() time.Time
 }
 
 func NewBrandingService(repo *repositories.CompanyBrandingRepository, signer LogoLinkSigner, logger *slog.Logger) *BrandingService {
@@ -48,7 +43,6 @@ func NewBrandingService(repo *repositories.CompanyBrandingRepository, signer Log
 		Signer: signer,
 		Logger: logger,
 		now:    time.Now,
-		links:  map[string]logoLink{},
 	}
 }
 
@@ -65,54 +59,19 @@ func (s *BrandingService) GetBranding(ctx context.Context, companyId uuid.UUID) 
 		return result, nil
 	}
 
-	link, err := s.logoLink(ctx, *asset)
+	signedAt := s.now().UTC().Truncate(logoLinkWindow)
+	url, err := s.Signer.PresignGet(ctx, *asset.Path, storage.PresignGetOptions{
+		SignedAt:     signedAt,
+		Expires:      logoLinkTTL,
+		CacheControl: logoCacheControl,
+	})
 	if err != nil {
 		s.Logger.Warn("failed to sign logo link", "company_uuid", companyId, "asset_uuid", asset.UUID, "error", err)
 		return result, nil
 	}
 
-	result.LogoURL = &link.url
-	result.LogoURLExpiresAt = &link.expiresAt
+	expiresAt := signedAt.Add(logoLinkTTL)
+	result.LogoURL = &url
+	result.LogoURLExpiresAt = &expiresAt
 	return result, nil
-}
-
-func (s *BrandingService) logoLink(ctx context.Context, asset models.Asset) (logoLink, error) {
-	key := logoCacheKey(asset)
-	now := s.now()
-
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	if link, ok := s.links[key]; ok && link.expiresAt.Sub(now) >= logoLinkMinRemaining {
-		return link, nil
-	}
-
-	url, err := s.Signer.PresignGet(ctx, *asset.Path, logoLinkTTL)
-	if err != nil {
-		return logoLink{}, err
-	}
-
-	for k, link := range s.links {
-		if link.expiresAt.Sub(now) < logoLinkMinRemaining {
-			delete(s.links, k)
-		}
-	}
-
-	link := logoLink{url: url, expiresAt: now.Add(logoLinkTTL)}
-	s.links[key] = link
-	return link, nil
-}
-
-func logoCacheKey(asset models.Asset) string {
-	key := asset.UUID.String() + "|" + *asset.Path
-	if asset.Size != nil {
-		key += "|" + strconv.Itoa(int(*asset.Size))
-	}
-	if asset.Filename != nil {
-		key += "|" + *asset.Filename
-	}
-	if asset.Mimetype != nil {
-		key += "|" + *asset.Mimetype
-	}
-	return key
 }
