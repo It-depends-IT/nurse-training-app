@@ -14,6 +14,7 @@ func All() []any {
 		&RolePermission{},
 		&UserRole{},
 		&Asset{},
+		&CompanyBranding{},
 		&Module{},
 		&Theory{},
 		&Case{},

@@ -9,9 +9,11 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net/http"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	v4 "github.com/aws/aws-sdk-go-v2/aws/signer/v4"
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
@@ -28,9 +30,10 @@ var storagePolicy = resilience.Options{
 }
 
 type Storage struct {
-	Client *s3.Client
-	Bucket string
-	guard  *resilience.Guard
+	Client  *s3.Client
+	Bucket  string
+	guard   *resilience.Guard
+	presign *s3.PresignClient
 }
 
 func New(ctx context.Context, cfg config.S3Config, logger *slog.Logger) (*Storage, error) {
@@ -59,10 +62,22 @@ func New(ctx context.Context, cfg config.S3Config, logger *slog.Logger) (*Storag
 		o.UsePathStyle = cfg.UsePathStyle
 	})
 
+	publicEndpoint := cfg.PublicEndpoint
+	if publicEndpoint == "" {
+		publicEndpoint = cfg.Endpoint
+	}
+	publicClient := s3.NewFromConfig(awsCfg, func(o *s3.Options) {
+		if publicEndpoint != "" {
+			o.BaseEndpoint = aws.String(publicEndpoint)
+		}
+		o.UsePathStyle = cfg.UsePathStyle
+	})
+
 	return &Storage{
-		Client: client,
-		Bucket: cfg.Bucket,
-		guard:  resilience.NewGuard("s3", logger, storagePolicy),
+		Client:  client,
+		Bucket:  cfg.Bucket,
+		guard:   resilience.NewGuard("s3", logger, storagePolicy),
+		presign: s3.NewPresignClient(publicClient),
 	}, nil
 }
 
@@ -139,4 +154,62 @@ func (s *Storage) get(ctx context.Context, key string) ([]byte, error) {
 	}
 
 	return data, nil
+}
+
+func (s *Storage) Delete(ctx context.Context, key string) error {
+	return s.guard.Run(ctx, func(ctx context.Context) error {
+		return s.delete(ctx, key)
+	})
+}
+
+func (s *Storage) delete(ctx context.Context, key string) error {
+	_, err := s.Client.DeleteObject(ctx, &s3.DeleteObjectInput{
+		Bucket: aws.String(s.Bucket),
+		Key:    aws.String(key),
+	})
+	if err != nil {
+		return fmt.Errorf("delete %s: %w", key, err)
+	}
+
+	return nil
+}
+
+type PresignGetOptions struct {
+	SignedAt     time.Time
+	Expires      time.Duration
+	CacheControl string
+}
+
+func (s *Storage) PresignGet(ctx context.Context, key string, opts PresignGetOptions) (string, error) {
+	input := &s3.GetObjectInput{
+		Bucket: aws.String(s.Bucket),
+		Key:    aws.String(key),
+	}
+	if opts.CacheControl != "" {
+		input.ResponseCacheControl = aws.String(opts.CacheControl)
+	}
+
+	req, err := s.presign.PresignGetObject(ctx, input, s3.WithPresignExpires(opts.Expires), func(o *s3.PresignOptions) {
+		if !opts.SignedAt.IsZero() {
+			o.Presigner = fixedTimePresigner{inner: o.Presigner, signedAt: opts.SignedAt.UTC()}
+		}
+	})
+	if err != nil {
+		return "", fmt.Errorf("presign %s: %w", key, err)
+	}
+
+	return req.URL, nil
+}
+
+type fixedTimePresigner struct {
+	inner    s3.HTTPPresignerV4
+	signedAt time.Time
+}
+
+func (p fixedTimePresigner) PresignHTTP(
+	ctx context.Context, credentials aws.Credentials, r *http.Request,
+	payloadHash string, service string, region string, _ time.Time,
+	optFns ...func(*v4.SignerOptions),
+) (string, http.Header, error) {
+	return p.inner.PresignHTTP(ctx, credentials, r, payloadHash, service, region, p.signedAt, optFns...)
 }

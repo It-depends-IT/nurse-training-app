@@ -16,6 +16,10 @@ type Asset struct {
 	Model      *string    `gorm:"type:varchar(255)" json:"model"`
 	ModelID    *uuid.UUID `gorm:"column:model_id;type:uuid" json:"model_id"`
 	Created    time.Time  `gorm:"type:timestamp;not null;default:now()" json:"created"`
+	
+	CompanyUUID *uuid.UUID `gorm:"type:uuid;index" json:"company_uuid" doc:"The company the asset belongs to. Null for assets the system generates, like certificates."`
+
+	Company *Company `gorm:"foreignKey:CompanyUUID;references:UUID;constraint:OnDelete:CASCADE" json:"company,omitempty"`
 }
 
 func (Asset) TableName() string { return "assets" }

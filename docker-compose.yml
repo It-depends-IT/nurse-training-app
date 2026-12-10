@@ -13,6 +13,7 @@ services:
         TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-1x0000000000000000000000000000000AA}
         RABBITMQ_URL: amqp://${RABBITMQ_USER:-nurse}:${RABBITMQ_PASSWORD:-nurse}@rabbitmq:5672/
         S3_ENDPOINT: http://rustfs:9000
+        S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:-https://localhost}
         S3_REGION: us-east-1
         S3_BUCKET: ${S3_BUCKET:-nurse-training}
         S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-nurse-dev}
@@ -59,10 +60,13 @@ services:
         condition: service_completed_successfully
       rabbitmq:
         condition: service_healthy
+      rustfs:
+        condition: service_healthy
     networks:
       - proxy
       - database
       - queue
+      - storage
 
   courses:
     build:
@@ -153,8 +157,11 @@ services:
         condition: service_healthy
       docs:
         condition: service_healthy
+      rustfs:
+        condition: service_healthy
     networks:
       - proxy
+      - storage
 
   postgres:
     image: postgres:18-alpine

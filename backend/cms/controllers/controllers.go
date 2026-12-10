@@ -4,6 +4,8 @@ import (
 	"backend/cms/services"
 	"backend/shared/httpapi"
 	"backend/shared/rbac"
+	"backend/shared/resilience"
+	"backend/shared/storage"
 	"context"
 	"errors"
 
@@ -48,8 +50,21 @@ func dbError(err error, resource string) error {
 		return huma.Error409Conflict(resource + " already exists")
 	case errors.Is(err, gorm.ErrForeignKeyViolated):
 		return huma.Error422UnprocessableEntity("a referenced resource does not exist")
-	case errors.Is(err, services.ErrCompanyChange):
+	case errors.Is(err, services.ErrCompanyChange),
+		errors.Is(err, services.ErrAssetCompanyChange),
+		errors.Is(err, services.ErrBrandingCompanyChange),
+		errors.Is(err, services.ErrLogoNotInCompany),
+		errors.Is(err, services.ErrUnsupportedFileType),
+		errors.Is(err, services.ErrEmptyFile):
 		return huma.Error422UnprocessableEntity(err.Error())
+	case errors.Is(err, services.ErrFileTooLarge):
+		return huma.Error413RequestEntityTooLarge(err.Error())
+	case errors.Is(err, storage.ErrNotFound):
+		return huma.Error404NotFound(resource + " file not found")
+	case errors.Is(err, resilience.ErrUnavailable),
+		errors.Is(err, resilience.ErrTimeout),
+		errors.Is(err, context.DeadlineExceeded):
+		return huma.Error503ServiceUnavailable("a dependency is temporarily unavailable, try again later")
 	default:
 		return huma.Error500InternalServerError("internal server error")
 	}

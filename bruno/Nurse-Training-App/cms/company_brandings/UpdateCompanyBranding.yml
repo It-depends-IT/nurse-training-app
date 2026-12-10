@@ -1,0 +1,29 @@
+info:
+  name: Update Company Branding
+  type: http
+  seq: 4
+
+http:
+  method: PUT
+  url: "{{cms_base_url}}/company-brandings/:id"
+  body:
+    type: json
+    data: |-
+      {
+        "company_uuid": "00000000-0000-0000-0000-000000000000",
+        "primary_color": "#0055a4",
+        "secondary_color": "#ffcc00",
+        "logo_asset_uuid": null
+      }
+  auth: inherit
+  params:
+    - name: id
+      value: "00000000-0000-0000-0000-000000000000"
+      type: path
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

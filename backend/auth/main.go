@@ -1,7 +1,9 @@
 package main
 
 import (
+	"backend/auth/repositories"
 	"backend/auth/routes"
+	"backend/auth/services"
 	"backend/shared/authtoken"
 	"backend/shared/config"
 	"backend/shared/database"
@@ -10,6 +12,7 @@ import (
 	"backend/shared/httpserver"
 	"backend/shared/logging"
 	"backend/shared/queue"
+	"backend/shared/storage"
 	"backend/shared/turnstile"
 	"context"
 	"log/slog"
@@ -90,7 +93,15 @@ func main() {
 		os.Exit(1)
 	}
 
-	r := newRouter(db, tokens, webAuthn, publisher, verifier, logger)
+	// Only used to sign logo links, which happens locally: auth never contacts the storage itself.
+	files, err := storage.New(ctx, cfg.S3, logger)
+	if err != nil {
+		logger.Error("failed to configure storage", "error", err)
+		os.Exit(1)
+	}
+	brandings := services.NewBrandingService(repositories.NewCompanyBrandingRepository(db), files, logger)
+
+	r := newRouter(db, tokens, webAuthn, publisher, verifier, brandings, logger)
 
 	if err := httpserver.Run(ctx, cfg.Port, r, logger); err != nil {
 		logger.Error("failed to start server", "error", err)
@@ -104,6 +115,7 @@ func newRouter(
 	webAuthn *webauthn.WebAuthn,
 	publisher *queue.Publisher,
 	verifier *turnstile.Verifier,
+	brandings *services.BrandingService,
 	logger *slog.Logger,
 ) *gin.Engine {
 	r := httpserver.NewRouter(logger)
@@ -118,8 +130,8 @@ func newRouter(
 	human := huma.NewGroup(auth)
 	httpapi.RequireTurnstile(human, verifier)
 
-	routes.AuthRoutes(auth, db, tokens, verifier, publisher, webAuthn.Config.RPOrigins, logger)
-	routes.PasskeyRoutes(auth, db, tokens, webAuthn)
+	routes.AuthRoutes(auth, db, tokens, verifier, publisher, webAuthn.Config.RPOrigins, brandings, logger)
+	routes.PasskeyRoutes(auth, db, tokens, webAuthn, brandings)
 	routes.SessionRoutes(auth, db, tokens)
 	routes.RoleRoutes(auth, db, tokens)
 	routes.UserRoleRoutes(auth, db, tokens)

@@ -6,6 +6,7 @@ import (
 	"backend/shared/models"
 	"backend/shared/models/enums"
 	"backend/shared/util"
+	"context"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -31,18 +32,20 @@ type PasskeyCeremony[T any] struct {
 }
 
 type PasskeyService struct {
-	Passkeys *repositories.PasskeyRepository
-	Users    *repositories.UserRepository
-	Tokens   *authtoken.Manager
-	WebAuthn *webauthn.WebAuthn
+	Passkeys  *repositories.PasskeyRepository
+	Users     *repositories.UserRepository
+	Brandings *BrandingService
+	Tokens    *authtoken.Manager
+	WebAuthn  *webauthn.WebAuthn
 }
 
-func NewPasskeyService(passkeys *repositories.PasskeyRepository, users *repositories.UserRepository, tokens *authtoken.Manager, webAuthn *webauthn.WebAuthn) *PasskeyService {
+func NewPasskeyService(passkeys *repositories.PasskeyRepository, users *repositories.UserRepository, brandings *BrandingService, tokens *authtoken.Manager, webAuthn *webauthn.WebAuthn) *PasskeyService {
 	return &PasskeyService{
-		Passkeys: passkeys,
-		Users:    users,
-		Tokens:   tokens,
-		WebAuthn: webAuthn,
+		Passkeys:  passkeys,
+		Users:     users,
+		Brandings: brandings,
+		Tokens:    tokens,
+		WebAuthn:  webAuthn,
 	}
 }
 
@@ -232,12 +235,17 @@ func (s *PasskeyService) FinishLogin(token string, response []byte, client autht
 		return LoginResult{}, err
 	}
 
+	branding, err := s.Brandings.GetBranding(context.Background(), owner.user.CompanyUUID)
+	if err != nil {
+		return LoginResult{}, err
+	}
+
 	accessToken, accessClaims, err := s.Tokens.Issue(owner.user.UUID, enums.LoginMethodPasskey, client)
 	if err != nil {
 		return LoginResult{}, err
 	}
 
-	return LoginResult{User: owner.user, Permissions: permissions, Token: accessToken, Claims: accessClaims}, nil
+	return LoginResult{User: owner.user, Permissions: permissions, Branding: branding, Token: accessToken, Claims: accessClaims}, nil
 }
 
 func (s *PasskeyService) passkeyUser(user models.User) (*passkeyUser, error) {
