@@ -28,9 +28,10 @@ var storagePolicy = resilience.Options{
 }
 
 type Storage struct {
-	Client *s3.Client
-	Bucket string
-	guard  *resilience.Guard
+	Client  *s3.Client
+	Bucket  string
+	guard   *resilience.Guard
+	presign *s3.PresignClient
 }
 
 func New(ctx context.Context, cfg config.S3Config, logger *slog.Logger) (*Storage, error) {
@@ -59,10 +60,22 @@ func New(ctx context.Context, cfg config.S3Config, logger *slog.Logger) (*Storag
 		o.UsePathStyle = cfg.UsePathStyle
 	})
 
+	publicEndpoint := cfg.PublicEndpoint
+	if publicEndpoint == "" {
+		publicEndpoint = cfg.Endpoint
+	}
+	publicClient := s3.NewFromConfig(awsCfg, func(o *s3.Options) {
+		if publicEndpoint != "" {
+			o.BaseEndpoint = aws.String(publicEndpoint)
+		}
+		o.UsePathStyle = cfg.UsePathStyle
+	})
+
 	return &Storage{
-		Client: client,
-		Bucket: cfg.Bucket,
-		guard:  resilience.NewGuard("s3", logger, storagePolicy),
+		Client:  client,
+		Bucket:  cfg.Bucket,
+		guard:   resilience.NewGuard("s3", logger, storagePolicy),
+		presign: s3.NewPresignClient(publicClient),
 	}, nil
 }
 
@@ -157,4 +170,16 @@ func (s *Storage) delete(ctx context.Context, key string) error {
 	}
 
 	return nil
+}
+
+func (s *Storage) PresignGet(ctx context.Context, key string, ttl time.Duration) (string, error) {
+	req, err := s.presign.PresignGetObject(ctx, &s3.GetObjectInput{
+		Bucket: aws.String(s.Bucket),
+		Key:    aws.String(key),
+	}, s3.WithPresignExpires(ttl))
+	if err != nil {
+		return "", fmt.Errorf("presign %s: %w", key, err)
+	}
+
+	return req.URL, nil
 }

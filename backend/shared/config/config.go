@@ -26,6 +26,7 @@ type Config struct {
 
 type S3Config struct {
 	Endpoint        string
+	PublicEndpoint  string
 	Region          string
 	Bucket          string
 	AccessKeyID     string
@@ -65,6 +66,7 @@ func Load() (Config, error) {
 		},
 		S3: S3Config{
 			Endpoint:        env.get("S3_ENDPOINT"),
+			PublicEndpoint:  env.get("S3_PUBLIC_ENDPOINT"),
 			Region:          env.get("S3_REGION"),
 			Bucket:          env.get("S3_BUCKET"),
 			AccessKeyID:     env.get("S3_ACCESS_KEY_ID"),

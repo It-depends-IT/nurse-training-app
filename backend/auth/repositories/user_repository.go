@@ -27,17 +27,6 @@ func (repo *UserRepository) GetUser(id uuid.UUID) (models.User, error) {
 	return user, err
 }
 
-func (repo *UserRepository) GetCompanyBranding(companyId uuid.UUID) (*models.CompanyBranding, error) {
-	var brandings []models.CompanyBranding
-
-	err := repo.DB.Preload("LogoAsset").Where("company_uuid = ?", companyId).Limit(1).Find(&brandings).Error
-	if err != nil || len(brandings) == 0 {
-		return nil, err
-	}
-
-	return &brandings[0], nil
-}
-
 func (repo *UserRepository) GetUserByEmail(email string) (models.User, error) {
 	var user models.User
 

@@ -43,7 +43,7 @@ type LoginResult struct {
 	ChallengeToken    string
 	User              models.User
 	Permissions       rbac.Permissions
-	Branding          *models.CompanyBranding
+	Branding          *Branding
 	Token             string
 	Claims            authtoken.Claims
 }
@@ -55,6 +55,7 @@ type TOTPSetup struct {
 
 type AuthService struct {
 	Users         *repositories.UserRepository
+	Brandings     *BrandingService
 	Passkeys      *repositories.PasskeyRepository
 	Tokens        *authtoken.Manager
 	Verifications *EmailVerificationService
@@ -62,12 +63,14 @@ type AuthService struct {
 
 func NewAuthService(
 	users *repositories.UserRepository,
+	brandings *BrandingService,
 	passkeys *repositories.PasskeyRepository,
 	tokens *authtoken.Manager,
 	verifications *EmailVerificationService,
 ) *AuthService {
 	return &AuthService{
 		Users:         users,
+		Brandings:     brandings,
 		Passkeys:      passkeys,
 		Tokens:        tokens,
 		Verifications: verifications,
@@ -185,7 +188,7 @@ func (s *AuthService) issueToken(user models.User, client authtoken.Client) (Log
 		return LoginResult{}, err
 	}
 
-	branding, err := s.Users.GetCompanyBranding(user.CompanyUUID)
+	branding, err := s.Brandings.GetBranding(context.Background(), user.CompanyUUID)
 	if err != nil {
 		return LoginResult{}, err
 	}
@@ -198,8 +201,8 @@ func (s *AuthService) issueToken(user models.User, client authtoken.Client) (Log
 	return LoginResult{User: user, Permissions: permissions, Branding: branding, Token: token, Claims: claims}, nil
 }
 
-func (s *AuthService) Branding(user models.User) (*models.CompanyBranding, error) {
-	return s.Users.GetCompanyBranding(user.CompanyUUID)
+func (s *AuthService) Branding(ctx context.Context, user models.User) (*Branding, error) {
+	return s.Brandings.GetBranding(ctx, user.CompanyUUID)
 }
 
 func (s *AuthService) Logout(auth authtoken.Auth) error {

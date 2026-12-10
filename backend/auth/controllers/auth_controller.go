@@ -57,7 +57,7 @@ func (ctrl *AuthController) LoginTwoFactor(ctx context.Context, in *dto.BodyInpu
 }
 
 func loginResponse(result services.LoginResult) dto.LoginResponse {
-	user := dto.NewCurrentUserDto(result.User, result.Permissions, result.Branding)
+	user := dto.NewCurrentUserDto(result.User, result.Permissions, brandingDto(result.Branding))
 
 	return dto.LoginResponse{
 		User:      &user,
@@ -77,12 +77,12 @@ func (ctrl *AuthController) Logout(ctx context.Context, _ *struct{}) (*struct{},
 func (ctrl *AuthController) Me(ctx context.Context, _ *struct{}) (*dto.Output[dto.CurrentUserDto], error) {
 	auth := currentAuth(ctx)
 
-	branding, err := ctrl.Service.Branding(auth.User)
+	branding, err := ctrl.Service.Branding(ctx, auth.User)
 	if err != nil {
 		return nil, authError(err)
 	}
 
-	return output(dto.NewCurrentUserDto(auth.User, auth.Permissions, branding)), nil
+	return output(dto.NewCurrentUserDto(auth.User, auth.Permissions, brandingDto(branding))), nil
 }
 
 func (ctrl *AuthController) SetupTOTP(ctx context.Context, _ *struct{}) (*dto.Output[dto.TOTPSetupResponse], error) {
@@ -115,4 +115,16 @@ func totpCodeError(err error) error {
 		return huma.Error422UnprocessableEntity(err.Error())
 	}
 	return authError(err)
+}
+
+func brandingDto(branding *services.Branding) *dto.CompanyBrandingDto {
+	if branding == nil {
+		return nil
+	}
+
+	return &dto.CompanyBrandingDto{
+		CompanyBranding:  branding.CompanyBranding,
+		LogoURL:          branding.LogoURL,
+		LogoURLExpiresAt: branding.LogoURLExpiresAt,
+	}
 }

@@ -13,10 +13,10 @@ import (
 	"gorm.io/gorm"
 )
 
-func PasskeyRoutes(api huma.API, db *gorm.DB, tokens *authtoken.Manager, webAuthn *webauthn.WebAuthn) {
+func PasskeyRoutes(api huma.API, db *gorm.DB, tokens *authtoken.Manager, webAuthn *webauthn.WebAuthn, brandings *services.BrandingService) {
 	passkeyRepo := repositories.NewPasskeyRepository(db)
 	userRepo := repositories.NewUserRepository(db)
-	passkeyService := services.NewPasskeyService(passkeyRepo, userRepo, tokens, webAuthn)
+	passkeyService := services.NewPasskeyService(passkeyRepo, userRepo, brandings, tokens, webAuthn)
 	passkeyController := controllers.NewPasskeyController(passkeyService)
 
 	public := huma.NewGroup(api)

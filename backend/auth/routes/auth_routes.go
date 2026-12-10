@@ -21,12 +21,13 @@ func AuthRoutes(
 	verifier *turnstile.Verifier,
 	publisher services.EmailVerificationPublisher,
 	allowedOrigins []string,
+	brandings *services.BrandingService,
 	logger *slog.Logger,
 ) {
 	userRepo := repositories.NewUserRepository(db)
 	passkeyRepo := repositories.NewPasskeyRepository(db)
 	emailVerificationService := newEmailVerificationService(db, publisher, allowedOrigins, logger)
-	authService := services.NewAuthService(userRepo, passkeyRepo, tokens, emailVerificationService)
+	authService := services.NewAuthService(userRepo, brandings, passkeyRepo, tokens, emailVerificationService)
 	authController := controllers.NewAuthController(authService)
 
 	public := huma.NewGroup(api)
