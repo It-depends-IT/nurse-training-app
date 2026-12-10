@@ -32,11 +32,3 @@ func (repo *QuestionRepository) GetOptions(questionId uuid.UUID) ([]models.Optio
 
 	return options, err
 }
-
-func (repo *QuestionRepository) GetOption(questionId uuid.UUID, id uuid.UUID) (models.Option, error) {
-	var option models.Option
-
-	err := repo.DB.Where("question_uuid = ?", questionId).Where("uuid = ?", id).First(&option).Error
-
-	return option, err
-}

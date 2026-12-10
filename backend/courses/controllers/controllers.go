@@ -39,7 +39,9 @@ func apiError(err error, resource string) error {
 		errors.Is(err, services.ErrNotCurrentQuestion),
 		errors.Is(err, services.ErrCertificatePending):
 		return huma.Error409Conflict(err.Error())
-	case errors.Is(err, services.ErrOptionNotFound):
+	case errors.Is(err, services.ErrOptionNotFound),
+		errors.Is(err, services.ErrNoOptionChosen),
+		errors.Is(err, services.ErrSingleOptionOnly):
 		return huma.Error422UnprocessableEntity(err.Error())
 	case errors.Is(err, resilience.ErrUnavailable),
 		errors.Is(err, resilience.ErrTimeout),

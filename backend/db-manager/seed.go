@@ -193,7 +193,7 @@ func seed(db *gorm.DB, logger *slog.Logger) error {
 			UUID:           uuid.New(),
 			CaseUUID:       pph.UUID,
 			Description:    ptr("De uterusmassage heeft gewerkt! Het vloeien neemt wat af. De spanning is van de situatie af. Wat doe je nu? Let op: er zijn meerdere antwoorden juist."),
-			Type:           enums.QuestionTypeMultipleChoice,
+			Type:           enums.QuestionTypeMultipleAnswer,
 			OptionSortType: enums.OptionSortTypeIndex,
 		}
 		slowControls := models.Question{
