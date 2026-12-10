@@ -140,3 +140,21 @@ func (s *Storage) get(ctx context.Context, key string) ([]byte, error) {
 
 	return data, nil
 }
+
+func (s *Storage) Delete(ctx context.Context, key string) error {
+	return s.guard.Run(ctx, func(ctx context.Context) error {
+		return s.delete(ctx, key)
+	})
+}
+
+func (s *Storage) delete(ctx context.Context, key string) error {
+	_, err := s.Client.DeleteObject(ctx, &s3.DeleteObjectInput{
+		Bucket: aws.String(s.Bucket),
+		Key:    aws.String(key),
+	})
+	if err != nil {
+		return fmt.Errorf("delete %s: %w", key, err)
+	}
+
+	return nil
+}

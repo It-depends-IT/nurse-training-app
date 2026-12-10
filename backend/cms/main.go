@@ -12,6 +12,7 @@ import (
 	"backend/shared/httpserver"
 	"backend/shared/logging"
 	"backend/shared/queue"
+	"backend/shared/storage"
 	"context"
 	"log/slog"
 	"os"
@@ -71,13 +72,19 @@ func main() {
 		logger.Info("rabbitmq connection established")
 	}
 
+	files, err := storage.New(ctx, cfg.S3, logger)
+	if err != nil {
+		logger.Error("failed to configure storage", "error", err)
+		os.Exit(1)
+	}
+
 	optionRepo := repositories.NewOptionRepository(db)
 	optionService := services.NewOptionService(optionRepo)
 
 	certificateRepo := repositories.NewCertificateRepository(db)
 	certificateService := services.NewCertificateService(certificateRepo, publisher)
 
-	r := newRouter(db, tokens, publisher, logger, certificateService, optionService)
+	r := newRouter(db, tokens, publisher, files, logger, certificateService, optionService)
 
 	if err := httpserver.Run(ctx, cfg.Port, r, logger); err != nil {
 		logger.Error("failed to start server", "error", err)
@@ -85,7 +92,7 @@ func main() {
 	}
 }
 
-func newRouter(db *gorm.DB, tokens *authtoken.Manager, publisher *queue.Publisher, logger *slog.Logger, certificates *services.CertificateService, optionService *services.OptionService) *gin.Engine {
+func newRouter(db *gorm.DB, tokens *authtoken.Manager, publisher *queue.Publisher, files *storage.Storage, logger *slog.Logger, certificates *services.CertificateService, optionService *services.OptionService) *gin.Engine {
 	r := httpserver.NewRouter(logger)
 	r.GET(health.Path, gin.WrapH(health.Handler(map[string]health.Check{
 		"database": func(ctx context.Context) error { return database.Ping(ctx, db) },
@@ -101,6 +108,8 @@ func newRouter(db *gorm.DB, tokens *authtoken.Manager, publisher *queue.Publishe
 	routes.CaseRoutes(cms, db, certificates, logger, optionService)
 	routes.CompanyDepartmentRoutes(cms, db)
 	routes.CompanyRoutes(cms, db)
+	routes.CompanyBrandingRoutes(cms, db)
+	routes.AssetRoutes(cms, db, files, logger)
 	routes.ModuleRoutes(cms, db, publisher, logger)
 	routes.OptionRoutes(cms, db)
 	routes.QuestionRoutes(cms, db)

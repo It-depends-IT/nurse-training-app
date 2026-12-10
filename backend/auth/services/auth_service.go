@@ -43,6 +43,7 @@ type LoginResult struct {
 	ChallengeToken    string
 	User              models.User
 	Permissions       rbac.Permissions
+	Branding          *models.CompanyBranding
 	Token             string
 	Claims            authtoken.Claims
 }
@@ -184,12 +185,21 @@ func (s *AuthService) issueToken(user models.User, client authtoken.Client) (Log
 		return LoginResult{}, err
 	}
 
+	branding, err := s.Users.GetCompanyBranding(user.CompanyUUID)
+	if err != nil {
+		return LoginResult{}, err
+	}
+
 	token, claims, err := s.Tokens.Issue(user.UUID, enums.LoginMethodPassword, client)
 	if err != nil {
 		return LoginResult{}, err
 	}
 
-	return LoginResult{User: user, Permissions: permissions, Token: token, Claims: claims}, nil
+	return LoginResult{User: user, Permissions: permissions, Branding: branding, Token: token, Claims: claims}, nil
+}
+
+func (s *AuthService) Branding(user models.User) (*models.CompanyBranding, error) {
+	return s.Users.GetCompanyBranding(user.CompanyUUID)
 }
 
 func (s *AuthService) Logout(auth authtoken.Auth) error {

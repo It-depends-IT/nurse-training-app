@@ -232,12 +232,17 @@ func (s *PasskeyService) FinishLogin(token string, response []byte, client autht
 		return LoginResult{}, err
 	}
 
+	branding, err := s.Users.GetCompanyBranding(owner.user.CompanyUUID)
+	if err != nil {
+		return LoginResult{}, err
+	}
+
 	accessToken, accessClaims, err := s.Tokens.Issue(owner.user.UUID, enums.LoginMethodPasskey, client)
 	if err != nil {
 		return LoginResult{}, err
 	}
 
-	return LoginResult{User: owner.user, Permissions: permissions, Token: accessToken, Claims: accessClaims}, nil
+	return LoginResult{User: owner.user, Permissions: permissions, Branding: branding, Token: accessToken, Claims: accessClaims}, nil
 }
 
 func (s *PasskeyService) passkeyUser(user models.User) (*passkeyUser, error) {

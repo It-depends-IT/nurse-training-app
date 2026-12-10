@@ -57,7 +57,7 @@ func (ctrl *AuthController) LoginTwoFactor(ctx context.Context, in *dto.BodyInpu
 }
 
 func loginResponse(result services.LoginResult) dto.LoginResponse {
-	user := dto.NewCurrentUserDto(result.User, result.Permissions)
+	user := dto.NewCurrentUserDto(result.User, result.Permissions, result.Branding)
 
 	return dto.LoginResponse{
 		User:      &user,
@@ -77,7 +77,12 @@ func (ctrl *AuthController) Logout(ctx context.Context, _ *struct{}) (*struct{},
 func (ctrl *AuthController) Me(ctx context.Context, _ *struct{}) (*dto.Output[dto.CurrentUserDto], error) {
 	auth := currentAuth(ctx)
 
-	return output(dto.NewCurrentUserDto(auth.User, auth.Permissions)), nil
+	branding, err := ctrl.Service.Branding(auth.User)
+	if err != nil {
+		return nil, authError(err)
+	}
+
+	return output(dto.NewCurrentUserDto(auth.User, auth.Permissions, branding)), nil
 }
 
 func (ctrl *AuthController) SetupTOTP(ctx context.Context, _ *struct{}) (*dto.Output[dto.TOTPSetupResponse], error) {

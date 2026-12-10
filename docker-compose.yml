@@ -59,10 +59,13 @@ services:
         condition: service_completed_successfully
       rabbitmq:
         condition: service_healthy
+      rustfs:
+        condition: service_healthy
     networks:
       - proxy
       - database
       - queue
+      - storage
 
   courses:
     build:
