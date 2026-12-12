@@ -7,6 +7,7 @@ import (
 	"backend/shared/models/enums"
 	"context"
 
+	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
 )
 
@@ -93,7 +94,15 @@ func (ctrl *CaseController) DeleteCase(ctx context.Context, in *IDInput) (*struc
 }
 
 func (ctrl *CaseController) PostCompleteCase(ctx context.Context, in *BodyInput[dto.CaseDto]) (*Output[models.Case], error) {
-	caseModel, err := ctrl.Service.CreateCompleteCase(permissions(ctx), in.Body)
+	perms := permissions(ctx)
+	if in.Body.Module != nil && !perms.Can(perms.CompanyUUID, enums.PermissionResourceModules, enums.PermissionAccessWrite) {
+		return nil, huma.Error403Forbidden("insufficient permissions to create modules")
+	}
+	if in.Body.StartQuestion != nil && !perms.Can(perms.CompanyUUID, enums.PermissionResourceQuestions, enums.PermissionAccessWrite) {
+		return nil, huma.Error403Forbidden("insufficient permissions to create questions")
+	}
+
+	caseModel, err := ctrl.Service.CreateCompleteCase(perms, in.Body)
 	if err != nil {
 		return nil, dbError(err, "case")
 	}

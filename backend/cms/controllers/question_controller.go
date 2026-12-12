@@ -70,7 +70,12 @@ func (ctrl *QuestionController) DeleteQuestion(ctx context.Context, in *IDInput)
 }
 
 func (ctrl *QuestionController) GetQuestionComplete(ctx context.Context, in *IDInput) (*Output[dto.CompleteQuestionDto], error) {
-	complete, err := ctrl.Service.GetQuestionComplete(permissions(ctx), in.ID)
+	perms := permissions(ctx)
+	if !perms.Can(perms.CompanyUUID, enums.PermissionResourceOptions, enums.PermissionAccessRead) {
+		return nil, huma.Error403Forbidden("insufficient permissions to read options")
+	}
+
+	complete, err := ctrl.Service.GetQuestionComplete(perms, in.ID)
 	if err != nil {
 		return nil, dbError(err, "question")
 	}
