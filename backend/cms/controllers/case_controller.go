@@ -5,6 +5,7 @@ import (
 	"backend/cms/services"
 	"backend/shared/models"
 	"backend/shared/models/enums"
+	"backend/shared/rbac"
 	"context"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -108,4 +109,38 @@ func (ctrl *CaseController) PostCompleteCase(ctx context.Context, in *BodyInput[
 	}
 
 	return output(caseModel), nil
+}
+
+func (ctrl *CaseController) GetCaseComplete(ctx context.Context, in *IDInput) (*Output[dto.CompleteCaseDto], error) {
+	perms := permissions(ctx)
+	if !canAccessCaseContent(perms, enums.PermissionAccessRead) {
+		return nil, huma.Error403Forbidden("insufficient permissions to read questions, options and terms")
+	}
+
+	complete, err := ctrl.Service.GetCaseComplete(perms, in.ID)
+	if err != nil {
+		return nil, dbError(err, "case")
+	}
+
+	return output(complete), nil
+}
+
+func (ctrl *CaseController) UpdateCaseComplete(ctx context.Context, in *IDBodyInput[dto.CompleteCaseDto]) (*Output[dto.CompleteCaseDto], error) {
+	perms := permissions(ctx)
+	if !canAccessCaseContent(perms, enums.PermissionAccessWrite) {
+		return nil, huma.Error403Forbidden("insufficient permissions to update questions, options and terms")
+	}
+
+	updatedComplete, err := ctrl.Service.UpdateCaseComplete(perms, in.ID, in.Body)
+	if err != nil {
+		return nil, dbError(err, "case")
+	}
+
+	return output(updatedComplete), nil
+}
+
+func canAccessCaseContent(perms rbac.Permissions, access enums.PermissionAccess) bool {
+	return perms.Can(perms.CompanyUUID, enums.PermissionResourceQuestions, access) &&
+		perms.Can(perms.CompanyUUID, enums.PermissionResourceOptions, access) &&
+		perms.Can(perms.CompanyUUID, enums.PermissionResourceTerms, access)
 }

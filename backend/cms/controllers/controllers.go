@@ -60,6 +60,7 @@ func dbError(err error, resource string) error {
 		errors.Is(err, services.ErrStartQuestionNotInCase),
 		errors.Is(err, services.ErrNextQuestionNotInCase),
 		errors.Is(err, services.ErrCurrentQuestionNotInCase),
+		errors.Is(err, services.ErrDuplicateUUID),
 		errors.Is(err, services.ErrUnsupportedFileType),
 		errors.Is(err, services.ErrEmptyFile):
 		return huma.Error422UnprocessableEntity(err.Error())
