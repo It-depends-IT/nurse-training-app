@@ -53,7 +53,8 @@ func (repo *CertificateRepository) IsModuleCompleted(userId uuid.UUID, moduleId 
 	err := repo.DB.Model(&models.Case{}).
 		Select("COUNT(cases.uuid) AS total, COUNT(user_case_progress.case_uuid) AS completed").
 		Joins("LEFT JOIN user_case_progress ON user_case_progress.case_uuid = cases.uuid "+
-			"AND user_case_progress.user_uuid = ? AND user_case_progress.status = ?", userId, enums.CaseStatusCompleted).
+			"AND user_case_progress.user_uuid = ? AND user_case_progress.status = ? "+
+			"AND user_case_progress.deleted_at IS NULL", userId, enums.CaseStatusCompleted).
 		Where("cases.module_uuid = ?", moduleId).
 		Scan(&counts).Error
 

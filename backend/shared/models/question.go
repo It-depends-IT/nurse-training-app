@@ -2,8 +2,10 @@ package models
 
 import (
 	"backend/shared/models/enums"
+	"time"
 
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 )
 
 type Question struct {
@@ -12,6 +14,9 @@ type Question struct {
 	Description    *string              `gorm:"type:text" json:"description"`
 	Type           enums.QuestionType   `gorm:"type:question_type;not null" json:"type"`
 	OptionSortType enums.OptionSortType `gorm:"type:option_sort_type;not null" json:"option_sort_type"`
+
+	CreatedAt time.Time      `gorm:"type:timestamp;not null;default:now()" json:"created_at"`
+	DeletedAt gorm.DeletedAt `gorm:"type:timestamp" json:"-"`
 
 	Case *Case `gorm:"foreignKey:CaseUUID;references:UUID;constraint:OnDelete:CASCADE" json:"case,omitempty"`
 }

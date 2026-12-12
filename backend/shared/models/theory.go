@@ -1,6 +1,11 @@
 package models
 
-import "github.com/google/uuid"
+import (
+	"time"
+
+	"github.com/google/uuid"
+	"gorm.io/gorm"
+)
 
 type Theory struct {
 	UUID               uuid.UUID `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"uuid"`
@@ -9,6 +14,9 @@ type Theory struct {
 	Description        *string   `gorm:"type:text" json:"description"`
 	EstimatedStudyTime *int32    `gorm:"type:integer" json:"estimated_study_time"`
 	SortIndex          int32     `gorm:"type:integer;not null" json:"sort_index"`
+
+	CreatedAt time.Time      `gorm:"type:timestamp;not null;default:now()" json:"created_at"`
+	DeletedAt gorm.DeletedAt `gorm:"type:timestamp" json:"-"`
 
 	Module *Module `gorm:"foreignKey:ModuleUUID;references:UUID;constraint:OnDelete:CASCADE" json:"module,omitempty"`
 }

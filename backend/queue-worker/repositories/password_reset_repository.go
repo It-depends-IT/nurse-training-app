@@ -63,9 +63,9 @@ func (repo *PasswordResetRepository) GetPendingPasswordResets(
 		Where("sent_at IS NULL").
 		Where("used_at IS NULL").
 		Where("expires_at > ?", now).
-		Where("created <= ?", createdBefore).
+		Where("created_at <= ?", createdBefore).
 		Where("queued_at IS NULL OR queued_at <= ?", queuedBefore).
-		Order("created").
+		Order("created_at").
 		Limit(limit).
 		Find(&resets).Error
 

@@ -10,7 +10,7 @@ import (
 func userModuleIDs(db *gorm.DB, userId uuid.UUID) *gorm.DB {
 	return db.Model(&models.Module{}).
 		Select("modules.uuid").
-		Joins("JOIN user_departments ON user_departments.department_uuid = modules.department_uuid").
+		Joins("JOIN user_departments ON user_departments.department_uuid = modules.department_uuid AND user_departments.deleted_at IS NULL").
 		Where("user_departments.user_uuid = ?", userId)
 }
 

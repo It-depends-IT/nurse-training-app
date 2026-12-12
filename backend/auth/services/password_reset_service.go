@@ -85,7 +85,7 @@ func (s *PasswordResetService) ForgotPassword(ctx context.Context, email string,
 		UserUUID:  user.UUID,
 		Origin:    allowedOrigin(s.AllowedOrigins, origin),
 		ExpiresAt: now.Add(passwordResetTTL),
-		Created:   now,
+		CreatedAt: now,
 	}
 	if err := s.Repo.CreatePasswordReset(ctx, &reset); err != nil {
 		return fmt.Errorf("create password reset: %w", err)

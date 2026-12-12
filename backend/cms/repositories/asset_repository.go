@@ -24,24 +24,13 @@ func (repo *AssetRepository) scoped(permissions rbac.Permissions) *gorm.DB {
 }
 
 func (repo *AssetRepository) CheckCompany(permissions rbac.Permissions, companyId uuid.UUID) error {
-	if err := checkInCompany(repo.DB, permissions, ref(companyUUIDs, &companyId)); err != nil {
-		return err
-	}
-
-	var count int64
-	if err := repo.DB.Model(&models.Company{}).Where("uuid = ?", companyId).Count(&count).Error; err != nil {
-		return err
-	}
-	if count == 0 {
-		return gorm.ErrForeignKeyViolated
-	}
-	return nil
+	return checkInCompany(repo.DB, permissions, ref(companyUUIDs, &companyId))
 }
 
 func (repo *AssetRepository) GetAssets(permissions rbac.Permissions) ([]models.Asset, error) {
 	assets := []models.Asset{}
 
-	err := repo.scoped(permissions).Order("created DESC").Find(&assets).Error
+	err := repo.scoped(permissions).Order("created_at DESC").Find(&assets).Error
 
 	return assets, err
 }

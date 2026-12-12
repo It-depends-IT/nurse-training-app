@@ -30,7 +30,8 @@ func (repo *CertificateRepository) GetUncertifiedCompletedUserIDs(moduleId uuid.
 	unpassedCases := repo.DB.Model(&models.Case{}).
 		Select("1").
 		Joins("LEFT JOIN user_case_progress ON user_case_progress.case_uuid = cases.uuid "+
-			"AND user_case_progress.user_uuid = user_departments.user_uuid AND user_case_progress.status = ?", enums.CaseStatusCompleted).
+			"AND user_case_progress.user_uuid = user_departments.user_uuid AND user_case_progress.status = ? "+
+			"AND user_case_progress.deleted_at IS NULL", enums.CaseStatusCompleted).
 		Where("cases.module_uuid = ?", moduleId).
 		Where("user_case_progress.case_uuid IS NULL")
 
@@ -41,8 +42,8 @@ func (repo *CertificateRepository) GetUncertifiedCompletedUserIDs(moduleId uuid.
 
 	err := repo.DB.Model(&models.UserDepartment{}).
 		Select("user_departments.user_uuid").
-		Joins("JOIN modules ON modules.department_uuid = user_departments.department_uuid").
-		Joins("JOIN users ON users.uuid = user_departments.user_uuid").
+		Joins("JOIN modules ON modules.department_uuid = user_departments.department_uuid AND modules.deleted_at IS NULL").
+		Joins("JOIN users ON users.uuid = user_departments.user_uuid AND users.deleted_at IS NULL").
 		Where("modules.uuid = ?", moduleId).
 		Where("users.status <> ?", enums.UserStatusInactive).
 		Where("EXISTS (?)", moduleCases).

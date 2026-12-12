@@ -17,18 +17,33 @@ var obsoleteTables = []string{
 	"revoked_tokens",
 }
 
-// migrate runs the migration in six phases:
+// Gorm does not change or drop existing indexes either. These are replaced by
+// indexes that ignore soft-deleted rows, so their values can be used again.
+var obsoleteIndexes = []struct {
+	model any
+	name  string
+}{
+	{&models.User{}, "idx_users_email"},
+	{&models.CompanyBranding{}, "idx_company_brandings_company_uuid"},
+}
+
+// migrate runs the migration in seven phases:
 //  1. create the enum types (and add any new enum values).
-//  2. add columns that existing rows need a value for, together with that value.
-//  3. create/alter the tables without foreign keys.
-//  4. add missing foreign key constraints.
-//  5. drop tables that are no longer used.
-//  6. create the built-in roles.
+//  2. rename columns, so they keep their data.
+//  3. add columns that existing rows need a value for, together with that value.
+//  4. create/alter the tables without foreign keys.
+//  5. add missing foreign key constraints.
+//  6. drop tables and indexes that are no longer used.
+//  7. create the built-in roles.
 //
 // Splitting tables and constraints allows circular references between tables.
 func migrate(db *gorm.DB, enumTypes []enums.Enum, values []any, logger *slog.Logger) error {
 	if err := migrateEnums(db, enumTypes, logger); err != nil {
 		return fmt.Errorf("enums: %w", err)
+	}
+
+	if err := renameCreatedColumns(db, logger); err != nil {
+		return fmt.Errorf("created_at: %w", err)
 	}
 
 	if err := addEmailVerifiedAt(db, logger); err != nil {
@@ -45,6 +60,10 @@ func migrate(db *gorm.DB, enumTypes []enums.Enum, values []any, logger *slog.Log
 
 	if err := dropObsoleteTables(db, logger); err != nil {
 		return fmt.Errorf("obsolete tables: %w", err)
+	}
+
+	if err := dropObsoleteIndexes(db, logger); err != nil {
+		return fmt.Errorf("obsolete indexes: %w", err)
 	}
 
 	if err := migrateSystemRoles(db, logger); err != nil {
@@ -159,6 +178,47 @@ func dropObsoleteTables(db *gorm.DB, logger *slog.Logger) error {
 	return nil
 }
 
+func dropObsoleteIndexes(db *gorm.DB, logger *slog.Logger) error {
+	migrator := db.Migrator()
+
+	for _, index := range obsoleteIndexes {
+		if !migrator.HasIndex(index.model, index.name) {
+			continue
+		}
+		if err := migrator.DropIndex(index.model, index.name); err != nil {
+			return fmt.Errorf("drop %s: %w", index.name, err)
+		}
+		logger.Info("dropped obsolete index", "index", index.name)
+	}
+
+	return nil
+}
+
+// renameCreatedColumns renames created to created_at on the tables that had it
+// before every model got a created_at. Gorm would add a new, empty column.
+func renameCreatedColumns(db *gorm.DB, logger *slog.Logger) error {
+	migrator := db.Migrator()
+
+	for _, model := range []any{
+		&models.User{},
+		&models.Token{},
+		&models.PasswordReset{},
+		&models.EmailVerification{},
+		&models.Passkey{},
+		&models.Asset{},
+	} {
+		if !migrator.HasTable(model) || !migrator.HasColumn(model, "created") {
+			continue
+		}
+		if err := migrator.RenameColumn(model, "created", "created_at"); err != nil {
+			return fmt.Errorf("rename on %T: %w", model, err)
+		}
+		logger.Info("renamed created to created_at", "model", fmt.Sprintf("%T", model))
+	}
+
+	return nil
+}
+
 // addEmailVerifiedAt adds users.email_verified_at and marks the users that
 // existed before email verification was added as verified, so they can still
 // log in. Both happen in one transaction: once the column exists, the existing
@@ -174,9 +234,10 @@ func addEmailVerifiedAt(db *gorm.DB, logger *slog.Logger) error {
 			return err
 		}
 
-		res := tx.Model(&models.User{}).
+		// Unscoped because users.deleted_at may not exist yet.
+		res := tx.Unscoped().Model(&models.User{}).
 			Where("email_verified_at IS NULL").
-			Update("email_verified_at", gorm.Expr("created"))
+			Update("email_verified_at", gorm.Expr("created_at"))
 		if res.Error != nil {
 			return res.Error
 		}

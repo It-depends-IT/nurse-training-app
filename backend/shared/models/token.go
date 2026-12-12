@@ -13,7 +13,7 @@ type Token struct {
 	LoginMethod enums.LoginMethod `gorm:"type:login_method;not null" json:"login_method"`
 	IPAddress   *string           `gorm:"type:varchar(45)" json:"ip_address" doc:"Client IP address the token was issued to"`
 	UserAgent   *string           `gorm:"type:varchar(512)" json:"user_agent" doc:"User-Agent header of the request the token was issued for"`
-	Created     time.Time         `gorm:"type:timestamp;not null;default:now()" json:"created"`
+	CreatedAt   time.Time         `gorm:"type:timestamp;not null;default:now()" json:"created_at"`
 	ExpiresAt   time.Time         `gorm:"type:timestamp;not null;index:idx_tokens_expires_at" json:"expires_at"`
 	RevokedAt   *time.Time        `gorm:"type:timestamp" json:"revoked_at" doc:"When the token was logged out or ended by a password reset"`
 

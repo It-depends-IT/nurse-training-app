@@ -9,18 +9,8 @@ import (
 )
 
 func updateAll(db *gorm.DB, model any, omit ...string) error {
-	res := db.Model(model).Select("*").Omit(append(omit, clause.Associations)...).Updates(model)
-	if res.Error != nil {
-		return res.Error
-	}
-	if res.RowsAffected == 0 {
-		return gorm.ErrRecordNotFound
-	}
-	return nil
-}
-
-func deleteWhere(db *gorm.DB, model any, query string, args ...any) error {
-	res := db.Where(query, args...).Delete(model)
+	omit = append(omit, "created_at", "deleted_at", clause.Associations)
+	res := db.Model(model).Select("*").Omit(omit...).Updates(model)
 	if res.Error != nil {
 		return res.Error
 	}
@@ -47,6 +37,15 @@ func questionInCase(db *gorm.DB, questionId, caseId uuid.UUID) (bool, error) {
 	return count > 0, err
 }
 
+func createLink(db *gorm.DB, model any) error {
+	return db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Unscoped().Where("deleted_at IS NOT NULL").Delete(model).Error; err != nil {
+			return err
+		}
+		return tx.Omit(clause.Associations).Create(model).Error
+	})
+}
+
 func upsertAll[T any](db *gorm.DB, rows []T) error {
 	if len(rows) == 0 {
 		return nil
@@ -54,11 +53,4 @@ func upsertAll[T any](db *gorm.DB, rows []T) error {
 	return db.Clauses(clause.OnConflict{UpdateAll: true}).
 		Omit(clause.Associations).
 		CreateInBatches(&rows, 500).Error
-}
-
-func deleteOthers(db *gorm.DB, model any, keep []uuid.UUID) error {
-	if len(keep) > 0 {
-		db = db.Where("uuid NOT IN ?", keep)
-	}
-	return db.Delete(model).Error
 }

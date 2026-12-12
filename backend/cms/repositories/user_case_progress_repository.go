@@ -76,7 +76,7 @@ func (repo *UserCaseProgressRepository) CreateUserCaseProgress(permissions rbac.
 		return err
 	}
 
-	return repo.DB.Create(progress).Error
+	return createLink(repo.DB, progress)
 }
 
 func (repo *UserCaseProgressRepository) UpdateUserCaseProgress(permissions rbac.Permissions, progress *models.UserCaseProgress) error {

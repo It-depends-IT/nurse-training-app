@@ -2,8 +2,10 @@ package models
 
 import (
 	"backend/shared/models/enums"
+	"time"
 
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 )
 
 type Case struct {
@@ -16,6 +18,9 @@ type Case struct {
 	EstimatedStudyTime *int32         `gorm:"type:integer" json:"estimated_study_time"`
 	StartQuestionUUID  *uuid.UUID     `gorm:"type:uuid" json:"start_question_uuid"`
 	SortIndex          int32          `gorm:"type:integer;not null" json:"sort_index"`
+
+	CreatedAt time.Time      `gorm:"type:timestamp;not null;default:now()" json:"created_at"`
+	DeletedAt gorm.DeletedAt `gorm:"type:timestamp" json:"-"`
 
 	Module        *Module   `gorm:"foreignKey:ModuleUUID;references:UUID;constraint:OnDelete:CASCADE" json:"module,omitempty"`
 	StartQuestion *Question `gorm:"foreignKey:StartQuestionUUID;references:UUID;constraint:OnDelete:SET NULL" json:"start_question,omitempty"`

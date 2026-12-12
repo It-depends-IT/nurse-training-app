@@ -6,6 +6,7 @@ import (
 	"backend/shared/models/enums"
 	"backend/shared/rbac"
 	"slices"
+	"time"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -134,6 +135,7 @@ func (repo *QuestionRepository) UpdateQuestionComplete(permissions rbac.Permissi
 				options[i].UUID = uuid.New()
 			}
 			options[i].QuestionUUID = question.UUID
+			options[i].CreatedAt = time.Time{}
 			optionIds[i] = options[i].UUID
 		}
 
@@ -155,6 +157,7 @@ func (repo *QuestionRepository) CreateQuestionCompleteWithTx(tx *gorm.DB, permis
 
 	for i := range options {
 		options[i].QuestionUUID = question.UUID
+		options[i].CreatedAt = time.Time{}
 	}
 
 	if len(options) > 0 {

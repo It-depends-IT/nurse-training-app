@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 )
 
 type UserCaseProgress struct {
@@ -15,6 +16,9 @@ type UserCaseProgress struct {
 	Deadline            *time.Time       `gorm:"type:timestamp" json:"deadline"`
 	CurrentQuestionUUID *uuid.UUID       `gorm:"type:uuid" json:"current_question_uuid"`
 	CompletedAt         *time.Time       `gorm:"type:timestamp" json:"completed_at"`
+
+	CreatedAt time.Time      `gorm:"type:timestamp;not null;default:now()" json:"created_at,omitzero"`
+	DeletedAt gorm.DeletedAt `gorm:"type:timestamp" json:"-"`
 
 	User            *User     `gorm:"foreignKey:UserUUID;references:UUID;constraint:OnDelete:CASCADE" json:"user,omitempty"`
 	Case            *Case     `gorm:"foreignKey:CaseUUID;references:UUID;constraint:OnDelete:CASCADE" json:"case,omitempty"`

@@ -60,7 +60,7 @@ func (repo *UserDepartmentRepository) CreateUserDepartment(permissions rbac.Perm
 		return err
 	}
 
-	return repo.DB.Create(department).Error
+	return createLink(repo.DB, department)
 }
 
 func (repo *UserDepartmentRepository) DeleteUserDepartment(permissions rbac.Permissions, userID, departmentID uuid.UUID) error {
