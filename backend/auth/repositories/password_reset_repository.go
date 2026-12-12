@@ -25,7 +25,7 @@ func (repo *PasswordResetRepository) HasPasswordResetSince(ctx context.Context, 
 
 	err := repo.DB.WithContext(ctx).Model(&models.PasswordReset{}).
 		Where("user_uuid = ?", userId).
-		Where("created > ?", since).
+		Where("created_at > ?", since).
 		Count(&count).Error
 
 	return count > 0, err

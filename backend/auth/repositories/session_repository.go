@@ -24,7 +24,7 @@ func (repo *SessionRepository) GetSessions(userId uuid.UUID, now time.Time) ([]m
 	err := repo.DB.Where("user_uuid = ?", userId).
 		Where("revoked_at IS NULL").
 		Where("expires_at > ?", now).
-		Order("created DESC").
+		Order("created_at DESC").
 		Find(&sessions).Error
 
 	return sessions, err

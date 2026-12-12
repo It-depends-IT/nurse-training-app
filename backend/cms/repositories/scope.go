@@ -10,41 +10,50 @@ import (
 	"gorm.io/gorm"
 )
 
-type companyRows func(db *gorm.DB, companyId uuid.UUID) *gorm.DB
+type companyRows func(db *gorm.DB, permissions rbac.Permissions) *gorm.DB
 
-func companyUUIDs(db *gorm.DB, companyId uuid.UUID) *gorm.DB {
-	return db.Model(&models.Company{}).Select("uuid").Where("uuid = ?", companyId)
+func companyUUIDs(db *gorm.DB, permissions rbac.Permissions) *gorm.DB {
+	companies := db.Model(&models.Company{}).Select("uuid")
+	if permissions.GeneralAdmin {
+		return companies
+	}
+	return companies.Where("uuid = ?", permissions.CompanyUUID)
 }
 
-func userUUIDs(db *gorm.DB, companyId uuid.UUID) *gorm.DB {
-	return db.Model(&models.User{}).Select("uuid").Where("company_uuid = ?", companyId)
+func userUUIDs(db *gorm.DB, permissions rbac.Permissions) *gorm.DB {
+	return inCompany(db.Model(&models.User{}).Select("uuid"), permissions, "company_uuid", companyUUIDs)
 }
 
-func departmentUUIDs(db *gorm.DB, companyId uuid.UUID) *gorm.DB {
-	return db.Model(&models.CompanyDepartment{}).Select("uuid").Where("company_uuid = ?", companyId)
+func departmentUUIDs(db *gorm.DB, permissions rbac.Permissions) *gorm.DB {
+	return inCompany(db.Model(&models.CompanyDepartment{}).Select("uuid"), permissions, "company_uuid", companyUUIDs)
 }
 
-func moduleUUIDs(db *gorm.DB, companyId uuid.UUID) *gorm.DB {
-	return db.Model(&models.Module{}).Select("uuid").Where("department_uuid IN (?)", departmentUUIDs(db, companyId))
+func moduleUUIDs(db *gorm.DB, permissions rbac.Permissions) *gorm.DB {
+	return inCompany(db.Model(&models.Module{}).Select("uuid"), permissions, "department_uuid", departmentUUIDs)
 }
 
-func caseUUIDs(db *gorm.DB, companyId uuid.UUID) *gorm.DB {
-	return db.Model(&models.Case{}).Select("uuid").Where("module_uuid IN (?)", moduleUUIDs(db, companyId))
+func caseUUIDs(db *gorm.DB, permissions rbac.Permissions) *gorm.DB {
+	return inCompany(db.Model(&models.Case{}).Select("uuid"), permissions, "module_uuid", moduleUUIDs)
 }
 
-func questionUUIDs(db *gorm.DB, companyId uuid.UUID) *gorm.DB {
-	return db.Model(&models.Question{}).Select("uuid").Where("case_uuid IN (?)", caseUUIDs(db, companyId))
+func questionUUIDs(db *gorm.DB, permissions rbac.Permissions) *gorm.DB {
+	return inCompany(db.Model(&models.Question{}).Select("uuid"), permissions, "case_uuid", caseUUIDs)
 }
 
-func assetUUIDs(db *gorm.DB, companyId uuid.UUID) *gorm.DB {
-	return db.Model(&models.Asset{}).Select("uuid").Where("company_uuid = ?", companyId)
+func assetUUIDs(db *gorm.DB, permissions rbac.Permissions) *gorm.DB {
+	return inCompany(db.Model(&models.Asset{}).Select("uuid"), permissions, "company_uuid", companyUUIDs)
 }
 
 func inCompany(db *gorm.DB, permissions rbac.Permissions, column string, rows companyRows) *gorm.DB {
 	if permissions.GeneralAdmin {
 		return db
 	}
-	return db.Where(column+" IN (?)", rows(newDB(db), permissions.CompanyUUID))
+
+	scope := newDB(db)
+	if db.Statement.Unscoped {
+		scope = scope.Unscoped()
+	}
+	return db.Where(column+" IN (?)", rows(scope, permissions))
 }
 
 type relation struct {
@@ -79,10 +88,6 @@ func ref(rows companyRows, id *uuid.UUID) reference {
 }
 
 func checkInCompany(db *gorm.DB, permissions rbac.Permissions, refs ...reference) error {
-	if permissions.GeneralAdmin {
-		return nil
-	}
-
 	conditions := []string{}
 	args := []any{}
 	for _, ref := range refs {
@@ -90,7 +95,7 @@ func checkInCompany(db *gorm.DB, permissions rbac.Permissions, refs ...reference
 			continue
 		}
 		conditions = append(conditions, "? IN (?)")
-		args = append(args, *ref.id, ref.rows(newDB(db), permissions.CompanyUUID))
+		args = append(args, *ref.id, ref.rows(newDB(db), permissions))
 	}
 	if len(conditions) == 0 {
 		return nil

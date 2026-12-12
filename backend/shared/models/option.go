@@ -1,6 +1,11 @@
 package models
 
-import "github.com/google/uuid"
+import (
+	"time"
+
+	"github.com/google/uuid"
+	"gorm.io/gorm"
+)
 
 type Option struct {
 	UUID             uuid.UUID  `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"uuid"`
@@ -12,6 +17,10 @@ type Option struct {
 	Text             *string    `gorm:"type:text" json:"text"`
 	ImageUUID        *uuid.UUID `gorm:"type:uuid" json:"image_uuid"`
 	SortIndex        int32      `gorm:"type:integer;not null" json:"sort_index"`
+
+	CreatedAt time.Time      `gorm:"type:timestamp;not null;default:now()" json:"created_at" readOnly:"true"`
+	UpdatedAt time.Time      `gorm:"type:timestamp;not null;default:now()" json:"updated_at" readOnly:"true"`
+	DeletedAt gorm.DeletedAt `gorm:"type:timestamp" json:"-"`
 
 	Question     *Question `gorm:"foreignKey:QuestionUUID;references:UUID;constraint:OnDelete:CASCADE" json:"question,omitempty"`
 	NextQuestion *Question `gorm:"foreignKey:NextQuestionUUID;references:UUID;constraint:OnDelete:SET NULL" json:"next_question,omitempty"`

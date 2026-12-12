@@ -17,13 +17,25 @@ var obsoleteTables = []string{
 	"revoked_tokens",
 }
 
-// migrate runs the migration in six phases:
+// Gorm does not change or drop existing indexes either. These are replaced by
+// indexes that ignore soft-deleted rows, so their values can be used again.
+var obsoleteIndexes = []struct {
+	model any
+	name  string
+}{
+	{&models.User{}, "idx_users_email"},
+	{&models.CompanyBranding{}, "idx_company_brandings_company_uuid"},
+}
+
+// migrate runs the migration in eight phases:
 //  1. create the enum types (and add any new enum values).
-//  2. add columns that existing rows need a value for, together with that value.
-//  3. create/alter the tables without foreign keys.
-//  4. add missing foreign key constraints.
-//  5. drop tables that are no longer used.
-//  6. create the built-in roles.
+//  2. rename columns, so they keep their data.
+//  3. add columns that existing rows need a value for, together with that value.
+//  4. create/alter the tables without foreign keys.
+//  5. archive content that was soft-deleted before it had a status.
+//  6. add missing foreign key constraints.
+//  7. drop tables and indexes that are no longer used.
+//  8. create the built-in roles.
 //
 // Splitting tables and constraints allows circular references between tables.
 func migrate(db *gorm.DB, enumTypes []enums.Enum, values []any, logger *slog.Logger) error {
@@ -31,12 +43,28 @@ func migrate(db *gorm.DB, enumTypes []enums.Enum, values []any, logger *slog.Log
 		return fmt.Errorf("enums: %w", err)
 	}
 
+	if err := renameCreatedColumns(db, logger); err != nil {
+		return fmt.Errorf("created_at: %w", err)
+	}
+
+	if err := addUpdatedAt(db, logger); err != nil {
+		return fmt.Errorf("updated_at: %w", err)
+	}
+
 	if err := addEmailVerifiedAt(db, logger); err != nil {
 		return fmt.Errorf("email_verified_at: %w", err)
 	}
 
+	if err := addContentStatus(db, logger); err != nil {
+		return fmt.Errorf("content status: %w", err)
+	}
+
 	if err := migrateTables(db, values); err != nil {
 		return fmt.Errorf("tables: %w", err)
+	}
+
+	if err := archiveDeletedContent(db, logger); err != nil {
+		return fmt.Errorf("archive deleted content: %w", err)
 	}
 
 	if err := migrateConstraints(db, values, logger); err != nil {
@@ -45,6 +73,10 @@ func migrate(db *gorm.DB, enumTypes []enums.Enum, values []any, logger *slog.Log
 
 	if err := dropObsoleteTables(db, logger); err != nil {
 		return fmt.Errorf("obsolete tables: %w", err)
+	}
+
+	if err := dropObsoleteIndexes(db, logger); err != nil {
+		return fmt.Errorf("obsolete indexes: %w", err)
 	}
 
 	if err := migrateSystemRoles(db, logger); err != nil {
@@ -99,6 +131,23 @@ func migrateTables(db *gorm.DB, values []any) error {
 	defer func() { db.Config.DisableForeignKeyConstraintWhenMigrating = previous }()
 
 	return db.AutoMigrate(values...)
+}
+
+func archiveDeletedContent(db *gorm.DB, logger *slog.Logger) error {
+	for _, model := range []any{&models.Module{}, &models.Case{}, &models.Theory{}} {
+		res := db.Unscoped().Model(model).
+			Where("deleted_at IS NOT NULL").
+			Where("status <> ?", enums.ContentStatusArchived).
+			UpdateColumn("status", enums.ContentStatusArchived)
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected > 0 {
+			logger.Info("archived deleted content", "model", fmt.Sprintf("%T", model), "count", res.RowsAffected)
+		}
+	}
+
+	return nil
 }
 
 func migrateConstraints(db *gorm.DB, values []any, logger *slog.Logger) error {
@@ -159,6 +208,82 @@ func dropObsoleteTables(db *gorm.DB, logger *slog.Logger) error {
 	return nil
 }
 
+func dropObsoleteIndexes(db *gorm.DB, logger *slog.Logger) error {
+	migrator := db.Migrator()
+
+	for _, index := range obsoleteIndexes {
+		if !migrator.HasIndex(index.model, index.name) {
+			continue
+		}
+		if err := migrator.DropIndex(index.model, index.name); err != nil {
+			return fmt.Errorf("drop %s: %w", index.name, err)
+		}
+		logger.Info("dropped obsolete index", "index", index.name)
+	}
+
+	return nil
+}
+
+// renameCreatedColumns renames created to created_at on the tables that had it
+// before every model got a created_at. Gorm would add a new, empty column.
+func renameCreatedColumns(db *gorm.DB, logger *slog.Logger) error {
+	migrator := db.Migrator()
+
+	for _, model := range []any{
+		&models.User{},
+		&models.Token{},
+		&models.PasswordReset{},
+		&models.EmailVerification{},
+		&models.Passkey{},
+		&models.Asset{},
+	} {
+		if !migrator.HasTable(model) || !migrator.HasColumn(model, "created") {
+			continue
+		}
+		if err := migrator.RenameColumn(model, "created", "created_at"); err != nil {
+			return fmt.Errorf("rename on %T: %w", model, err)
+		}
+		logger.Info("renamed created to created_at", "model", fmt.Sprintf("%T", model))
+	}
+
+	return nil
+}
+
+// addUpdatedAt adds updated_at and sets it to created_at for existing rows, so
+// they don't all look like they were changed during the migration. It runs before
+// the other data migrations, which use UpdateColumn to leave it alone.
+func addUpdatedAt(db *gorm.DB, logger *slog.Logger) error {
+	return db.Transaction(func(tx *gorm.DB) error {
+		migrator := tx.Migrator()
+		for _, model := range models.All() {
+			stmt := &gorm.Statement{DB: tx}
+			if err := stmt.Parse(model); err != nil {
+				return err
+			}
+			if stmt.Schema.LookUpField("UpdatedAt") == nil || !migrator.HasTable(model) || migrator.HasColumn(model, "UpdatedAt") {
+				continue
+			}
+
+			for _, field := range []string{"CreatedAt", "UpdatedAt"} {
+				if migrator.HasColumn(model, field) {
+					continue
+				}
+				if err := migrator.AddColumn(model, field); err != nil {
+					return err
+				}
+			}
+
+			// Unscoped because deleted_at may not exist yet.
+			res := tx.Unscoped().Model(model).Where("TRUE").UpdateColumn("updated_at", gorm.Expr("created_at"))
+			if res.Error != nil {
+				return res.Error
+			}
+			logger.Info("added updated_at", "table", stmt.Schema.Table, "count", res.RowsAffected)
+		}
+		return nil
+	})
+}
+
 // addEmailVerifiedAt adds users.email_verified_at and marks the users that
 // existed before email verification was added as verified, so they can still
 // log in. Both happen in one transaction: once the column exists, the existing
@@ -174,14 +299,39 @@ func addEmailVerifiedAt(db *gorm.DB, logger *slog.Logger) error {
 			return err
 		}
 
-		res := tx.Model(&models.User{}).
+		// Unscoped because users.deleted_at may not exist yet.
+		res := tx.Unscoped().Model(&models.User{}).
 			Where("email_verified_at IS NULL").
-			Update("email_verified_at", gorm.Expr("created"))
+			UpdateColumn("email_verified_at", gorm.Expr("created_at"))
 		if res.Error != nil {
 			return res.Error
 		}
 
 		logger.Info("marked existing users as verified", "count", res.RowsAffected)
+		return nil
+	})
+}
+
+// addContentStatus adds the status and publishes the content that existed before
+// it, so trainees can still see it. New content defaults to CONCEPT.
+func addContentStatus(db *gorm.DB, logger *slog.Logger) error {
+	return db.Transaction(func(tx *gorm.DB) error {
+		migrator := tx.Migrator()
+		for _, model := range []any{&models.Module{}, &models.Case{}, &models.Theory{}} {
+			if !migrator.HasTable(model) || migrator.HasColumn(model, "Status") {
+				continue
+			}
+			if err := migrator.AddColumn(model, "Status"); err != nil {
+				return err
+			}
+
+			// Unscoped because deleted_at may not exist yet.
+			res := tx.Unscoped().Model(model).Where("TRUE").UpdateColumn("status", enums.ContentStatusPublished)
+			if res.Error != nil {
+				return res.Error
+			}
+			logger.Info("published existing content", "model", fmt.Sprintf("%T", model), "count", res.RowsAffected)
+		}
 		return nil
 	})
 }

@@ -281,7 +281,7 @@ func (repo *CaseRepository) GetCase(userId uuid.UUID, moduleId uuid.UUID, id uui
 - In `cms`, reads embed the direct relations of a row (`module` in a case, but not the module's `department`) through the repository's `embedded` query. It uses `withRelations` (`repositories/scope.go`), which leaves out relations the user has no read permission for, so a plain `Preload` must not be used for them.
 - In `cms`, list filters are query parameters named after the column (`?module_uuid=`), declared in a `Get<Resources>Params` struct in `dto`. Filter on UUIDs with `filterUUID`, which ignores filters the client left out.
 - `PUT /cases/{id}/complete` updates questions, options and terms in place (`upsertAll`) and only deletes the ones that were left out. Never delete and recreate questions: it clears `current_question_uuid` of users who are answering them.
-- In `cms`, updates use `updateAll` (replaces every column, returns `ErrRecordNotFound` instead of inserting like `Save`) and deletes use `deleteWhere` (returns `ErrRecordNotFound` when nothing was deleted).
+- In `cms`, updates use `updateAll` (replaces every column, returns `ErrRecordNotFound` instead of inserting like `Save`) and deletes use `deleteWhere` (returns `ErrRecordNotFound` when nothing was deleted). See "Soft deletes" under Models.
 - Omit associations on writes (`Omit(clause.Associations)`) so nested structs are never inserted implicitly.
 - Make concurrent writes safe in the database rather than with read-then-write in Go: use `clause.OnConflict` for upserts and "create once" (`CreateCertificate` returns whether a row was created), conditional updates for state transitions, and `repo.DB.Transaction` when several writes must succeed together.
 
@@ -293,9 +293,30 @@ func (repo *CaseRepository) GetCase(userId uuid.UUID, moduleId uuid.UUID, id uui
 - Nullable columns are pointer types (`*string`, `*int32`, `*uuid.UUID`); required columns are value types with `not null`. Every column has an explicit `type:`.
 - JSON tags use `snake_case`; relation fields use `omitempty`. Fields that must never be serialized use `json:"-"`.
 - Add a `doc:` tag where the meaning of a field isn't obvious; it ends up in the OpenAPI spec. Pointer fields without `omitempty` are marked nullable in the spec automatically.
+- New models get a `CreatedAt` (`created_at`), filled in by the database. `updateAll` never overwrites it. Models that can be edited also get an `UpdatedAt` (`updated_at`), which GORM sets on every `Update`/`Updates`. An `OnConflict` upsert has to set it itself. Use `UpdateColumn` in data migrations, so they don't change it.
 - Named indexes follow `idx_<table>_<columns>` (`idx_module_certificates_user_module`).
 - Each model defines `TableName()` explicitly and is registered in `models.All()`.
 - Each struct used in the controller to recieve or send data must be added under the dto folder with their respective `ToModel()` function.
+
+### Soft deletes
+
+Models managed in the CMS, and module certificates, have a `DeletedAt gorm.DeletedAt` column. Deleting such a row sets `deleted_at`, and GORM leaves it out of every query on the model. The `auth` models (roles, user roles, passkeys, tokens, password resets, email verifications) don't have it and are really deleted.
+
+- The database only applies `OnDelete` constraints when a row is really deleted. `deleteWhere` and `deleteOthers` (`cms/repositories/delete.go`) apply them instead, reading them from the models: `CASCADE` deletes the dependent rows, `SET NULL` clears the reference. Never call `Delete` directly on a soft-deleted model in `cms`.
+- GORM doesn't filter tables in a raw `Joins`. Add `AND <table>.deleted_at IS NULL` to the join condition.
+- Foreign keys accept references to deleted rows, so check every referenced UUID with `checkInCompany`, also for general admins.
+- Unique indexes need `where:deleted_at IS NULL`, so the value can be used again after a delete. Rows whose primary key consists of foreign keys are created with `createLink`, which first removes the deleted row with the same key.
+- Deleting an asset still removes its file from storage.
+
+### Content status
+
+Modules, cases and theories have a `status` (`enums.ContentStatus`):
+
+- `PUBLISHED`: visible to trainees.
+- `CONCEPT`: a draft, only visible in the CMS. This is the default for new content.
+- `ARCHIVED`: soft-deleted. `deleteWhere` sets it together with `deleted_at`, also on rows deleted by a cascade. Clients can't set it.
+
+`courses` must only return `PUBLISHED` content, and content in a module that isn't published is hidden too. Cases that aren't published don't count towards completing a module. CMS lists leave out archived rows unless `?status=ARCHIVED` asks for them (`filterStatus`); every other CMS endpoint treats them as not found. Apply `filterStatus` before the company scope (`inCompany`): the parents of an archived row can be deleted too, so the scope has to include deleted rows as well. Updates use `updateContent`, which keeps the stored status when the client leaves it out.
 
 ### Enums
 

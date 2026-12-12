@@ -10,19 +10,21 @@ import (
 type GetCasesParams struct {
 	ModuleUUID uuid.UUID
 	Type       *enums.CaseType
+	Status     enums.ContentStatus
 	SortBy     string
 	SortOrder  string
 }
 
 type CaseDto struct {
-	ModuleUUID         uuid.UUID      `json:"module_uuid"`
-	Name               *string        `json:"name,omitempty" nullable:"true" maxLength:"255"`
-	Description        *string        `json:"description,omitempty" nullable:"true"`
-	Type               enums.CaseType `json:"type"`
-	BackgroundText     *string        `json:"background_text,omitempty" nullable:"true"`
-	EstimatedStudyTime *int32         `json:"estimated_study_time,omitempty" nullable:"true" minimum:"0"`
-	StartQuestionUUID  *uuid.UUID     `json:"start_question_uuid,omitempty" nullable:"true"`
-	SortIndex          int32          `json:"sort_index"`
+	ModuleUUID         uuid.UUID           `json:"module_uuid"`
+	Name               *string             `json:"name,omitempty" nullable:"true" maxLength:"255"`
+	Description        *string             `json:"description,omitempty" nullable:"true"`
+	Type               enums.CaseType      `json:"type"`
+	BackgroundText     *string             `json:"background_text,omitempty" nullable:"true"`
+	EstimatedStudyTime *int32              `json:"estimated_study_time,omitempty" nullable:"true" minimum:"0"`
+	StartQuestionUUID  *uuid.UUID          `json:"start_question_uuid,omitempty" nullable:"true"`
+	SortIndex          int32               `json:"sort_index"`
+	Status             enums.ContentStatus `json:"status,omitempty" enum:"PUBLISHED,CONCEPT" doc:"Defaults to CONCEPT when creating, and to the current status when updating. Deleting archives."`
 
 	Module        *ModuleDto   `json:"module,omitempty"`
 	StartQuestion *QuestionDto `json:"start_question,omitempty"`
@@ -39,6 +41,7 @@ func (in CaseDto) ToModel(id uuid.UUID) models.Case {
 		EstimatedStudyTime: in.EstimatedStudyTime,
 		StartQuestionUUID:  in.StartQuestionUUID,
 		SortIndex:          in.SortIndex,
+		Status:             in.Status,
 	}
 }
 
@@ -66,23 +69,25 @@ func (in CaseDto) ToModelComplete(id uuid.UUID, module *models.Module, startQues
 		EstimatedStudyTime: in.EstimatedStudyTime,
 		StartQuestionUUID:  startQuestionUUID,
 		SortIndex:          in.SortIndex,
+		Status:             in.Status,
 		Module:             module,
 		StartQuestion:      startQuestion,
 	}
 }
 
 type CompleteCaseDto struct {
-	UUID               uuid.UUID         `json:"uuid" required:"false" doc:"Ignored when updating: the path decides which case is updated"`
-	ModuleUUID         uuid.UUID         `json:"module_uuid"`
-	Name               *string           `json:"name" required:"false" nullable:"true" maxLength:"255"`
-	Description        *string           `json:"description" required:"false" nullable:"true"`
-	Type               enums.CaseType    `json:"type"`
-	BackgroundText     *string           `json:"background_text" required:"false" nullable:"true"`
-	EstimatedStudyTime *int32            `json:"estimated_study_time" required:"false" nullable:"true" minimum:"0"`
-	StartQuestionUUID  *uuid.UUID        `json:"start_question_uuid" required:"false" nullable:"true" doc:"One of the questions below"`
-	SortIndex          int32             `json:"sort_index"`
-	Questions          []CaseQuestionDto `json:"questions" nullable:"false"`
-	Terms              []CaseTermDto     `json:"terms" nullable:"false"`
+	UUID               uuid.UUID           `json:"uuid" required:"false" doc:"Ignored when updating: the path decides which case is updated"`
+	ModuleUUID         uuid.UUID           `json:"module_uuid"`
+	Name               *string             `json:"name" required:"false" nullable:"true" maxLength:"255"`
+	Description        *string             `json:"description" required:"false" nullable:"true"`
+	Type               enums.CaseType      `json:"type"`
+	BackgroundText     *string             `json:"background_text" required:"false" nullable:"true"`
+	EstimatedStudyTime *int32              `json:"estimated_study_time" required:"false" nullable:"true" minimum:"0"`
+	StartQuestionUUID  *uuid.UUID          `json:"start_question_uuid" required:"false" nullable:"true" doc:"One of the questions below"`
+	SortIndex          int32               `json:"sort_index"`
+	Status             enums.ContentStatus `json:"status,omitempty" enum:"PUBLISHED,CONCEPT" doc:"Defaults to CONCEPT when creating, and to the current status when updating. Deleting archives."`
+	Questions          []CaseQuestionDto   `json:"questions" nullable:"false"`
+	Terms              []CaseTermDto       `json:"terms" nullable:"false"`
 }
 
 type CaseQuestionDto struct {
@@ -121,6 +126,7 @@ func (in CompleteCaseDto) ToModel(id uuid.UUID) models.Case {
 		EstimatedStudyTime: in.EstimatedStudyTime,
 		StartQuestionUUID:  in.StartQuestionUUID,
 		SortIndex:          in.SortIndex,
+		Status:             in.Status,
 	}
 }
 
@@ -182,6 +188,7 @@ func CompleteCaseFromModel(caseModel models.Case, questions []models.Question, o
 		EstimatedStudyTime: caseModel.EstimatedStudyTime,
 		StartQuestionUUID:  caseModel.StartQuestionUUID,
 		SortIndex:          caseModel.SortIndex,
+		Status:             caseModel.Status,
 		Questions:          make([]CaseQuestionDto, 0, len(questions)),
 		Terms:              make([]CaseTermDto, 0, len(terms)),
 	}

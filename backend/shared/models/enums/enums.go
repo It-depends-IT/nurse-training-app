@@ -10,6 +10,7 @@ func All() []Enum {
 		UserStatusEnum,
 		CaseTypeEnum,
 		CaseStatusEnum,
+		ContentStatusEnum,
 		QuestionTypeEnum,
 		OptionSortTypeEnum,
 		RoleTypeEnum,

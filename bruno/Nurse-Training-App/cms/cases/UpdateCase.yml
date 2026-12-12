@@ -17,7 +17,8 @@ http:
         "background_text": "Updated background",
         "estimated_study_time": 60,
         "start_question_uuid": "00000000-0000-0000-0000-000000000000",
-        "sort_index": 2
+        "sort_index": 2,
+        "status": "CONCEPT"
       }
   auth: inherit
   params:

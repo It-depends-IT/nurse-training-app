@@ -15,6 +15,7 @@ http:
         "description": "Updated description",
         "estimated_study_time": 150,
         "certificate_enabled": true,
+        "status": "PUBLISHED",
         "issue_existing_certificates": true
       }
   auth: inherit

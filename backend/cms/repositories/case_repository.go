@@ -38,8 +38,8 @@ func (repo *CaseRepository) checkReferences(db *gorm.DB, permissions rbac.Permis
 	)
 }
 
-func (repo *CaseRepository) embedded(permissions rbac.Permissions) *gorm.DB {
-	return withRelations(repo.scoped(repo.DB, permissions), permissions,
+func (repo *CaseRepository) embedded(db *gorm.DB, permissions rbac.Permissions) *gorm.DB {
+	return withRelations(repo.scoped(db, permissions), permissions,
 		related("Module", moduleUUIDs, enums.PermissionResourceModules),
 		related("StartQuestion", questionUUIDs, enums.PermissionResourceQuestions),
 	)
@@ -48,7 +48,8 @@ func (repo *CaseRepository) embedded(permissions rbac.Permissions) *gorm.DB {
 func (repo *CaseRepository) GetCases(permissions rbac.Permissions, params *dto.GetCasesParams) ([]models.Case, error) {
 	cases := make([]models.Case, 0)
 
-	query := filterUUID(repo.embedded(permissions), "module_uuid", params.ModuleUUID)
+	query := repo.embedded(filterStatus(repo.DB, params.Status), permissions)
+	query = filterUUID(query, "module_uuid", params.ModuleUUID)
 
 	if params.Type != nil {
 		query = query.Where("type = ?", *params.Type)
@@ -86,7 +87,7 @@ func (repo *CaseRepository) GetCases(permissions rbac.Permissions, params *dto.G
 func (repo *CaseRepository) GetCase(permissions rbac.Permissions, id uuid.UUID) (models.Case, error) {
 	var caseModel models.Case
 
-	err := repo.embedded(permissions).First(&caseModel, "uuid = ?", id).Error
+	err := repo.embedded(repo.DB, permissions).First(&caseModel, "uuid = ?", id).Error
 
 	return caseModel, err
 }
@@ -120,7 +121,7 @@ func (repo *CaseRepository) UpdateCaseWithTx(tx *gorm.DB, permissions rbac.Permi
 		return err
 	}
 
-	return updateAll(repo.scoped(tx, permissions), caseModel)
+	return updateContent(repo.scoped(tx, permissions), caseModel, caseModel.Status)
 }
 
 func (repo *CaseRepository) DeleteCase(permissions rbac.Permissions, id uuid.UUID) error {

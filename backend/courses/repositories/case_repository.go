@@ -2,6 +2,7 @@ package repositories
 
 import (
 	"backend/shared/models"
+	"backend/shared/models/enums"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -22,6 +23,7 @@ func (repo *CaseRepository) GetCases(userId uuid.UUID, moduleId uuid.UUID) ([]mo
 
 	err := repo.DB.Where("module_uuid = ?", moduleId).
 		Where("module_uuid IN (?)", userModuleIDs(repo.DB, userId)).
+		Where("status = ?", enums.ContentStatusPublished).
 		Order("sort_index").
 		Find(&cases).Error
 
@@ -33,6 +35,7 @@ func (repo *CaseRepository) GetCase(userId uuid.UUID, moduleId uuid.UUID, id uui
 
 	err := repo.DB.Where("module_uuid = ?", moduleId).
 		Where("module_uuid IN (?)", userModuleIDs(repo.DB, userId)).
+		Where("status = ?", enums.ContentStatusPublished).
 		Where("uuid = ?", id).
 		First(&foundCase).Error
 

@@ -80,7 +80,7 @@ func (repo *UserRepository) CreateUser(permissions rbac.Permissions, user *model
 
 func (repo *UserRepository) UpdateUser(permissions rbac.Permissions, user *models.User) error {
 	db := withoutProtectedUsers(repo.scoped(permissions), permissions)
-	return updateAll(db, user, "created", "company_uuid", "email_verified_at", "password_hash", "password_changed_at", "totp_secret", "totp_enabled")
+	return updateAll(db, user, "company_uuid", "email_verified_at", "password_hash", "password_changed_at", "totp_secret", "totp_enabled")
 }
 
 func (repo *UserRepository) DeleteUser(permissions rbac.Permissions, id uuid.UUID) error {

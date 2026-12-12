@@ -11,6 +11,9 @@ http:
     - name: module_uuid
       value:
       type: query
+    - name: status
+      value:
+      type: query
 
 settings:
   encodeUrl: true

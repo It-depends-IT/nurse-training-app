@@ -53,6 +53,7 @@ func Connect(ctx context.Context, url string, logger *slog.Logger, opts Options)
 	db, err := gorm.Open(postgres.New(postgres.Config{Conn: sqlDB}), &gorm.Config{
 		TranslateError:       true,
 		DisableAutomaticPing: true,
+		NowFunc:              func() time.Time { return time.Now().UTC() },
 		Logger: gormlogger.NewSlogLogger(logger, gormlogger.Config{
 			SlowThreshold:             200 * time.Millisecond,
 			LogLevel:                  gormlogger.Warn,

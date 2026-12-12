@@ -100,7 +100,7 @@ func (m *Manager) Issue(userID uuid.UUID, method enums.LoginMethod, client Clien
 		LoginMethod: method,
 		IPAddress:   truncate(client.IPAddress, maxIPAddressLength),
 		UserAgent:   truncate(client.UserAgent, maxUserAgentLength),
-		Created:     claims.IssuedAt.Time.UTC(),
+		CreatedAt:   claims.IssuedAt.Time.UTC(),
 		ExpiresAt:   claims.ExpiresAt.Time.UTC(),
 	}
 	if err := m.DB.Omit(clause.Associations).Create(&record).Error; err != nil {

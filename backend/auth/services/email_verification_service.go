@@ -56,7 +56,7 @@ func (s *EmailVerificationService) newEmailVerification(origin string, now time.
 		UUID:      uuid.New(),
 		Origin:    allowedOrigin(s.AllowedOrigins, origin),
 		ExpiresAt: now.Add(emailVerificationTTL),
-		Created:   now,
+		CreatedAt: now,
 	}
 }
 

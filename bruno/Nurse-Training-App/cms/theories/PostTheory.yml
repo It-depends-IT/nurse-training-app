@@ -14,7 +14,8 @@ http:
         "name": "Sample Theory",
         "description": "Theory description",
         "estimated_study_time": 60,
-        "sort_index": 1
+        "sort_index": 1,
+        "status": "CONCEPT"
       }
   auth: inherit
 

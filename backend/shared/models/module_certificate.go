@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 )
 
 type ModuleCertificate struct {
@@ -14,6 +15,8 @@ type ModuleCertificate struct {
 	AssetUUID  *uuid.UUID `gorm:"type:uuid" json:"asset_uuid" doc:"The stored PDF. Null until the certificate has been generated."`
 	SentAt     *time.Time `gorm:"type:timestamp" json:"sent_at" doc:"When the certificate was emailed to the user"`
 	QueuedAt   *time.Time `gorm:"type:timestamp;index:idx_module_certificates_pending,where:sent_at IS NULL" json:"-"`
+
+	DeletedAt gorm.DeletedAt `gorm:"type:timestamp" json:"-"`
 
 	User   *User   `gorm:"foreignKey:UserUUID;references:UUID;constraint:OnDelete:CASCADE" json:"user,omitempty"`
 	Module *Module `gorm:"foreignKey:ModuleUUID;references:UUID;constraint:OnDelete:CASCADE" json:"module,omitempty"`

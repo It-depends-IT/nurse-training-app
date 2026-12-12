@@ -212,7 +212,7 @@ const listPasskeys = action(async () => {
   const passkeys = await api('GET', '/passkeys');
   $('passkeys').replaceChildren(...passkeys.map((p) => {
     const li = document.createElement('li');
-    li.textContent = `${p.name} (created ${p.created}, last used ${p.last_used ?? 'never'})`;
+    li.textContent = `${p.name} (created ${p.created_at}, last used ${p.last_used ?? 'never'})`;
     const del = document.createElement('button');
     del.textContent = 'Delete';
     del.onclick = action(async () => { await api('DELETE', '/passkeys/' + p.uuid); await listPasskeys(); });

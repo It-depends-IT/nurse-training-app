@@ -20,7 +20,7 @@ func NewPasskeyRepository(db *gorm.DB) *PasskeyRepository {
 func (repo *PasskeyRepository) GetPasskeys(userId uuid.UUID) ([]models.Passkey, error) {
 	var passkeys []models.Passkey
 
-	err := repo.DB.Where("user_uuid = ?", userId).Order("created").Find(&passkeys).Error
+	err := repo.DB.Where("user_uuid = ?", userId).Order("created_at").Find(&passkeys).Error
 
 	return passkeys, err
 }

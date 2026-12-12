@@ -17,10 +17,11 @@ type CaseIDInput struct {
 }
 
 type GetCasesInput struct {
-	ModuleUUID uuid.UUID      `query:"module_uuid" doc:"Only cases of this module"`
-	Type       enums.CaseType `query:"type" doc:"Filter by case type"`
-	SortBy     string         `query:"sortBy" doc:"Field to sort by (name, estimated_study_time, sort_index)"`
-	SortOrder  string         `query:"sortOrder" doc:"Sort order (asc, desc)"`
+	ModuleUUID uuid.UUID           `query:"module_uuid" doc:"Only cases of this module"`
+	Type       enums.CaseType      `query:"type" doc:"Filter by case type"`
+	Status     enums.ContentStatus `query:"status" doc:"Only cases with this status. Without it, every case except the ARCHIVED ones is returned."`
+	SortBy     string              `query:"sortBy" doc:"Field to sort by (name, estimated_study_time, sort_index)"`
+	SortOrder  string              `query:"sortOrder" doc:"Sort order (asc, desc)"`
 }
 
 type CaseController struct {
@@ -41,6 +42,7 @@ func (ctrl *CaseController) GetCases(ctx context.Context, in *GetCasesInput) (*O
 	params := &dto.GetCasesParams{
 		ModuleUUID: in.ModuleUUID,
 		Type:       nil,
+		Status:     in.Status,
 		SortBy:     in.SortBy,
 		SortOrder:  in.SortOrder,
 	}
