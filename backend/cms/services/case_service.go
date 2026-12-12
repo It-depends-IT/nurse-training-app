@@ -32,11 +32,24 @@ func (s *CaseService) GetCase(permissions rbac.Permissions, id uuid.UUID) (model
 	return s.Repo.GetCase(permissions, id)
 }
 
-func (s *CaseService) CreateCase(permissions rbac.Permissions, caseModel *models.Case) error {
-	return s.Repo.CreateCase(permissions, caseModel)
+func (s *CaseService) CreateCase(permissions rbac.Permissions, caseModel *models.Case) (models.Case, error) {
+	if err := s.checkStartQuestion(caseModel); err != nil {
+		return models.Case{}, err
+	}
+	if err := s.Repo.CreateCase(permissions, caseModel); err != nil {
+		return models.Case{}, err
+	}
+
+	return s.Repo.GetCase(permissions, caseModel.UUID)
 }
 
 func (s *CaseService) UpdateCase(permissions rbac.Permissions, caseModel *models.Case) (models.Case, error) {
+	if _, err := s.Repo.GetCase(permissions, caseModel.UUID); err != nil {
+		return models.Case{}, err
+	}
+	if err := s.checkStartQuestion(caseModel); err != nil {
+		return models.Case{}, err
+	}
 	if err := s.Repo.UpdateCase(permissions, caseModel); err != nil {
 		return models.Case{}, err
 	}
@@ -74,6 +87,14 @@ func (s *CaseService) CreateCompleteCase(permissions rbac.Permissions, in dto.Ca
 		caseModel := in.ToModelComplete(caseID, module, nil)
 		caseModel.ModuleUUID = moduleUUID
 
+		if in.StartQuestion != nil {
+			caseModel.StartQuestionUUID = nil
+		}
+
+		if err := s.checkStartQuestion(&caseModel); err != nil {
+			return err
+		}
+
 		if err := s.Repo.CreateCaseWithTx(tx, permissions, &caseModel); err != nil {
 			return err
 		}
@@ -99,4 +120,133 @@ func (s *CaseService) CreateCompleteCase(permissions rbac.Permissions, in dto.Ca
 	}
 
 	return s.GetCase(permissions, caseID)
+}
+
+func (s *CaseService) checkStartQuestion(caseModel *models.Case) error {
+	ok, err := s.Repo.StartQuestionInCase(caseModel)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return ErrStartQuestionNotInCase
+	}
+	return nil
+}
+
+func (s *CaseService) GetCaseComplete(permissions rbac.Permissions, id uuid.UUID) (dto.CompleteCaseDto, error) {
+	caseModel, err := s.Repo.GetCase(permissions, id)
+	if err != nil {
+		return dto.CompleteCaseDto{}, err
+	}
+
+	content, err := s.Repo.GetCaseContent(s.Repo.DB, id)
+	if err != nil {
+		return dto.CompleteCaseDto{}, err
+	}
+
+	return dto.CompleteCaseFromModel(caseModel, content.Questions, content.Options, content.Terms), nil
+}
+
+func (s *CaseService) UpdateCaseComplete(permissions rbac.Permissions, id uuid.UUID, in dto.CompleteCaseDto) (dto.CompleteCaseDto, error) {
+	err := s.Repo.DB.Transaction(func(tx *gorm.DB) error {
+		if err := s.Repo.LockCase(tx, permissions, id); err != nil {
+			return err
+		}
+
+		stored, err := s.Repo.GetCaseContent(tx, id)
+		if err != nil {
+			return err
+		}
+
+		caseModel, content, err := resolveCompleteCase(id, in, stored)
+		if err != nil {
+			return err
+		}
+
+		return s.Repo.UpdateCaseCompleteWithTx(tx, permissions, &caseModel, content)
+	})
+	if err != nil {
+		return dto.CompleteCaseDto{}, err
+	}
+
+	return s.GetCaseComplete(permissions, id)
+}
+
+func resolveCompleteCase(id uuid.UUID, in dto.CompleteCaseDto, stored repositories.CaseContent) (models.Case, repositories.CaseContent, error) {
+	storedIds := make(map[uuid.UUID]bool)
+	for _, question := range stored.Questions {
+		storedIds[question.UUID] = true
+	}
+	for _, option := range stored.Options {
+		storedIds[option.UUID] = true
+	}
+	for _, term := range stored.Terms {
+		storedIds[term.UUID] = true
+	}
+
+	seen := make(map[uuid.UUID]bool)
+	resolve := func(requested uuid.UUID) (uuid.UUID, error) {
+		if requested == uuid.Nil {
+			return uuid.New(), nil
+		}
+		if seen[requested] {
+			return uuid.Nil, ErrDuplicateUUID
+		}
+		seen[requested] = true
+		if storedIds[requested] {
+			return requested, nil
+		}
+		return uuid.New(), nil
+	}
+
+	var content repositories.CaseContent
+
+	questionIds := make(map[uuid.UUID]uuid.UUID, len(in.Questions))
+	for _, question := range in.Questions {
+		questionId, err := resolve(question.UUID)
+		if err != nil {
+			return models.Case{}, repositories.CaseContent{}, err
+		}
+		if question.UUID != uuid.Nil {
+			questionIds[question.UUID] = questionId
+		}
+		content.Questions = append(content.Questions, question.ToModel(questionId, id))
+	}
+
+	for i, question := range in.Questions {
+		for _, option := range question.Options {
+			optionId, err := resolve(option.UUID)
+			if err != nil {
+				return models.Case{}, repositories.CaseContent{}, err
+			}
+			row := option.ToModel(optionId, content.Questions[i].UUID)
+			if option.NextQuestionUUID != nil {
+				next, ok := questionIds[*option.NextQuestionUUID]
+				if !ok {
+					return models.Case{}, repositories.CaseContent{}, ErrNextQuestionNotInCase
+				}
+				row.NextQuestionUUID = &next
+			}
+			content.Options = append(content.Options, row)
+		}
+	}
+
+	for _, term := range in.Terms {
+		termId, err := resolve(term.UUID)
+		if err != nil {
+			return models.Case{}, repositories.CaseContent{}, err
+		}
+		content.Terms = append(content.Terms, term.ToModel(termId, id))
+	}
+
+	caseModel := in.ToModel(id)
+	if in.StartQuestionUUID != nil {
+		start, ok := questionIds[*in.StartQuestionUUID]
+		if !ok {
+			return models.Case{}, repositories.CaseContent{}, ErrStartQuestionNotInCase
+		}
+		caseModel.StartQuestionUUID = &start
+	}
+
+	return caseModel, content, nil
 }

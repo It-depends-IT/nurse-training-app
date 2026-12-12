@@ -19,8 +19,8 @@ func NewCompanyDepartmentController(service *services.CompanyDepartmentService) 
 	}
 }
 
-func (ctrl *CompanyDepartmentController) GetCompanyDepartments(ctx context.Context, _ *struct{}) (*Output[[]models.CompanyDepartment], error) {
-	companyDepartments, err := ctrl.Service.GetCompanyDepartments(permissions(ctx))
+func (ctrl *CompanyDepartmentController) GetCompanyDepartments(ctx context.Context, in *dto.GetCompanyDepartmentsParams) (*Output[[]models.CompanyDepartment], error) {
+	companyDepartments, err := ctrl.Service.GetCompanyDepartments(permissions(ctx), in)
 	if err != nil {
 		return nil, dbError(err, "company department")
 	}
@@ -40,21 +40,23 @@ func (ctrl *CompanyDepartmentController) GetCompanyDepartment(ctx context.Contex
 func (ctrl *CompanyDepartmentController) PostCompanyDepartment(ctx context.Context, in *BodyInput[dto.CompanyDepartmentDto]) (*Output[models.CompanyDepartment], error) {
 	department := in.Body.ToModel(uuid.Nil)
 
-	if err := ctrl.Service.CreateCompanyDepartment(permissions(ctx), &department); err != nil {
+	createdDepartment, err := ctrl.Service.CreateCompanyDepartment(permissions(ctx), &department)
+	if err != nil {
 		return nil, dbError(err, "company department")
 	}
 
-	return output(department), nil
+	return output(createdDepartment), nil
 }
 
 func (ctrl *CompanyDepartmentController) UpdateCompanyDepartment(ctx context.Context, in *IDBodyInput[dto.CompanyDepartmentDto]) (*Output[models.CompanyDepartment], error) {
 	department := in.Body.ToModel(in.ID)
 
-	if err := ctrl.Service.UpdateCompanyDepartment(permissions(ctx), &department); err != nil {
+	updatedDepartment, err := ctrl.Service.UpdateCompanyDepartment(permissions(ctx), &department)
+	if err != nil {
 		return nil, dbError(err, "company department")
 	}
 
-	return output(department), nil
+	return output(updatedDepartment), nil
 }
 
 func (ctrl *CompanyDepartmentController) DeleteCompanyDepartment(ctx context.Context, in *IDInput) (*struct{}, error) {

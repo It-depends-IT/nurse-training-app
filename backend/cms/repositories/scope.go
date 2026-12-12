@@ -36,11 +36,37 @@ func questionUUIDs(db *gorm.DB, companyId uuid.UUID) *gorm.DB {
 	return db.Model(&models.Question{}).Select("uuid").Where("case_uuid IN (?)", caseUUIDs(db, companyId))
 }
 
+func assetUUIDs(db *gorm.DB, companyId uuid.UUID) *gorm.DB {
+	return db.Model(&models.Asset{}).Select("uuid").Where("company_uuid = ?", companyId)
+}
+
 func inCompany(db *gorm.DB, permissions rbac.Permissions, column string, rows companyRows) *gorm.DB {
 	if permissions.GeneralAdmin {
 		return db
 	}
 	return db.Where(column+" IN (?)", rows(newDB(db), permissions.CompanyUUID))
+}
+
+type relation struct {
+	name     string
+	rows     companyRows
+	resource enums.PermissionResource
+}
+
+func related(name string, rows companyRows, resource enums.PermissionResource) relation {
+	return relation{name: name, rows: rows, resource: resource}
+}
+
+func withRelations(db *gorm.DB, permissions rbac.Permissions, relations ...relation) *gorm.DB {
+	for _, relation := range relations {
+		if relation.resource != "" && !permissions.Can(permissions.CompanyUUID, relation.resource, enums.PermissionAccessRead) {
+			continue
+		}
+		db = db.Preload(relation.name, func(tx *gorm.DB) *gorm.DB {
+			return inCompany(tx, permissions, "uuid", relation.rows)
+		})
+	}
+	return db
 }
 
 type reference struct {

@@ -5,8 +5,10 @@ import (
 	"backend/cms/services"
 	"backend/shared/models"
 	"backend/shared/models/enums"
+	"backend/shared/rbac"
 	"context"
 
+	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
 )
 
@@ -15,9 +17,10 @@ type CaseIDInput struct {
 }
 
 type GetCasesInput struct {
-	Type      enums.CaseType `query:"type" doc:"Filter by case type"`
-	SortBy    string         `query:"sortBy" doc:"Field to sort by (name, estimated_study_time, sort_index)"`
-	SortOrder string         `query:"sortOrder" doc:"Sort order (asc, desc)"`
+	ModuleUUID uuid.UUID      `query:"module_uuid" doc:"Only cases of this module"`
+	Type       enums.CaseType `query:"type" doc:"Filter by case type"`
+	SortBy     string         `query:"sortBy" doc:"Field to sort by (name, estimated_study_time, sort_index)"`
+	SortOrder  string         `query:"sortOrder" doc:"Sort order (asc, desc)"`
 }
 
 type CaseController struct {
@@ -36,9 +39,10 @@ func NewCaseController(service *services.CaseService, moduleService *services.Mo
 
 func (ctrl *CaseController) GetCases(ctx context.Context, in *GetCasesInput) (*Output[[]models.Case], error) {
 	params := &dto.GetCasesParams{
-		Type:      nil,
-		SortBy:    in.SortBy,
-		SortOrder: in.SortOrder,
+		ModuleUUID: in.ModuleUUID,
+		Type:       nil,
+		SortBy:     in.SortBy,
+		SortOrder:  in.SortOrder,
 	}
 	if in.Type != "" {
 		params.Type = &in.Type
@@ -63,11 +67,12 @@ func (ctrl *CaseController) GetCase(ctx context.Context, in *IDInput) (*Output[m
 func (ctrl *CaseController) PostCase(ctx context.Context, in *BodyInput[dto.CaseDto]) (*Output[models.Case], error) {
 	caseModel := in.Body.ToModel(uuid.New())
 
-	if err := ctrl.Service.CreateCase(permissions(ctx), &caseModel); err != nil {
+	createdCase, err := ctrl.Service.CreateCase(permissions(ctx), &caseModel)
+	if err != nil {
 		return nil, dbError(err, "case")
 	}
 
-	return output(caseModel), nil
+	return output(createdCase), nil
 }
 
 func (ctrl *CaseController) UpdateCase(ctx context.Context, in *IDBodyInput[dto.CaseDto]) (*Output[models.Case], error) {
@@ -90,10 +95,52 @@ func (ctrl *CaseController) DeleteCase(ctx context.Context, in *IDInput) (*struc
 }
 
 func (ctrl *CaseController) PostCompleteCase(ctx context.Context, in *BodyInput[dto.CaseDto]) (*Output[models.Case], error) {
-	caseModel, err := ctrl.Service.CreateCompleteCase(permissions(ctx), in.Body)
+	perms := permissions(ctx)
+	if in.Body.Module != nil && !perms.Can(perms.CompanyUUID, enums.PermissionResourceModules, enums.PermissionAccessWrite) {
+		return nil, huma.Error403Forbidden("insufficient permissions to create modules")
+	}
+	if in.Body.StartQuestion != nil && !perms.Can(perms.CompanyUUID, enums.PermissionResourceQuestions, enums.PermissionAccessWrite) {
+		return nil, huma.Error403Forbidden("insufficient permissions to create questions")
+	}
+
+	caseModel, err := ctrl.Service.CreateCompleteCase(perms, in.Body)
 	if err != nil {
 		return nil, dbError(err, "case")
 	}
 
 	return output(caseModel), nil
+}
+
+func (ctrl *CaseController) GetCaseComplete(ctx context.Context, in *IDInput) (*Output[dto.CompleteCaseDto], error) {
+	perms := permissions(ctx)
+	if !canAccessCaseContent(perms, enums.PermissionAccessRead) {
+		return nil, huma.Error403Forbidden("insufficient permissions to read questions, options and terms")
+	}
+
+	complete, err := ctrl.Service.GetCaseComplete(perms, in.ID)
+	if err != nil {
+		return nil, dbError(err, "case")
+	}
+
+	return output(complete), nil
+}
+
+func (ctrl *CaseController) UpdateCaseComplete(ctx context.Context, in *IDBodyInput[dto.CompleteCaseDto]) (*Output[dto.CompleteCaseDto], error) {
+	perms := permissions(ctx)
+	if !canAccessCaseContent(perms, enums.PermissionAccessWrite) {
+		return nil, huma.Error403Forbidden("insufficient permissions to update questions, options and terms")
+	}
+
+	updatedComplete, err := ctrl.Service.UpdateCaseComplete(perms, in.ID, in.Body)
+	if err != nil {
+		return nil, dbError(err, "case")
+	}
+
+	return output(updatedComplete), nil
+}
+
+func canAccessCaseContent(perms rbac.Permissions, access enums.PermissionAccess) bool {
+	return perms.Can(perms.CompanyUUID, enums.PermissionResourceQuestions, access) &&
+		perms.Can(perms.CompanyUUID, enums.PermissionResourceOptions, access) &&
+		perms.Can(perms.CompanyUUID, enums.PermissionResourceTerms, access)
 }

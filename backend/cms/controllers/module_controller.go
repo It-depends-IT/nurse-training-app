@@ -19,8 +19,8 @@ func NewModuleController(service *services.ModuleService) *ModuleController {
 	}
 }
 
-func (ctrl *ModuleController) GetModules(ctx context.Context, _ *struct{}) (*Output[[]models.Module], error) {
-	modules, err := ctrl.Service.GetModules(permissions(ctx))
+func (ctrl *ModuleController) GetModules(ctx context.Context, in *dto.GetModulesParams) (*Output[[]models.Module], error) {
+	modules, err := ctrl.Service.GetModules(permissions(ctx), in)
 	if err != nil {
 		return nil, dbError(err, "module")
 	}
@@ -40,11 +40,12 @@ func (ctrl *ModuleController) GetModule(ctx context.Context, in *IDInput) (*Outp
 func (ctrl *ModuleController) PostModule(ctx context.Context, in *BodyInput[dto.ModuleDto]) (*Output[models.Module], error) {
 	module := in.Body.ToModel(uuid.Nil)
 
-	if err := ctrl.Service.CreateModule(permissions(ctx), &module); err != nil {
+	createdModule, err := ctrl.Service.CreateModule(permissions(ctx), &module)
+	if err != nil {
 		return nil, dbError(err, "module")
 	}
 
-	return output(module), nil
+	return output(createdModule), nil
 }
 
 func (ctrl *ModuleController) UpdateModule(ctx context.Context, in *IDBodyInput[dto.ModuleUpdateDto]) (*Output[models.Module], error) {

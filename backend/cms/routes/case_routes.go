@@ -75,4 +75,25 @@ func CaseRoutes(api huma.API, db *gorm.DB, certificates *services.CertificateSer
 				DefaultStatus: http.StatusCreated,
 				Errors:        []int{http.StatusConflict},
 			}, caseModelController.PostCompleteCase)
+
+			huma.Register(cases, huma.Operation{
+				OperationID: "GetCaseComplete",
+				Method:      http.MethodGet,
+				Path:        "/{id}/complete",
+				Summary:     "Get a complete case",
+				Description: "The case with its questions, their options and its terms. Also needs read access to questions, options and terms.",
+				Errors:      []int{http.StatusNotFound},
+			}, caseModelController.GetCaseComplete)
+
+			huma.Register(cases, huma.Operation{
+				OperationID: "UpdateCaseComplete",
+				Method:      http.MethodPut,
+				Path:        "/{id}/complete",
+				Summary:     "Replace a complete case",
+				Description: "Replaces the case with its questions, their options and its terms at once. Existing ones keep their UUID, " +
+					"ones that are left out are deleted and ones with an unknown or no UUID are created. " +
+					"Give a new question a placeholder UUID to refer to it from next_question_uuid or start_question_uuid. " +
+					"Also needs write access to questions, options and terms.",
+				Errors: []int{http.StatusNotFound, http.StatusConflict},
+			}, caseModelController.UpdateCaseComplete)
 		}

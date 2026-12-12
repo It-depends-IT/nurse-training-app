@@ -21,8 +21,8 @@ func NewQuestionController(service *services.QuestionService) *QuestionControlle
 	}
 }
 
-func (ctrl *QuestionController) GetQuestions(ctx context.Context, _ *struct{}) (*Output[[]models.Question], error) {
-	questions, err := ctrl.Service.GetQuestions(permissions(ctx))
+func (ctrl *QuestionController) GetQuestions(ctx context.Context, in *dto.GetQuestionsParams) (*Output[[]models.Question], error) {
+	questions, err := ctrl.Service.GetQuestions(permissions(ctx), in)
 	if err != nil {
 		return nil, dbError(err, "question")
 	}
@@ -42,11 +42,12 @@ func (ctrl *QuestionController) GetQuestion(ctx context.Context, in *IDInput) (*
 func (ctrl *QuestionController) PostQuestion(ctx context.Context, in *BodyInput[dto.QuestionDto]) (*Output[models.Question], error) {
 	question := in.Body.ToModel(uuid.Nil)
 
-	if err := ctrl.Service.CreateQuestion(permissions(ctx), &question); err != nil {
+	createdQuestion, err := ctrl.Service.CreateQuestion(permissions(ctx), &question)
+	if err != nil {
 		return nil, dbError(err, "question")
 	}
 
-	return output(question), nil
+	return output(createdQuestion), nil
 }
 
 func (ctrl *QuestionController) UpdateQuestion(ctx context.Context, in *IDBodyInput[dto.QuestionDto]) (*Output[models.Question], error) {
@@ -69,7 +70,12 @@ func (ctrl *QuestionController) DeleteQuestion(ctx context.Context, in *IDInput)
 }
 
 func (ctrl *QuestionController) GetQuestionComplete(ctx context.Context, in *IDInput) (*Output[dto.CompleteQuestionDto], error) {
-	complete, err := ctrl.Service.GetQuestionComplete(permissions(ctx), in.ID)
+	perms := permissions(ctx)
+	if !perms.Can(perms.CompanyUUID, enums.PermissionResourceOptions, enums.PermissionAccessRead) {
+		return nil, huma.Error403Forbidden("insufficient permissions to read options")
+	}
+
+	complete, err := ctrl.Service.GetQuestionComplete(perms, in.ID)
 	if err != nil {
 		return nil, dbError(err, "question")
 	}

@@ -1,6 +1,7 @@
 package services
 
 import (
+	"backend/cms/dto"
 	"backend/cms/repositories"
 	"backend/shared/models"
 	"backend/shared/rbac"
@@ -18,20 +19,28 @@ func NewTermService(repo *repositories.TermRepository) *TermService {
 	}
 }
 
-func (s *TermService) GetTerms(permissions rbac.Permissions) ([]models.Term, error) {
-	return s.Repo.GetTerms(permissions)
+func (s *TermService) GetTerms(permissions rbac.Permissions, params *dto.GetTermsParams) ([]models.Term, error) {
+	return s.Repo.GetTerms(permissions, params)
 }
 
 func (s *TermService) GetTerm(permissions rbac.Permissions, id uuid.UUID) (models.Term, error) {
 	return s.Repo.GetTerm(permissions, id)
 }
 
-func (s *TermService) CreateTerm(permissions rbac.Permissions, term *models.Term) error {
-	return s.Repo.CreateTerm(permissions, term)
+func (s *TermService) CreateTerm(permissions rbac.Permissions, term *models.Term) (models.Term, error) {
+	if err := s.Repo.CreateTerm(permissions, term); err != nil {
+		return models.Term{}, err
+	}
+
+	return s.Repo.GetTerm(permissions, term.UUID)
 }
 
-func (s *TermService) UpdateTerm(permissions rbac.Permissions, term *models.Term) error {
-	return s.Repo.UpdateTerm(permissions, term)
+func (s *TermService) UpdateTerm(permissions rbac.Permissions, term *models.Term) (models.Term, error) {
+	if err := s.Repo.UpdateTerm(permissions, term); err != nil {
+		return models.Term{}, err
+	}
+
+	return s.Repo.GetTerm(permissions, term.UUID)
 }
 
 func (s *TermService) DeleteTerm(permissions rbac.Permissions, id uuid.UUID) error {

@@ -10,19 +10,32 @@ http:
     type: json
     data: |-
       {
+        "uuid": "00000000-0000-0000-0000-000000000000",
         "case_uuid": "00000000-0000-0000-0000-000000000000",
         "description": "Complete question description",
-        "type": "multiple_choice",
-        "option_sort_type": "alphabetical",
+        "type": "TRUE_FALSE",
+        "option_sort_type": "INDEX",
         "options": [
           {
+            "uuid": "00000000-0000-0000-0000-000000000000",
             "question_uuid": "00000000-0000-0000-0000-000000000000",
-            "next_question_uuid": "00000000-0000-0000-0000-000000000000",
-            "ends_case": false,
+            "next_question_uuid": null,
+            "ends_case": true,
             "is_correct": true,
-            "explanation": "Explanation",
-            "text": "Option text",
-            "image_uuid": "00000000-0000-0000-0000-000000000000",
+            "explanation": null,
+            "text": "Goed",
+            "image_uuid": null,
+            "sort_index": 0
+          },
+          {
+            "uuid": "00000000-0000-0000-0000-000000000000",
+            "question_uuid": "00000000-0000-0000-0000-000000000000",
+            "next_question_uuid": null,
+            "ends_case": false,
+            "is_correct": false,
+            "explanation": "Why it is wrong",
+            "text": "Fout",
+            "image_uuid": null,
             "sort_index": 1
           }
         ]

@@ -6,6 +6,10 @@ import (
 	"github.com/google/uuid"
 )
 
+type GetTheoriesParams struct {
+	ModuleUUID uuid.UUID `query:"module_uuid" doc:"Only theories of this module"`
+}
+
 type TheoryDto struct {
 	ModuleUUID         uuid.UUID `json:"module_uuid"`
 	Name               *string   `json:"name,omitempty" nullable:"true" maxLength:"255"`

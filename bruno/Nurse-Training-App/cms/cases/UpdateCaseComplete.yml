@@ -1,0 +1,75 @@
+info:
+  name: Update Case Complete
+  type: http
+  seq: 8
+
+http:
+  method: PUT
+  url: "{{cms_base_url}}/cases/:id/complete"
+  params:
+    - name: id
+      value: ""
+      type: path
+  body:
+    type: json
+    data: |-
+      {
+        "module_uuid": "00000000-0000-0000-0000-000000000000",
+        "name": "Unresponsive patient",
+        "description": "Learning goal",
+        "type": "CASE",
+        "background_text": "Situation",
+        "estimated_study_time": 15,
+        "start_question_uuid": "00000000-0000-0000-0000-000000000001",
+        "sort_index": 0,
+        "questions": [
+          {
+            "uuid": "00000000-0000-0000-0000-000000000001",
+            "description": "First question",
+            "type": "TRUE_FALSE",
+            "option_sort_type": "INDEX",
+            "options": [
+              {
+                "next_question_uuid": "00000000-0000-0000-0000-000000000002",
+                "is_correct": true,
+                "text": "Goed",
+                "sort_index": 0
+              },
+              {
+                "is_correct": false,
+                "explanation": "Why it is wrong",
+                "text": "Fout",
+                "sort_index": 1
+              }
+            ]
+          },
+          {
+            "uuid": "00000000-0000-0000-0000-000000000002",
+            "description": "Last question",
+            "type": "MULTIPLE_CHOICE",
+            "option_sort_type": "RANDOM",
+            "options": [
+              {
+                "ends_case": true,
+                "is_correct": true,
+                "text": "Answer",
+                "sort_index": 0
+              }
+            ]
+          }
+        ],
+        "terms": [
+          {
+            "term": "ABCDE",
+            "description": "Explanation"
+          }
+        ]
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

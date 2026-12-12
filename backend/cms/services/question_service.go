@@ -22,16 +22,20 @@ func NewQuestionService(repo *repositories.QuestionRepository, optionService *Op
 	}
 }
 
-func (s *QuestionService) GetQuestions(permissions rbac.Permissions) ([]models.Question, error) {
-	return s.Repo.GetQuestions(permissions)
+func (s *QuestionService) GetQuestions(permissions rbac.Permissions, params *dto.GetQuestionsParams) ([]models.Question, error) {
+	return s.Repo.GetQuestions(permissions, params)
 }
 
 func (s *QuestionService) GetQuestion(permissions rbac.Permissions, id uuid.UUID) (models.Question, error) {
 	return s.Repo.GetQuestion(permissions, id)
 }
 
-func (s *QuestionService) CreateQuestion(permissions rbac.Permissions, question *models.Question) error {
-	return s.Repo.CreateQuestion(permissions, question)
+func (s *QuestionService) CreateQuestion(permissions rbac.Permissions, question *models.Question) (models.Question, error) {
+	if err := s.Repo.CreateQuestion(permissions, question); err != nil {
+		return models.Question{}, err
+	}
+
+	return s.Repo.GetQuestion(permissions, question.UUID)
 }
 
 func (s *QuestionService) CreateQuestionWithTx(tx *gorm.DB, permissions rbac.Permissions, question *models.Question) error {
@@ -53,6 +57,12 @@ func (s *QuestionService) DeleteQuestion(permissions rbac.Permissions, id uuid.U
 func (s *QuestionService) UpdateQuestionComplete(permissions rbac.Permissions, id uuid.UUID, in *dto.CompleteQuestionDto) (dto.CompleteQuestionDto, error) {
 	question := in.ToModel(id)
 
+	if hasDuplicateOption(in.Options) {
+		return dto.CompleteQuestionDto{}, ErrDuplicateUUID
+	}
+	if err := s.checkNextQuestions(s.Repo.DB, in.CaseUUID, in.Options); err != nil {
+		return dto.CompleteQuestionDto{}, err
+	}
 	if err := s.Repo.UpdateQuestionComplete(permissions, &question, in.Options); err != nil {
 		return dto.CompleteQuestionDto{}, err
 	}
@@ -62,6 +72,10 @@ func (s *QuestionService) UpdateQuestionComplete(permissions rbac.Permissions, i
 
 func (s *QuestionService) CreateQuestionComplete(permissions rbac.Permissions, in dto.CompleteQuestionDto) (dto.CompleteQuestionDto, error) {
 	question := in.ToModel(uuid.Nil)
+
+	if err := s.checkNextQuestions(s.Repo.DB, in.CaseUUID, in.Options); err != nil {
+		return dto.CompleteQuestionDto{}, err
+	}
 
 	err := s.Repo.CreateQuestionComplete(permissions, &question, in.Options)
 
@@ -81,6 +95,9 @@ func (s *QuestionService) CreateQuestionCompleteBulk(permissions rbac.Permission
 		for _, in := range ins {
 			question := in.ToModel(uuid.Nil)
 
+			if err := s.checkNextQuestions(tx, in.CaseUUID, in.Options); err != nil {
+				return err
+			}
 			if err := s.Repo.CreateQuestionCompleteWithTx(tx, permissions, &question, in.Options); err != nil {
 				return err
 			}
@@ -110,4 +127,26 @@ func (s *QuestionService) GetQuestionComplete(permissions rbac.Permissions, id u
 	}
 
 	return dto.FromModel(question, options), nil
+}
+
+func (s *QuestionService) checkNextQuestions(db *gorm.DB, caseId uuid.UUID, options []models.Option) error {
+	ok, err := s.Repo.NextQuestionsInCase(db, caseId, options)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return ErrNextQuestionNotInCase
+	}
+	return nil
+}
+
+func hasDuplicateOption(options []models.Option) bool {
+	seen := make(map[uuid.UUID]bool, len(options))
+	for _, option := range options {
+		if option.UUID != uuid.Nil && seen[option.UUID] {
+			return true
+		}
+		seen[option.UUID] = true
+	}
+	return false
 }

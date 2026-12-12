@@ -19,8 +19,8 @@ func NewTheoryController(service *services.TheoryService) *TheoryController {
 	}
 }
 
-func (ctrl *TheoryController) GetTheories(ctx context.Context, _ *struct{}) (*Output[[]models.Theory], error) {
-	theories, err := ctrl.Service.GetTheories(permissions(ctx))
+func (ctrl *TheoryController) GetTheories(ctx context.Context, in *dto.GetTheoriesParams) (*Output[[]models.Theory], error) {
+	theories, err := ctrl.Service.GetTheories(permissions(ctx), in)
 	if err != nil {
 		return nil, dbError(err, "theory")
 	}
@@ -40,21 +40,23 @@ func (ctrl *TheoryController) GetTheory(ctx context.Context, in *IDInput) (*Outp
 func (ctrl *TheoryController) PostTheory(ctx context.Context, in *BodyInput[dto.TheoryDto]) (*Output[models.Theory], error) {
 	theory := in.Body.ToModel(uuid.Nil)
 
-	if err := ctrl.Service.CreateTheory(permissions(ctx), &theory); err != nil {
+	createdTheory, err := ctrl.Service.CreateTheory(permissions(ctx), &theory)
+	if err != nil {
 		return nil, dbError(err, "theory")
 	}
 
-	return output(theory), nil
+	return output(createdTheory), nil
 }
 
 func (ctrl *TheoryController) UpdateTheory(ctx context.Context, in *IDBodyInput[dto.TheoryDto]) (*Output[models.Theory], error) {
 	theory := in.Body.ToModel(in.ID)
 
-	if err := ctrl.Service.UpdateTheory(permissions(ctx), &theory); err != nil {
+	updatedTheory, err := ctrl.Service.UpdateTheory(permissions(ctx), &theory)
+	if err != nil {
 		return nil, dbError(err, "theory")
 	}
 
-	return output(theory), nil
+	return output(updatedTheory), nil
 }
 
 func (ctrl *TheoryController) DeleteTheory(ctx context.Context, in *IDInput) (*struct{}, error) {

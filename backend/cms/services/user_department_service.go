@@ -1,6 +1,7 @@
 package services
 
 import (
+	"backend/cms/dto"
 	"backend/cms/repositories"
 	"backend/shared/models"
 	"backend/shared/rbac"
@@ -18,16 +19,20 @@ func NewUserDepartmentService(repo *repositories.UserDepartmentRepository) *User
 	}
 }
 
-func (s *UserDepartmentService) GetUserDepartments(permissions rbac.Permissions) ([]models.UserDepartment, error) {
-	return s.Repo.GetUserDepartments(permissions)
+func (s *UserDepartmentService) GetUserDepartments(permissions rbac.Permissions, params *dto.GetUserDepartmentsParams) ([]models.UserDepartment, error) {
+	return s.Repo.GetUserDepartments(permissions, params)
 }
 
 func (s *UserDepartmentService) GetUserDepartmentByID(permissions rbac.Permissions, userID, departmentID uuid.UUID) (models.UserDepartment, error) {
 	return s.Repo.GetUserDepartmentByID(permissions, userID, departmentID)
 }
 
-func (s *UserDepartmentService) CreateUserDepartment(permissions rbac.Permissions, department *models.UserDepartment) error {
-	return s.Repo.CreateUserDepartment(permissions, department)
+func (s *UserDepartmentService) CreateUserDepartment(permissions rbac.Permissions, department *models.UserDepartment) (models.UserDepartment, error) {
+	if err := s.Repo.CreateUserDepartment(permissions, department); err != nil {
+		return models.UserDepartment{}, err
+	}
+
+	return s.Repo.GetUserDepartmentByID(permissions, department.UserUUID, department.DepartmentUUID)
 }
 
 func (s *UserDepartmentService) DeleteUserDepartment(permissions rbac.Permissions, userID, departmentID uuid.UUID) error {

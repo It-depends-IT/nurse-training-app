@@ -19,8 +19,8 @@ func NewUserController(service *services.UserService) *UserController {
 	}
 }
 
-func (ctrl *UserController) GetUsers(ctx context.Context, _ *struct{}) (*Output[[]models.User], error) {
-	users, err := ctrl.Service.GetUsers(permissions(ctx))
+func (ctrl *UserController) GetUsers(ctx context.Context, in *dto.GetUsersParams) (*Output[[]models.User], error) {
+	users, err := ctrl.Service.GetUsers(permissions(ctx), in)
 	if err != nil {
 		return nil, dbError(err, "user")
 	}
@@ -40,11 +40,12 @@ func (ctrl *UserController) GetUser(ctx context.Context, in *IDInput) (*Output[m
 func (ctrl *UserController) PostUser(ctx context.Context, in *BodyInput[dto.UserDto]) (*Output[models.User], error) {
 	user := in.Body.ToModel(uuid.Nil)
 
-	if err := ctrl.Service.CreateUser(permissions(ctx), &user); err != nil {
+	createdUser, err := ctrl.Service.CreateUser(permissions(ctx), &user)
+	if err != nil {
 		return nil, dbError(err, "user")
 	}
 
-	return output(user), nil
+	return output(createdUser), nil
 }
 
 func (ctrl *UserController) UpdateUser(ctx context.Context, in *IDBodyInput[dto.UserDto]) (*Output[models.User], error) {

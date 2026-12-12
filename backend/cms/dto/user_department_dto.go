@@ -5,6 +5,11 @@ import (
 	"github.com/google/uuid"
 )
 
+type GetUserDepartmentsParams struct {
+	UserUUID       uuid.UUID `query:"user_uuid" doc:"Only memberships of this user"`
+	DepartmentUUID uuid.UUID `query:"department_uuid" doc:"Only memberships of this department"`
+}
+
 type UserDepartmentKey struct {
 	UserID       uuid.UUID `path:"userId" doc:"User UUID"`
 	DepartmentID uuid.UUID `path:"departmentId" doc:"Company department UUID"`

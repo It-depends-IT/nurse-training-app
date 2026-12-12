@@ -7,6 +7,10 @@ import (
 	"github.com/google/uuid"
 )
 
+type GetQuestionsParams struct {
+	CaseUUID uuid.UUID `query:"case_uuid" doc:"Only questions of this case"`
+}
+
 type QuestionDto struct {
 	CaseUUID       uuid.UUID            `json:"case_uuid"`
 	Description    *string              `json:"description,omitempty" nullable:"true"`
@@ -20,7 +24,7 @@ type CompleteQuestionDto struct {
 	Description    *string              `json:"description,omitempty" nullable:"true"`
 	Type           enums.QuestionType   `json:"type"`
 	OptionSortType enums.OptionSortType `json:"option_sort_type"`
-	Options        []models.Option      `json:"options" nullable:"true"`
+	Options        []models.Option      `json:"options" nullable:"false" doc:"When updating, options of this question keep their UUID, ones that are left out are deleted and ones with another UUID are created with a generated one"`
 }
 
 func (in QuestionDto) ToModel(id uuid.UUID) models.Question {

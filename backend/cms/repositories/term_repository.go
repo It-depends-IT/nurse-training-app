@@ -1,7 +1,9 @@
 package repositories
 
 import (
+	"backend/cms/dto"
 	"backend/shared/models"
+	"backend/shared/models/enums"
 	"backend/shared/rbac"
 
 	"github.com/google/uuid"
@@ -26,10 +28,17 @@ func (repo *TermRepository) checkReferences(permissions rbac.Permissions, term *
 	return checkInCompany(repo.DB, permissions, ref(caseUUIDs, &term.CaseUUID))
 }
 
-func (repo *TermRepository) GetTerms(permissions rbac.Permissions) ([]models.Term, error) {
+func (repo *TermRepository) embedded(permissions rbac.Permissions) *gorm.DB {
+	return withRelations(repo.scoped(permissions), permissions, related("Case", caseUUIDs, enums.PermissionResourceCases))
+}
+
+func (repo *TermRepository) GetTerms(permissions rbac.Permissions, params *dto.GetTermsParams) ([]models.Term, error) {
 	terms := []models.Term{}
 
-	err := repo.scoped(permissions).Find(&terms).Error
+	query := repo.embedded(permissions)
+	query = filterUUID(query, "case_uuid", params.CaseUUID)
+
+	err := query.Find(&terms).Error
 
 	return terms, err
 }
@@ -37,7 +46,7 @@ func (repo *TermRepository) GetTerms(permissions rbac.Permissions) ([]models.Ter
 func (repo *TermRepository) GetTerm(permissions rbac.Permissions, id uuid.UUID) (models.Term, error) {
 	var term models.Term
 
-	err := repo.scoped(permissions).First(&term, "uuid = ?", id).Error
+	err := repo.embedded(permissions).First(&term, "uuid = ?", id).Error
 
 	return term, err
 }

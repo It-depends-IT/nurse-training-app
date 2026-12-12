@@ -1,11 +1,15 @@
 package repositories
 
 import (
+	"backend/cms/dto"
 	"backend/shared/models"
+	"backend/shared/models/enums"
 	"backend/shared/rbac"
+	"slices"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type QuestionRepository struct {
@@ -27,25 +31,40 @@ func (repo *QuestionRepository) checkReferences(db *gorm.DB, permissions rbac.Pe
 }
 
 func (repo *QuestionRepository) checkOptionReferences(db *gorm.DB, permissions rbac.Permissions, options []models.Option) error {
-	var refs []reference
+	refs := make([]reference, 0, 2*len(options))
 	for i := range options {
-		if options[i].NextQuestionUUID != nil {
-			refs = append(refs, reference{
-				rows: questionUUIDs,
-				id:   options[i].NextQuestionUUID,
-			})
-		}
+		refs = append(refs,
+			ref(questionUUIDs, options[i].NextQuestionUUID),
+			ref(assetUUIDs, options[i].ImageUUID),
+		)
 	}
-	if len(refs) > 0 {
-		return checkInCompany(db, permissions, refs...)
-	}
-	return nil
+
+	return checkInCompany(db, permissions, refs...)
 }
 
-func (repo *QuestionRepository) GetQuestions(permissions rbac.Permissions) ([]models.Question, error) {
+func (repo *QuestionRepository) NextQuestionsInCase(db *gorm.DB, caseId uuid.UUID, options []models.Option) (bool, error) {
+	for i := range options {
+		if options[i].NextQuestionUUID == nil {
+			continue
+		}
+		if ok, err := questionInCase(db, *options[i].NextQuestionUUID, caseId); err != nil || !ok {
+			return false, err
+		}
+	}
+	return true, nil
+}
+
+func (repo *QuestionRepository) embedded(permissions rbac.Permissions) *gorm.DB {
+	return withRelations(repo.scoped(repo.DB, permissions), permissions, related("Case", caseUUIDs, enums.PermissionResourceCases))
+}
+
+func (repo *QuestionRepository) GetQuestions(permissions rbac.Permissions, params *dto.GetQuestionsParams) ([]models.Question, error) {
 	questions := make([]models.Question, 0)
 
-	err := repo.scoped(repo.DB, permissions).Find(&questions).Error
+	query := repo.embedded(permissions)
+	query = filterUUID(query, "case_uuid", params.CaseUUID)
+
+	err := query.Find(&questions).Error
 
 	return questions, err
 }
@@ -53,7 +72,7 @@ func (repo *QuestionRepository) GetQuestions(permissions rbac.Permissions) ([]mo
 func (repo *QuestionRepository) GetQuestion(permissions rbac.Permissions, id uuid.UUID) (models.Question, error) {
 	var question models.Question
 
-	err := repo.scoped(repo.DB, permissions).First(&question, "uuid = ?", id).Error
+	err := repo.embedded(permissions).First(&question, "uuid = ?", id).Error
 
 	return question, err
 }
@@ -85,11 +104,17 @@ func (repo *QuestionRepository) DeleteQuestion(permissions rbac.Permissions, id 
 func (repo *QuestionRepository) UpdateQuestionComplete(permissions rbac.Permissions, question *models.Question, options []models.Option) error {
 	return repo.DB.Transaction(func(tx *gorm.DB) error {
 		var existingQuestion models.Question
-		if err := repo.scoped(tx, permissions).Where("uuid = ?", question.UUID).First(&existingQuestion).Error; err != nil {
+		err := repo.scoped(tx, permissions).
+			Clauses(clause.Locking{Strength: "UPDATE"}).
+			First(&existingQuestion, "uuid = ?", question.UUID).Error
+		if err != nil {
 			return err
 		}
 
 		if err := repo.checkReferences(tx, permissions, question); err != nil {
+			return err
+		}
+		if err := repo.checkOptionReferences(tx, permissions, options); err != nil {
 			return err
 		}
 
@@ -97,23 +122,25 @@ func (repo *QuestionRepository) UpdateQuestionComplete(permissions rbac.Permissi
 			return err
 		}
 
-		if err := tx.Where("question_uuid = ?", question.UUID).Delete(&models.Option{}).Error; err != nil {
+		storedIds := []uuid.UUID{}
+		err = tx.Model(&models.Option{}).Where("question_uuid = ?", question.UUID).Pluck("uuid", &storedIds).Error
+		if err != nil {
 			return err
 		}
 
-		if len(options) > 0 {
-			for i := range options {
-				options[i].QuestionUUID = question.UUID
+		optionIds := make([]uuid.UUID, len(options))
+		for i := range options {
+			if !slices.Contains(storedIds, options[i].UUID) {
+				options[i].UUID = uuid.New()
 			}
-			if err := repo.checkOptionReferences(tx, permissions, options); err != nil {
-				return err
-			}
-			if err := tx.Create(&options).Error; err != nil {
-				return err
-			}
+			options[i].QuestionUUID = question.UUID
+			optionIds[i] = options[i].UUID
 		}
 
-		return nil
+		if err := upsertAll(tx, options); err != nil {
+			return err
+		}
+		return deleteOthers(tx.Where("question_uuid = ?", question.UUID), &models.Option{}, optionIds)
 	})
 }
 
@@ -134,7 +161,7 @@ func (repo *QuestionRepository) CreateQuestionCompleteWithTx(tx *gorm.DB, permis
 		if err := repo.checkOptionReferences(tx, permissions, options); err != nil {
 			return err
 		}
-		if err := tx.Create(&options).Error; err != nil {
+		if err := tx.Omit(clause.Associations).Create(&options).Error; err != nil {
 			return err
 		}
 	}

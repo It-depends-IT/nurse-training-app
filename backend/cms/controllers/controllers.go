@@ -50,10 +50,17 @@ func dbError(err error, resource string) error {
 		return huma.Error409Conflict(resource + " already exists")
 	case errors.Is(err, gorm.ErrForeignKeyViolated):
 		return huma.Error422UnprocessableEntity("a referenced resource does not exist")
+	case errors.Is(err, services.ErrDomainTaken),
+		errors.Is(err, services.ErrEmailTaken):
+		return huma.Error409Conflict(err.Error())
 	case errors.Is(err, services.ErrCompanyChange),
 		errors.Is(err, services.ErrAssetCompanyChange),
 		errors.Is(err, services.ErrBrandingCompanyChange),
 		errors.Is(err, services.ErrLogoNotInCompany),
+		errors.Is(err, services.ErrStartQuestionNotInCase),
+		errors.Is(err, services.ErrNextQuestionNotInCase),
+		errors.Is(err, services.ErrCurrentQuestionNotInCase),
+		errors.Is(err, services.ErrDuplicateUUID),
 		errors.Is(err, services.ErrUnsupportedFileType),
 		errors.Is(err, services.ErrEmptyFile):
 		return huma.Error422UnprocessableEntity(err.Error())

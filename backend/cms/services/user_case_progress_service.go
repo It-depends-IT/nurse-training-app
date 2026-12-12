@@ -1,6 +1,7 @@
 package services
 
 import (
+	"backend/cms/dto"
 	"backend/cms/repositories"
 	"backend/shared/models"
 	"backend/shared/rbac"
@@ -18,22 +19,47 @@ func NewUserCaseProgressService(repo *repositories.UserCaseProgressRepository) *
 	}
 }
 
-func (s *UserCaseProgressService) GetUserCaseProgress(permissions rbac.Permissions) ([]models.UserCaseProgress, error) {
-	return s.Repo.GetUserCaseProgress(permissions)
+func (s *UserCaseProgressService) GetUserCaseProgress(permissions rbac.Permissions, params *dto.GetUserCaseProgressParams) ([]models.UserCaseProgress, error) {
+	return s.Repo.GetUserCaseProgress(permissions, params)
 }
 
 func (s *UserCaseProgressService) GetUserCaseProgressByID(permissions rbac.Permissions, userID, caseID uuid.UUID) (models.UserCaseProgress, error) {
 	return s.Repo.GetUserCaseProgressByID(permissions, userID, caseID)
 }
 
-func (s *UserCaseProgressService) CreateUserCaseProgress(permissions rbac.Permissions, progress *models.UserCaseProgress) error {
-	return s.Repo.CreateUserCaseProgress(permissions, progress)
+func (s *UserCaseProgressService) CreateUserCaseProgress(permissions rbac.Permissions, progress *models.UserCaseProgress) (models.UserCaseProgress, error) {
+	if err := s.checkQuestion(progress); err != nil {
+		return models.UserCaseProgress{}, err
+	}
+	if err := s.Repo.CreateUserCaseProgress(permissions, progress); err != nil {
+		return models.UserCaseProgress{}, err
+	}
+
+	return s.Repo.GetUserCaseProgressByID(permissions, progress.UserUUID, progress.CaseUUID)
 }
 
-func (s *UserCaseProgressService) UpdateUserCaseProgress(permissions rbac.Permissions, progress *models.UserCaseProgress) error {
-	return s.Repo.UpdateUserCaseProgress(permissions, progress)
+func (s *UserCaseProgressService) UpdateUserCaseProgress(permissions rbac.Permissions, progress *models.UserCaseProgress) (models.UserCaseProgress, error) {
+	if err := s.checkQuestion(progress); err != nil {
+		return models.UserCaseProgress{}, err
+	}
+	if err := s.Repo.UpdateUserCaseProgress(permissions, progress); err != nil {
+		return models.UserCaseProgress{}, err
+	}
+
+	return s.Repo.GetUserCaseProgressByID(permissions, progress.UserUUID, progress.CaseUUID)
 }
 
 func (s *UserCaseProgressService) DeleteUserCaseProgress(permissions rbac.Permissions, userID, caseID uuid.UUID) error {
 	return s.Repo.DeleteUserCaseProgress(permissions, userID, caseID)
+}
+
+func (s *UserCaseProgressService) checkQuestion(progress *models.UserCaseProgress) error {
+	ok, err := s.Repo.CurrentQuestionInCase(progress)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return ErrCurrentQuestionNotInCase
+	}
+	return nil
 }

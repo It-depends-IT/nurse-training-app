@@ -1,7 +1,9 @@
 package repositories
 
 import (
+	"backend/cms/dto"
 	"backend/shared/models"
+	"backend/shared/models/enums"
 	"backend/shared/rbac"
 
 	"github.com/google/uuid"
@@ -26,10 +28,17 @@ func (repo *TheoryRepository) checkReferences(permissions rbac.Permissions, theo
 	return checkInCompany(repo.DB, permissions, ref(moduleUUIDs, &theory.ModuleUUID))
 }
 
-func (repo *TheoryRepository) GetTheories(permissions rbac.Permissions) ([]models.Theory, error) {
+func (repo *TheoryRepository) embedded(permissions rbac.Permissions) *gorm.DB {
+	return withRelations(repo.scoped(permissions), permissions, related("Module", moduleUUIDs, enums.PermissionResourceModules))
+}
+
+func (repo *TheoryRepository) GetTheories(permissions rbac.Permissions, params *dto.GetTheoriesParams) ([]models.Theory, error) {
 	theories := []models.Theory{}
 
-	err := repo.scoped(permissions).Find(&theories).Error
+	query := repo.embedded(permissions)
+	query = filterUUID(query, "module_uuid", params.ModuleUUID)
+
+	err := query.Order("sort_index").Find(&theories).Error
 
 	return theories, err
 }
@@ -37,7 +46,7 @@ func (repo *TheoryRepository) GetTheories(permissions rbac.Permissions) ([]model
 func (repo *TheoryRepository) GetTheory(permissions rbac.Permissions, id uuid.UUID) (models.Theory, error) {
 	var theory models.Theory
 
-	err := repo.scoped(permissions).First(&theory, "uuid = ?", id).Error
+	err := repo.embedded(permissions).First(&theory, "uuid = ?", id).Error
 
 	return theory, err
 }

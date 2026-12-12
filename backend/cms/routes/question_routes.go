@@ -84,7 +84,7 @@ func QuestionRoutes(api huma.API, db *gorm.DB) {
 	huma.Register(questions, huma.Operation{
 		OperationID: "UpdateQuestionComplete",
 		Method:      http.MethodPut,
-		Path:        "/complete/{id}",
+		Path:        "/{id}/complete",
 		Summary:     "Update a complete question",
 		Errors:      []int{http.StatusNotFound, http.StatusConflict},
 	}, questionController.UpdateQuestionComplete)

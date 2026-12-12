@@ -1,7 +1,9 @@
 package repositories
 
 import (
+	"backend/cms/dto"
 	"backend/shared/models"
+	"backend/shared/models/enums"
 	"backend/shared/rbac"
 
 	"github.com/google/uuid"
@@ -26,10 +28,17 @@ func (repo *ModuleRepository) checkReferences(db *gorm.DB, permissions rbac.Perm
 	return checkInCompany(db, permissions, ref(departmentUUIDs, &module.DepartmentUUID))
 }
 
-func (repo *ModuleRepository) GetModules(permissions rbac.Permissions) ([]models.Module, error) {
+func (repo *ModuleRepository) embedded(permissions rbac.Permissions) *gorm.DB {
+	return withRelations(repo.scoped(repo.DB, permissions), permissions, related("Department", departmentUUIDs, enums.PermissionResourceDepartments))
+}
+
+func (repo *ModuleRepository) GetModules(permissions rbac.Permissions, params *dto.GetModulesParams) ([]models.Module, error) {
 	modules := make([]models.Module, 0)
 
-	err := repo.scoped(repo.DB, permissions).Find(&modules).Error
+	query := repo.embedded(permissions)
+	query = filterUUID(query, "department_uuid", params.DepartmentUUID)
+
+	err := query.Find(&modules).Error
 
 	return modules, err
 }
@@ -37,7 +46,7 @@ func (repo *ModuleRepository) GetModules(permissions rbac.Permissions) ([]models
 func (repo *ModuleRepository) GetModule(permissions rbac.Permissions, id uuid.UUID) (models.Module, error) {
 	var module models.Module
 
-	err := repo.scoped(repo.DB, permissions).First(&module, "uuid = ?", id).Error
+	err := repo.embedded(permissions).First(&module, "uuid = ?", id).Error
 
 	return module, err
 }
