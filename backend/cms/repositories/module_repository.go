@@ -28,14 +28,14 @@ func (repo *ModuleRepository) checkReferences(db *gorm.DB, permissions rbac.Perm
 	return checkInCompany(db, permissions, ref(departmentUUIDs, &module.DepartmentUUID))
 }
 
-func (repo *ModuleRepository) embedded(permissions rbac.Permissions) *gorm.DB {
-	return withRelations(repo.scoped(repo.DB, permissions), permissions, related("Department", departmentUUIDs, enums.PermissionResourceDepartments))
+func (repo *ModuleRepository) embedded(db *gorm.DB, permissions rbac.Permissions) *gorm.DB {
+	return withRelations(repo.scoped(db, permissions), permissions, related("Department", departmentUUIDs, enums.PermissionResourceDepartments))
 }
 
 func (repo *ModuleRepository) GetModules(permissions rbac.Permissions, params *dto.GetModulesParams) ([]models.Module, error) {
 	modules := make([]models.Module, 0)
 
-	query := repo.embedded(permissions)
+	query := repo.embedded(filterStatus(repo.DB, params.Status), permissions)
 	query = filterUUID(query, "department_uuid", params.DepartmentUUID)
 
 	err := query.Find(&modules).Error
@@ -46,7 +46,7 @@ func (repo *ModuleRepository) GetModules(permissions rbac.Permissions, params *d
 func (repo *ModuleRepository) GetModule(permissions rbac.Permissions, id uuid.UUID) (models.Module, error) {
 	var module models.Module
 
-	err := repo.embedded(permissions).First(&module, "uuid = ?", id).Error
+	err := repo.embedded(repo.DB, permissions).First(&module, "uuid = ?", id).Error
 
 	return module, err
 }
@@ -68,7 +68,7 @@ func (repo *ModuleRepository) UpdateModule(permissions rbac.Permissions, module 
 		return err
 	}
 
-	return updateAll(repo.scoped(repo.DB, permissions), module)
+	return updateContent(repo.scoped(repo.DB, permissions), module, module.Status)
 }
 
 func (repo *ModuleRepository) DeleteModule(permissions rbac.Permissions, id uuid.UUID) error {

@@ -48,7 +48,12 @@ func inCompany(db *gorm.DB, permissions rbac.Permissions, column string, rows co
 	if permissions.GeneralAdmin {
 		return db
 	}
-	return db.Where(column+" IN (?)", rows(newDB(db), permissions))
+
+	scope := newDB(db)
+	if db.Statement.Unscoped {
+		scope = scope.Unscoped()
+	}
+	return db.Where(column+" IN (?)", rows(scope, permissions))
 }
 
 type relation struct {

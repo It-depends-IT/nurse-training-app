@@ -1,6 +1,7 @@
 package models
 
 import (
+	"backend/shared/models/enums"
 	"time"
 
 	"github.com/google/uuid"
@@ -14,6 +15,8 @@ type Theory struct {
 	Description        *string   `gorm:"type:text" json:"description"`
 	EstimatedStudyTime *int32    `gorm:"type:integer" json:"estimated_study_time"`
 	SortIndex          int32     `gorm:"type:integer;not null" json:"sort_index"`
+
+	Status enums.ContentStatus `gorm:"type:content_status;not null;default:'CONCEPT'" json:"status" doc:"Trainees only see PUBLISHED content. CONCEPT is a draft. ARCHIVED means it was deleted."`
 
 	CreatedAt time.Time      `gorm:"type:timestamp;not null;default:now()" json:"created_at"`
 	DeletedAt gorm.DeletedAt `gorm:"type:timestamp" json:"-"`

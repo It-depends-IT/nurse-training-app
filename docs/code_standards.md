@@ -308,6 +308,16 @@ Models managed in the CMS, and module certificates, have a `DeletedAt gorm.Delet
 - Unique indexes need `where:deleted_at IS NULL`, so the value can be used again after a delete. Rows whose primary key consists of foreign keys are created with `createLink`, which first removes the deleted row with the same key.
 - Deleting an asset still removes its file from storage.
 
+### Content status
+
+Modules, cases and theories have a `status` (`enums.ContentStatus`):
+
+- `PUBLISHED`: visible to trainees.
+- `CONCEPT`: a draft, only visible in the CMS. This is the default for new content.
+- `ARCHIVED`: soft-deleted. `deleteWhere` sets it together with `deleted_at`, also on rows deleted by a cascade. Clients can't set it.
+
+`courses` must only return `PUBLISHED` content, and content in a module that isn't published is hidden too. Cases that aren't published don't count towards completing a module. CMS lists leave out archived rows unless `?status=ARCHIVED` asks for them (`filterStatus`); every other CMS endpoint treats them as not found. Apply `filterStatus` before the company scope (`inCompany`): the parents of an archived row can be deleted too, so the scope has to include deleted rows as well. Updates use `updateContent`, which keeps the stored status when the client leaves it out.
+
 ### Enums
 
 Enums are Postgres enum types defined in `backend/shared/models/enums`, one file per enum:

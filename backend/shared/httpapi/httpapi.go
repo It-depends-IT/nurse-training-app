@@ -21,6 +21,7 @@ func Config(title, version, description, prefix string) huma.Config {
 	registry.RegisterTypeAlias(reflect.TypeFor[uuid.UUID](), reflect.TypeFor[uuidSchema]())
 	registerEnum[enums.CaseStatus](registry)
 	registerEnum[enums.CaseType](registry)
+	registerEnum[enums.ContentStatus](registry)
 	registerEnum[enums.OptionSortType](registry)
 	registerEnum[enums.QuestionType](registry)
 	registerEnum[enums.UserStatus](registry)

@@ -25,7 +25,8 @@ func (repo *CertificateRepository) GetUncertifiedCompletedUserIDs(moduleId uuid.
 
 	moduleCases := repo.DB.Model(&models.Case{}).
 		Select("1").
-		Where("cases.module_uuid = ?", moduleId)
+		Where("cases.module_uuid = ?", moduleId).
+		Where("cases.status = ?", enums.ContentStatusPublished)
 
 	unpassedCases := repo.DB.Model(&models.Case{}).
 		Select("1").
@@ -33,6 +34,7 @@ func (repo *CertificateRepository) GetUncertifiedCompletedUserIDs(moduleId uuid.
 			"AND user_case_progress.user_uuid = user_departments.user_uuid AND user_case_progress.status = ? "+
 			"AND user_case_progress.deleted_at IS NULL", enums.CaseStatusCompleted).
 		Where("cases.module_uuid = ?", moduleId).
+		Where("cases.status = ?", enums.ContentStatusPublished).
 		Where("user_case_progress.case_uuid IS NULL")
 
 	certificates := repo.DB.Model(&models.ModuleCertificate{}).

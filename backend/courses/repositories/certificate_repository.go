@@ -56,6 +56,7 @@ func (repo *CertificateRepository) IsModuleCompleted(userId uuid.UUID, moduleId 
 			"AND user_case_progress.user_uuid = ? AND user_case_progress.status = ? "+
 			"AND user_case_progress.deleted_at IS NULL", userId, enums.CaseStatusCompleted).
 		Where("cases.module_uuid = ?", moduleId).
+		Where("cases.status = ?", enums.ContentStatusPublished).
 		Scan(&counts).Error
 
 	return counts.Total > 0 && counts.Completed == counts.Total, err

@@ -14,7 +14,8 @@ http:
         "title": "Sample Module Title",
         "description": "Module description",
         "estimated_study_time": 120,
-        "certificate_enabled": true
+        "certificate_enabled": true,
+        "status": "CONCEPT"
       }
   auth: inherit
 

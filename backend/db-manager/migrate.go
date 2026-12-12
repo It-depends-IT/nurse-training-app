@@ -27,14 +27,15 @@ var obsoleteIndexes = []struct {
 	{&models.CompanyBranding{}, "idx_company_brandings_company_uuid"},
 }
 
-// migrate runs the migration in seven phases:
+// migrate runs the migration in eight phases:
 //  1. create the enum types (and add any new enum values).
 //  2. rename columns, so they keep their data.
 //  3. add columns that existing rows need a value for, together with that value.
 //  4. create/alter the tables without foreign keys.
-//  5. add missing foreign key constraints.
-//  6. drop tables and indexes that are no longer used.
-//  7. create the built-in roles.
+//  5. archive content that was soft-deleted before it had a status.
+//  6. add missing foreign key constraints.
+//  7. drop tables and indexes that are no longer used.
+//  8. create the built-in roles.
 //
 // Splitting tables and constraints allows circular references between tables.
 func migrate(db *gorm.DB, enumTypes []enums.Enum, values []any, logger *slog.Logger) error {
@@ -50,8 +51,16 @@ func migrate(db *gorm.DB, enumTypes []enums.Enum, values []any, logger *slog.Log
 		return fmt.Errorf("email_verified_at: %w", err)
 	}
 
+	if err := addContentStatus(db, logger); err != nil {
+		return fmt.Errorf("content status: %w", err)
+	}
+
 	if err := migrateTables(db, values); err != nil {
 		return fmt.Errorf("tables: %w", err)
+	}
+
+	if err := archiveDeletedContent(db, logger); err != nil {
+		return fmt.Errorf("archive deleted content: %w", err)
 	}
 
 	if err := migrateConstraints(db, values, logger); err != nil {
@@ -118,6 +127,23 @@ func migrateTables(db *gorm.DB, values []any) error {
 	defer func() { db.Config.DisableForeignKeyConstraintWhenMigrating = previous }()
 
 	return db.AutoMigrate(values...)
+}
+
+func archiveDeletedContent(db *gorm.DB, logger *slog.Logger) error {
+	for _, model := range []any{&models.Module{}, &models.Case{}, &models.Theory{}} {
+		res := db.Unscoped().Model(model).
+			Where("deleted_at IS NOT NULL").
+			Where("status <> ?", enums.ContentStatusArchived).
+			Update("status", enums.ContentStatusArchived)
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected > 0 {
+			logger.Info("archived deleted content", "model", fmt.Sprintf("%T", model), "count", res.RowsAffected)
+		}
+	}
+
+	return nil
 }
 
 func migrateConstraints(db *gorm.DB, values []any, logger *slog.Logger) error {
@@ -243,6 +269,30 @@ func addEmailVerifiedAt(db *gorm.DB, logger *slog.Logger) error {
 		}
 
 		logger.Info("marked existing users as verified", "count", res.RowsAffected)
+		return nil
+	})
+}
+
+// addContentStatus adds the status and publishes the content that existed before
+// it, so trainees can still see it. New content defaults to CONCEPT.
+func addContentStatus(db *gorm.DB, logger *slog.Logger) error {
+	return db.Transaction(func(tx *gorm.DB) error {
+		migrator := tx.Migrator()
+		for _, model := range []any{&models.Module{}, &models.Case{}, &models.Theory{}} {
+			if !migrator.HasTable(model) || migrator.HasColumn(model, "Status") {
+				continue
+			}
+			if err := migrator.AddColumn(model, "Status"); err != nil {
+				return err
+			}
+
+			// Unscoped because deleted_at may not exist yet.
+			res := tx.Unscoped().Model(model).Where("TRUE").Update("status", enums.ContentStatusPublished)
+			if res.Error != nil {
+				return res.Error
+			}
+			logger.Info("published existing content", "model", fmt.Sprintf("%T", model), "count", res.RowsAffected)
+		}
 		return nil
 	})
 }

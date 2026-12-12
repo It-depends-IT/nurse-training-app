@@ -11,6 +11,9 @@ http:
     - name: department_uuid
       value:
       type: query
+    - name: status
+      value:
+      type: query
 
 settings:
   encodeUrl: true

@@ -20,6 +20,9 @@ http:
     - name: sortOrder
       value:
       type: query
+    - name: status
+      value:
+      type: query
 
 settings:
   encodeUrl: true

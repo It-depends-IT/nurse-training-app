@@ -68,6 +68,7 @@ func seed(db *gorm.DB, logger *slog.Logger) error {
 		}
 
 		module := models.Module{
+			Status:             enums.ContentStatusPublished,
 			UUID:               uuid.New(),
 			DepartmentUUID:     department.UUID,
 			Title:              ptr("Basic Life Support"),
@@ -76,6 +77,7 @@ func seed(db *gorm.DB, logger *slog.Logger) error {
 			CertificateEnabled: true,
 		}
 		theory := models.Theory{
+			Status:             enums.ContentStatusPublished,
 			UUID:               uuid.New(),
 			ModuleUUID:         module.UUID,
 			Name:               ptr("The chain of survival"),
@@ -85,6 +87,7 @@ func seed(db *gorm.DB, logger *slog.Logger) error {
 		}
 
 		bls := models.Case{
+			Status:             enums.ContentStatusPublished,
 			UUID:               uuid.New(),
 			ModuleUUID:         module.UUID,
 			Name:               ptr("Unresponsive patient"),
@@ -135,6 +138,7 @@ func seed(db *gorm.DB, logger *slog.Logger) error {
 			CompanyUUID: company.UUID,
 		}
 		onboarding := models.Module{
+			Status:             enums.ContentStatusPublished,
 			UUID:               uuid.New(),
 			DepartmentUUID:     maternity.UUID,
 			Title:              ptr("Inwerken kraamafdeling"),
@@ -143,6 +147,7 @@ func seed(db *gorm.DB, logger *slog.Logger) error {
 			CertificateEnabled: true,
 		}
 		pphTheory := models.Theory{
+			Status:             enums.ContentStatusPublished,
 			UUID:               uuid.New(),
 			ModuleUUID:         onboarding.UUID,
 			Name:               ptr("Haemorrhagia postpartum"),
@@ -152,6 +157,7 @@ func seed(db *gorm.DB, logger *slog.Logger) error {
 		}
 
 		pph := models.Case{
+			Status:             enums.ContentStatusPublished,
 			UUID:               uuid.New(),
 			ModuleUUID:         onboarding.UUID,
 			Name:               ptr("Haemorrhagia postpartum"),

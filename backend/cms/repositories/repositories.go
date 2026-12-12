@@ -2,6 +2,7 @@ package repositories
 
 import (
 	"backend/shared/models"
+	"backend/shared/models/enums"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -25,6 +26,23 @@ func filterUUID(db *gorm.DB, column string, id uuid.UUID) *gorm.DB {
 		return db
 	}
 	return db.Where(column+" = ?", id)
+}
+
+func filterStatus(db *gorm.DB, status enums.ContentStatus) *gorm.DB {
+	if status == "" {
+		return db
+	}
+	if status == enums.ContentStatusArchived {
+		db = db.Unscoped()
+	}
+	return db.Where("status = ?", status)
+}
+
+func updateContent(db *gorm.DB, model any, status enums.ContentStatus) error {
+	if status == "" {
+		return updateAll(db, model, "status")
+	}
+	return updateAll(db, model)
 }
 
 func questionInCase(db *gorm.DB, questionId, caseId uuid.UUID) (bool, error) {

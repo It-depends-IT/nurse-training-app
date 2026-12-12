@@ -2,6 +2,8 @@ package repositories
 
 import (
 	"backend/shared/models"
+	"backend/shared/models/enums"
+	"reflect"
 	"slices"
 
 	"github.com/google/uuid"
@@ -98,6 +100,12 @@ func deleteCascading(matching *gorm.DB, model any, deleted *[]deletedRows) (int6
 	}
 
 	for batch := range slices.Chunk(ids, deleteBatchSize) {
+		if hasContentStatus(table) {
+			err := db.Model(model).Where("uuid IN ?", batch).Update("status", enums.ContentStatusArchived).Error
+			if err != nil {
+				return 0, err
+			}
+		}
 		if err := db.Where("uuid IN ?", batch).Delete(model).Error; err != nil {
 			return 0, err
 		}
@@ -114,6 +122,11 @@ func deleteCascading(matching *gorm.DB, model any, deleted *[]deletedRows) (int6
 	}
 
 	return int64(len(ids)), nil
+}
+
+func hasContentStatus(table *schema.Schema) bool {
+	status := table.LookUpField("status")
+	return status != nil && status.FieldType == reflect.TypeFor[enums.ContentStatus]()
 }
 
 func foreignKeysTo(db *gorm.DB, table *schema.Schema) ([]foreignKey, error) {
