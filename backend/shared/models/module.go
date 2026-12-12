@@ -19,6 +19,7 @@ type Module struct {
 	Status enums.ContentStatus `gorm:"type:content_status;not null;default:'CONCEPT'" json:"status" doc:"Trainees only see PUBLISHED content. CONCEPT is a draft. ARCHIVED means it was deleted."`
 
 	CreatedAt time.Time      `gorm:"type:timestamp;not null;default:now()" json:"created_at"`
+	UpdatedAt time.Time      `gorm:"type:timestamp;not null;default:now()" json:"updated_at"`
 	DeletedAt gorm.DeletedAt `gorm:"type:timestamp" json:"-"`
 
 	Department *CompanyDepartment `gorm:"foreignKey:DepartmentUUID;references:UUID;constraint:OnDelete:CASCADE" json:"department,omitempty"`

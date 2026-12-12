@@ -16,6 +16,7 @@ type Question struct {
 	OptionSortType enums.OptionSortType `gorm:"type:option_sort_type;not null" json:"option_sort_type"`
 
 	CreatedAt time.Time      `gorm:"type:timestamp;not null;default:now()" json:"created_at"`
+	UpdatedAt time.Time      `gorm:"type:timestamp;not null;default:now()" json:"updated_at"`
 	DeletedAt gorm.DeletedAt `gorm:"type:timestamp" json:"-"`
 
 	Case *Case `gorm:"foreignKey:CaseUUID;references:UUID;constraint:OnDelete:CASCADE" json:"case,omitempty"`

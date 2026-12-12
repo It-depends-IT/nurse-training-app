@@ -18,6 +18,7 @@ type UserCaseProgress struct {
 	CompletedAt         *time.Time       `gorm:"type:timestamp" json:"completed_at"`
 
 	CreatedAt time.Time      `gorm:"type:timestamp;not null;default:now()" json:"created_at,omitzero"`
+	UpdatedAt time.Time      `gorm:"type:timestamp;not null;default:now()" json:"updated_at,omitzero"`
 	DeletedAt gorm.DeletedAt `gorm:"type:timestamp" json:"-"`
 
 	User            *User     `gorm:"foreignKey:UserUUID;references:UUID;constraint:OnDelete:CASCADE" json:"user,omitempty"`

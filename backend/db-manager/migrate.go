@@ -47,6 +47,10 @@ func migrate(db *gorm.DB, enumTypes []enums.Enum, values []any, logger *slog.Log
 		return fmt.Errorf("created_at: %w", err)
 	}
 
+	if err := addUpdatedAt(db, logger); err != nil {
+		return fmt.Errorf("updated_at: %w", err)
+	}
+
 	if err := addEmailVerifiedAt(db, logger); err != nil {
 		return fmt.Errorf("email_verified_at: %w", err)
 	}
@@ -134,7 +138,7 @@ func archiveDeletedContent(db *gorm.DB, logger *slog.Logger) error {
 		res := db.Unscoped().Model(model).
 			Where("deleted_at IS NOT NULL").
 			Where("status <> ?", enums.ContentStatusArchived).
-			Update("status", enums.ContentStatusArchived)
+			UpdateColumn("status", enums.ContentStatusArchived)
 		if res.Error != nil {
 			return res.Error
 		}
@@ -245,6 +249,41 @@ func renameCreatedColumns(db *gorm.DB, logger *slog.Logger) error {
 	return nil
 }
 
+// addUpdatedAt adds updated_at and sets it to created_at for existing rows, so
+// they don't all look like they were changed during the migration. It runs before
+// the other data migrations, which use UpdateColumn to leave it alone.
+func addUpdatedAt(db *gorm.DB, logger *slog.Logger) error {
+	return db.Transaction(func(tx *gorm.DB) error {
+		migrator := tx.Migrator()
+		for _, model := range models.All() {
+			stmt := &gorm.Statement{DB: tx}
+			if err := stmt.Parse(model); err != nil {
+				return err
+			}
+			if stmt.Schema.LookUpField("UpdatedAt") == nil || !migrator.HasTable(model) || migrator.HasColumn(model, "UpdatedAt") {
+				continue
+			}
+
+			for _, field := range []string{"CreatedAt", "UpdatedAt"} {
+				if migrator.HasColumn(model, field) {
+					continue
+				}
+				if err := migrator.AddColumn(model, field); err != nil {
+					return err
+				}
+			}
+
+			// Unscoped because deleted_at may not exist yet.
+			res := tx.Unscoped().Model(model).Where("TRUE").UpdateColumn("updated_at", gorm.Expr("created_at"))
+			if res.Error != nil {
+				return res.Error
+			}
+			logger.Info("added updated_at", "table", stmt.Schema.Table, "count", res.RowsAffected)
+		}
+		return nil
+	})
+}
+
 // addEmailVerifiedAt adds users.email_verified_at and marks the users that
 // existed before email verification was added as verified, so they can still
 // log in. Both happen in one transaction: once the column exists, the existing
@@ -263,7 +302,7 @@ func addEmailVerifiedAt(db *gorm.DB, logger *slog.Logger) error {
 		// Unscoped because users.deleted_at may not exist yet.
 		res := tx.Unscoped().Model(&models.User{}).
 			Where("email_verified_at IS NULL").
-			Update("email_verified_at", gorm.Expr("created_at"))
+			UpdateColumn("email_verified_at", gorm.Expr("created_at"))
 		if res.Error != nil {
 			return res.Error
 		}
@@ -287,7 +326,7 @@ func addContentStatus(db *gorm.DB, logger *slog.Logger) error {
 			}
 
 			// Unscoped because deleted_at may not exist yet.
-			res := tx.Unscoped().Model(model).Where("TRUE").Update("status", enums.ContentStatusPublished)
+			res := tx.Unscoped().Model(model).Where("TRUE").UpdateColumn("status", enums.ContentStatusPublished)
 			if res.Error != nil {
 				return res.Error
 			}

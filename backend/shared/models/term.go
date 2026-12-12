@@ -14,6 +14,7 @@ type Term struct {
 	Description *string   `gorm:"type:text" json:"description"`
 
 	CreatedAt time.Time      `gorm:"type:timestamp;not null;default:now()" json:"created_at"`
+	UpdatedAt time.Time      `gorm:"type:timestamp;not null;default:now()" json:"updated_at"`
 	DeletedAt gorm.DeletedAt `gorm:"type:timestamp" json:"-"`
 
 	Case *Case `gorm:"foreignKey:CaseUUID;references:UUID;constraint:OnDelete:CASCADE" json:"case,omitempty"`

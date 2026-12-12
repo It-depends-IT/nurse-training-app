@@ -14,6 +14,7 @@ type Company struct {
 	Domain      *string   `gorm:"type:varchar(255)" json:"domain"`
 
 	CreatedAt time.Time      `gorm:"type:timestamp;not null;default:now()" json:"created_at"`
+	UpdatedAt time.Time      `gorm:"type:timestamp;not null;default:now()" json:"updated_at"`
 	DeletedAt gorm.DeletedAt `gorm:"type:timestamp" json:"-"`
 }
 

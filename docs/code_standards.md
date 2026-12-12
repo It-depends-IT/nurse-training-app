@@ -293,7 +293,7 @@ func (repo *CaseRepository) GetCase(userId uuid.UUID, moduleId uuid.UUID, id uui
 - Nullable columns are pointer types (`*string`, `*int32`, `*uuid.UUID`); required columns are value types with `not null`. Every column has an explicit `type:`.
 - JSON tags use `snake_case`; relation fields use `omitempty`. Fields that must never be serialized use `json:"-"`.
 - Add a `doc:` tag where the meaning of a field isn't obvious; it ends up in the OpenAPI spec. Pointer fields without `omitempty` are marked nullable in the spec automatically.
-- New models get a `CreatedAt` (`created_at`), filled in by the database. `updateAll` never overwrites it.
+- New models get a `CreatedAt` (`created_at`), filled in by the database. `updateAll` never overwrites it. Models that can be edited also get an `UpdatedAt` (`updated_at`), which GORM sets on every `Update`/`Updates`. An `OnConflict` upsert has to set it itself. Use `UpdateColumn` in data migrations, so they don't change it.
 - Named indexes follow `idx_<table>_<columns>` (`idx_module_certificates_user_module`).
 - Each model defines `TableName()` explicitly and is registered in `models.All()`.
 - Each struct used in the controller to recieve or send data must be added under the dto folder with their respective `ToModel()` function.

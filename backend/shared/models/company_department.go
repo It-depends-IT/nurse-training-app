@@ -14,6 +14,7 @@ type CompanyDepartment struct {
 	CompanyUUID uuid.UUID `gorm:"type:uuid;not null" json:"company_uuid"`
 
 	CreatedAt time.Time      `gorm:"type:timestamp;not null;default:now()" json:"created_at"`
+	UpdatedAt time.Time      `gorm:"type:timestamp;not null;default:now()" json:"updated_at"`
 	DeletedAt gorm.DeletedAt `gorm:"type:timestamp" json:"-"`
 
 	Company *Company `gorm:"foreignKey:CompanyUUID;references:UUID;constraint:OnDelete:CASCADE" json:"company,omitempty"`

@@ -17,6 +17,7 @@ type Role struct {
 	IsDefault   bool           `gorm:"not null;default:false" json:"is_default"`
 
 	CreatedAt time.Time `gorm:"type:timestamp;not null;default:now()" json:"created_at"`
+	UpdatedAt time.Time `gorm:"type:timestamp;not null;default:now()" json:"updated_at"`
 
 	Company     *Company         `gorm:"foreignKey:CompanyUUID;references:UUID;constraint:OnDelete:CASCADE" json:"company,omitempty"`
 	Permissions []RolePermission `gorm:"foreignKey:RoleUUID;references:UUID;constraint:OnDelete:CASCADE" json:"permissions,omitempty"`

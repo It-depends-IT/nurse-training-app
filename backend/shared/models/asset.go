@@ -17,6 +17,7 @@ type Asset struct {
 	Model      *string    `gorm:"type:varchar(255)" json:"model"`
 	ModelID    *uuid.UUID `gorm:"column:model_id;type:uuid" json:"model_id"`
 	CreatedAt  time.Time  `gorm:"type:timestamp;not null;default:now()" json:"created_at"`
+	UpdatedAt  time.Time  `gorm:"type:timestamp;not null;default:now()" json:"updated_at"`
 
 	CompanyUUID *uuid.UUID `gorm:"type:uuid;index" json:"company_uuid" doc:"The company the asset belongs to. Null for assets the system generates, like certificates."`
 

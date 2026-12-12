@@ -15,6 +15,7 @@ type CompanyBranding struct {
 	LogoAssetUUID  *uuid.UUID `gorm:"type:uuid" json:"logo_asset_uuid" doc:"The company logo, an asset of the same company. Null when there is no logo."`
 
 	CreatedAt time.Time      `gorm:"type:timestamp;not null;default:now()" json:"created_at"`
+	UpdatedAt time.Time      `gorm:"type:timestamp;not null;default:now()" json:"updated_at"`
 	DeletedAt gorm.DeletedAt `gorm:"type:timestamp" json:"-"`
 
 	Company   *Company `gorm:"foreignKey:CompanyUUID;references:UUID;constraint:OnDelete:CASCADE" json:"company,omitempty"`

@@ -16,6 +16,7 @@ type User struct {
 	Status      enums.UserStatus `gorm:"type:user_status;not null" json:"status"`
 	CompanyUUID uuid.UUID        `gorm:"type:uuid;not null" json:"company_uuid"`
 	CreatedAt   time.Time        `gorm:"type:timestamp;not null;default:now()" json:"created_at"`
+	UpdatedAt   time.Time        `gorm:"type:timestamp;not null;default:now()" json:"updated_at"`
 
 	EmailVerifiedAt *time.Time `gorm:"type:timestamp" json:"email_verified_at" doc:"When the user proved they own the email address. Users can't log in before it is set."`
 

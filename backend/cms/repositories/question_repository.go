@@ -135,7 +135,7 @@ func (repo *QuestionRepository) UpdateQuestionComplete(permissions rbac.Permissi
 				options[i].UUID = uuid.New()
 			}
 			options[i].QuestionUUID = question.UUID
-			options[i].CreatedAt = time.Time{}
+			options[i].CreatedAt, options[i].UpdatedAt = time.Time{}, time.Time{}
 			optionIds[i] = options[i].UUID
 		}
 
@@ -157,7 +157,7 @@ func (repo *QuestionRepository) CreateQuestionCompleteWithTx(tx *gorm.DB, permis
 
 	for i := range options {
 		options[i].QuestionUUID = question.UUID
-		options[i].CreatedAt = time.Time{}
+		options[i].CreatedAt, options[i].UpdatedAt = time.Time{}, time.Time{}
 	}
 
 	if len(options) > 0 {

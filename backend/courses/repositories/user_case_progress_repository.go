@@ -66,6 +66,7 @@ func (repo *UserCaseProgressRepository) StartUserCaseProgress(userId uuid.UUID, 
 				{Column: clause.Column{Name: "started_at"}, Value: gorm.Expr("COALESCE(user_case_progress.started_at, excluded.started_at)")},
 				{Column: clause.Column{Name: "current_question_uuid"}, Value: gorm.Expr("excluded.current_question_uuid")},
 				{Column: clause.Column{Name: "completed_at"}, Value: nil},
+				{Column: clause.Column{Name: "updated_at"}, Value: gorm.Expr("excluded.updated_at")},
 			},
 			Where: clause.Where{Exprs: []clause.Expression{
 				clause.Expr{SQL: "user_case_progress.status <> ?", Vars: []any{enums.CaseStatusCompleted}},

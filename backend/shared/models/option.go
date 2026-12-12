@@ -19,6 +19,7 @@ type Option struct {
 	SortIndex        int32      `gorm:"type:integer;not null" json:"sort_index"`
 
 	CreatedAt time.Time      `gorm:"type:timestamp;not null;default:now()" json:"created_at" readOnly:"true"`
+	UpdatedAt time.Time      `gorm:"type:timestamp;not null;default:now()" json:"updated_at" readOnly:"true"`
 	DeletedAt gorm.DeletedAt `gorm:"type:timestamp" json:"-"`
 
 	Question     *Question `gorm:"foreignKey:QuestionUUID;references:UUID;constraint:OnDelete:CASCADE" json:"question,omitempty"`

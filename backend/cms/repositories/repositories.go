@@ -68,7 +68,10 @@ func upsertAll[T any](db *gorm.DB, rows []T) error {
 	if len(rows) == 0 {
 		return nil
 	}
-	return db.Clauses(clause.OnConflict{UpdateAll: true}).
+	return db.Clauses(clause.OnConflict{
+		DoUpdates: clause.AssignmentColumns([]string{"updated_at"}),
+		UpdateAll: true,
+	}).
 		Omit(clause.Associations).
 		CreateInBatches(&rows, 500).Error
 }
