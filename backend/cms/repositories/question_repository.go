@@ -5,6 +5,7 @@ import (
 	"backend/shared/models"
 	"backend/shared/models/enums"
 	"backend/shared/rbac"
+	"slices"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -103,11 +104,17 @@ func (repo *QuestionRepository) DeleteQuestion(permissions rbac.Permissions, id 
 func (repo *QuestionRepository) UpdateQuestionComplete(permissions rbac.Permissions, question *models.Question, options []models.Option) error {
 	return repo.DB.Transaction(func(tx *gorm.DB) error {
 		var existingQuestion models.Question
-		if err := repo.scoped(tx, permissions).Where("uuid = ?", question.UUID).First(&existingQuestion).Error; err != nil {
+		err := repo.scoped(tx, permissions).
+			Clauses(clause.Locking{Strength: "UPDATE"}).
+			First(&existingQuestion, "uuid = ?", question.UUID).Error
+		if err != nil {
 			return err
 		}
 
 		if err := repo.checkReferences(tx, permissions, question); err != nil {
+			return err
+		}
+		if err := repo.checkOptionReferences(tx, permissions, options); err != nil {
 			return err
 		}
 
@@ -115,23 +122,25 @@ func (repo *QuestionRepository) UpdateQuestionComplete(permissions rbac.Permissi
 			return err
 		}
 
-		if err := tx.Where("question_uuid = ?", question.UUID).Delete(&models.Option{}).Error; err != nil {
+		storedIds := []uuid.UUID{}
+		err = tx.Model(&models.Option{}).Where("question_uuid = ?", question.UUID).Pluck("uuid", &storedIds).Error
+		if err != nil {
 			return err
 		}
 
-		if len(options) > 0 {
-			for i := range options {
-				options[i].QuestionUUID = question.UUID
+		optionIds := make([]uuid.UUID, len(options))
+		for i := range options {
+			if !slices.Contains(storedIds, options[i].UUID) {
+				options[i].UUID = uuid.New()
 			}
-			if err := repo.checkOptionReferences(tx, permissions, options); err != nil {
-				return err
-			}
-			if err := tx.Omit(clause.Associations).Create(&options).Error; err != nil {
-				return err
-			}
+			options[i].QuestionUUID = question.UUID
+			optionIds[i] = options[i].UUID
 		}
 
-		return nil
+		if err := upsertAll(tx, options); err != nil {
+			return err
+		}
+		return deleteOthers(tx.Where("question_uuid = ?", question.UUID), &models.Option{}, optionIds)
 	})
 }
 

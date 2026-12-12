@@ -1,0 +1,83 @@
+info:
+  name: Post Question Complete Bulk
+  type: http
+  seq: 9
+
+http:
+  method: POST
+  url: "{{cms_base_url}}/questions/complete/bulk"
+  body:
+    type: json
+    data: |-
+      [
+        {
+          "uuid": "00000000-0000-0000-0000-000000000000",
+          "case_uuid": "00000000-0000-0000-0000-000000000000",
+          "description": "First question",
+          "type": "TRUE_FALSE",
+          "option_sort_type": "INDEX",
+          "options": [
+            {
+              "uuid": "00000000-0000-0000-0000-000000000000",
+              "question_uuid": "00000000-0000-0000-0000-000000000000",
+              "next_question_uuid": null,
+              "ends_case": true,
+              "is_correct": true,
+              "explanation": null,
+              "text": "Goed",
+              "image_uuid": null,
+              "sort_index": 0
+            },
+            {
+              "uuid": "00000000-0000-0000-0000-000000000000",
+              "question_uuid": "00000000-0000-0000-0000-000000000000",
+              "next_question_uuid": null,
+              "ends_case": false,
+              "is_correct": false,
+              "explanation": "Why it is wrong",
+              "text": "Fout",
+              "image_uuid": null,
+              "sort_index": 1
+            }
+          ]
+        },
+        {
+          "uuid": "00000000-0000-0000-0000-000000000000",
+          "case_uuid": "00000000-0000-0000-0000-000000000000",
+          "description": "Second question",
+          "type": "TRUE_FALSE",
+          "option_sort_type": "INDEX",
+          "options": [
+            {
+              "uuid": "00000000-0000-0000-0000-000000000000",
+              "question_uuid": "00000000-0000-0000-0000-000000000000",
+              "next_question_uuid": null,
+              "ends_case": true,
+              "is_correct": true,
+              "explanation": null,
+              "text": "Goed",
+              "image_uuid": null,
+              "sort_index": 0
+            },
+            {
+              "uuid": "00000000-0000-0000-0000-000000000000",
+              "question_uuid": "00000000-0000-0000-0000-000000000000",
+              "next_question_uuid": null,
+              "ends_case": false,
+              "is_correct": false,
+              "explanation": "Why it is wrong",
+              "text": "Fout",
+              "image_uuid": null,
+              "sort_index": 1
+            }
+          ]
+        }
+      ]
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

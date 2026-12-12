@@ -57,6 +57,9 @@ func (s *QuestionService) DeleteQuestion(permissions rbac.Permissions, id uuid.U
 func (s *QuestionService) UpdateQuestionComplete(permissions rbac.Permissions, id uuid.UUID, in *dto.CompleteQuestionDto) (dto.CompleteQuestionDto, error) {
 	question := in.ToModel(id)
 
+	if hasDuplicateOption(in.Options) {
+		return dto.CompleteQuestionDto{}, ErrDuplicateUUID
+	}
 	if err := s.checkNextQuestions(s.Repo.DB, in.CaseUUID, in.Options); err != nil {
 		return dto.CompleteQuestionDto{}, err
 	}
@@ -135,4 +138,15 @@ func (s *QuestionService) checkNextQuestions(db *gorm.DB, caseId uuid.UUID, opti
 		return ErrNextQuestionNotInCase
 	}
 	return nil
+}
+
+func hasDuplicateOption(options []models.Option) bool {
+	seen := make(map[uuid.UUID]bool, len(options))
+	for _, option := range options {
+		if option.UUID != uuid.Nil && seen[option.UUID] {
+			return true
+		}
+		seen[option.UUID] = true
+	}
+	return false
 }
