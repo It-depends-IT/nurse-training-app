@@ -6,6 +6,10 @@ import (
 	"github.com/google/uuid"
 )
 
+type GetOptionsParams struct {
+	QuestionUUID uuid.UUID `query:"question_uuid" doc:"Only options of this question"`
+}
+
 type OptionDto struct {
 	QuestionUUID     uuid.UUID  `json:"question_uuid"`
 	NextQuestionUUID *uuid.UUID `json:"next_question_uuid,omitempty" nullable:"true" doc:"Question that follows when this correct option is chosen. Ignored for incorrect options."`

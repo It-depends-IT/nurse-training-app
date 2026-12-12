@@ -1,6 +1,7 @@
 package repositories
 
 import (
+	"backend/cms/dto"
 	"backend/shared/models"
 	"backend/shared/rbac"
 
@@ -22,10 +23,25 @@ func (repo *UserRepository) scoped(permissions rbac.Permissions) *gorm.DB {
 	return inCompany(repo.DB, permissions, "company_uuid", companyUUIDs)
 }
 
-func (repo *UserRepository) GetUsers(permissions rbac.Permissions) ([]models.User, error) {
+func (repo *UserRepository) embedded(permissions rbac.Permissions) *gorm.DB {
+	return withRelations(repo.scoped(permissions), permissions, related("Company", companyUUIDs, ""))
+}
+
+func (repo *UserRepository) GetUsers(permissions rbac.Permissions, params *dto.GetUsersParams) ([]models.User, error) {
 	users := make([]models.User, 0)
 
-	err := repo.scoped(permissions).Find(&users).Error
+	query := repo.embedded(permissions)
+	query = filterUUID(query, "company_uuid", params.CompanyUUID)
+	if params.Status != "" {
+		query = query.Where("status = ?", params.Status)
+	}
+	if params.DepartmentUUID != uuid.Nil {
+		query = query.Where("uuid IN (?)", newDB(repo.DB).Model(&models.UserDepartment{}).
+			Select("user_uuid").
+			Where("department_uuid = ?", params.DepartmentUUID))
+	}
+
+	err := query.Find(&users).Error
 
 	return users, err
 }
@@ -33,9 +49,19 @@ func (repo *UserRepository) GetUsers(permissions rbac.Permissions) ([]models.Use
 func (repo *UserRepository) GetUser(permissions rbac.Permissions, id uuid.UUID) (models.User, error) {
 	var user models.User
 
-	err := repo.scoped(permissions).First(&user, "uuid = ?", id).Error
+	err := repo.embedded(permissions).First(&user, "uuid = ?", id).Error
 
 	return user, err
+}
+
+func (repo *UserRepository) EmailTaken(user *models.User) (bool, error) {
+	var count int64
+	err := repo.DB.Model(&models.User{}).
+		Where("lower(email) = lower(?)", user.Email).
+		Where("uuid <> ?", user.UUID).
+		Count(&count).Error
+
+	return count > 0, err
 }
 
 func (repo *UserRepository) CreateUser(permissions rbac.Permissions, user *models.User) error {

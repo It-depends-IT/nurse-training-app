@@ -6,6 +6,10 @@ import (
 	"github.com/google/uuid"
 )
 
+type GetCompanyDepartmentsParams struct {
+	CompanyUUID uuid.UUID `query:"company_uuid" doc:"Only departments of this company"`
+}
+
 type CompanyDepartmentDto struct {
 	Name        *string   `json:"name,omitempty" nullable:"true" maxLength:"255"`
 	Description *string   `json:"description,omitempty" nullable:"true"`

@@ -1,6 +1,7 @@
 package services
 
 import (
+	"backend/cms/dto"
 	"backend/cms/repositories"
 	"backend/shared/models"
 	"backend/shared/rbac"
@@ -28,16 +29,20 @@ func NewModuleService(
 	}
 }
 
-func (s *ModuleService) GetModules(permissions rbac.Permissions) ([]models.Module, error) {
-	return s.Repo.GetModules(permissions)
+func (s *ModuleService) GetModules(permissions rbac.Permissions, params *dto.GetModulesParams) ([]models.Module, error) {
+	return s.Repo.GetModules(permissions, params)
 }
 
 func (s *ModuleService) GetModule(permissions rbac.Permissions, id uuid.UUID) (models.Module, error) {
 	return s.Repo.GetModule(permissions, id)
 }
 
-func (s *ModuleService) CreateModule(permissions rbac.Permissions, module *models.Module) error {
-	return s.Repo.CreateModule(permissions, module)
+func (s *ModuleService) CreateModule(permissions rbac.Permissions, module *models.Module) (models.Module, error) {
+	if err := s.Repo.CreateModule(permissions, module); err != nil {
+		return models.Module{}, err
+	}
+
+	return s.Repo.GetModule(permissions, module.UUID)
 }
 
 func (s *ModuleService) CreateModuleWithTx(tx *gorm.DB, permissions rbac.Permissions, module *models.Module) error {

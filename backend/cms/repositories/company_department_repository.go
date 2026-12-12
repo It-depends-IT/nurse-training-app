@@ -1,6 +1,7 @@
 package repositories
 
 import (
+	"backend/cms/dto"
 	"backend/shared/models"
 	"backend/shared/rbac"
 
@@ -26,10 +27,17 @@ func (repo *CompanyDepartmentRepository) checkReferences(permissions rbac.Permis
 	return checkInCompany(repo.DB, permissions, ref(companyUUIDs, &department.CompanyUUID))
 }
 
-func (repo *CompanyDepartmentRepository) GetCompanyDepartments(permissions rbac.Permissions) ([]models.CompanyDepartment, error) {
+func (repo *CompanyDepartmentRepository) embedded(permissions rbac.Permissions) *gorm.DB {
+	return withRelations(repo.scoped(permissions), permissions, related("Company", companyUUIDs, ""))
+}
+
+func (repo *CompanyDepartmentRepository) GetCompanyDepartments(permissions rbac.Permissions, params *dto.GetCompanyDepartmentsParams) ([]models.CompanyDepartment, error) {
 	companyDepartments := []models.CompanyDepartment{}
 
-	err := repo.scoped(permissions).Find(&companyDepartments).Error
+	query := repo.embedded(permissions)
+	query = filterUUID(query, "company_uuid", params.CompanyUUID)
+
+	err := query.Find(&companyDepartments).Error
 
 	return companyDepartments, err
 }
@@ -37,7 +45,7 @@ func (repo *CompanyDepartmentRepository) GetCompanyDepartments(permissions rbac.
 func (repo *CompanyDepartmentRepository) GetCompanyDepartment(permissions rbac.Permissions, id uuid.UUID) (models.CompanyDepartment, error) {
 	var department models.CompanyDepartment
 
-	err := repo.scoped(permissions).First(&department, "uuid = ?", id).Error
+	err := repo.embedded(permissions).First(&department, "uuid = ?", id).Error
 
 	return department, err
 }

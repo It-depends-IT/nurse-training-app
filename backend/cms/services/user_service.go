@@ -1,6 +1,7 @@
 package services
 
 import (
+	"backend/cms/dto"
 	"backend/cms/repositories"
 	"backend/shared/models"
 	"backend/shared/rbac"
@@ -10,7 +11,10 @@ import (
 	"github.com/google/uuid"
 )
 
-var ErrCompanyChange = errors.New("users can't move to another company")
+var (
+	ErrCompanyChange = errors.New("users can't move to another company")
+	ErrEmailTaken    = errors.New("a user with this email address already exists")
+)
 
 type UserService struct {
 	Repo *repositories.UserRepository
@@ -22,20 +26,28 @@ func NewUserService(repo *repositories.UserRepository) *UserService {
 	}
 }
 
-func (s *UserService) GetUsers(permissions rbac.Permissions) ([]models.User, error) {
-	return s.Repo.GetUsers(permissions)
+func (s *UserService) GetUsers(permissions rbac.Permissions, params *dto.GetUsersParams) ([]models.User, error) {
+	return s.Repo.GetUsers(permissions, params)
 }
 
 func (s *UserService) GetUser(permissions rbac.Permissions, id uuid.UUID) (models.User, error) {
 	return s.Repo.GetUser(permissions, id)
 }
 
-func (s *UserService) CreateUser(permissions rbac.Permissions, user *models.User) error {
+func (s *UserService) CreateUser(permissions rbac.Permissions, user *models.User) (models.User, error) {
+	if err := s.checkEmail(user); err != nil {
+		return models.User{}, err
+	}
+
 	// The admin vouches for the email address, like for the default roles the user gets.
 	now := time.Now().UTC()
 	user.EmailVerifiedAt = &now
 
-	return s.Repo.CreateUser(permissions, user)
+	if err := s.Repo.CreateUser(permissions, user); err != nil {
+		return models.User{}, err
+	}
+
+	return s.Repo.GetUser(permissions, user.UUID)
 }
 
 func (s *UserService) UpdateUser(permissions rbac.Permissions, user *models.User) (models.User, error) {
@@ -45,6 +57,9 @@ func (s *UserService) UpdateUser(permissions rbac.Permissions, user *models.User
 	}
 	if existing.CompanyUUID != user.CompanyUUID {
 		return models.User{}, ErrCompanyChange
+	}
+	if err := s.checkEmail(user); err != nil {
+		return models.User{}, err
 	}
 
 	if err := s.Repo.UpdateUser(permissions, user); err != nil {
@@ -56,4 +71,15 @@ func (s *UserService) UpdateUser(permissions rbac.Permissions, user *models.User
 
 func (s *UserService) DeleteUser(permissions rbac.Permissions, id uuid.UUID) error {
 	return s.Repo.DeleteUser(permissions, id)
+}
+
+func (s *UserService) checkEmail(user *models.User) error {
+	taken, err := s.Repo.EmailTaken(user)
+	if err != nil {
+		return err
+	}
+	if taken {
+		return ErrEmailTaken
+	}
+	return nil
 }

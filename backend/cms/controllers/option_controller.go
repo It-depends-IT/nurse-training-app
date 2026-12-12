@@ -19,8 +19,8 @@ func NewOptionController(service *services.OptionService) *OptionController {
 	}
 }
 
-func (ctrl *OptionController) GetOptions(ctx context.Context, _ *struct{}) (*Output[[]models.Option], error) {
-	options, err := ctrl.Service.GetOptions(permissions(ctx))
+func (ctrl *OptionController) GetOptions(ctx context.Context, in *dto.GetOptionsParams) (*Output[[]models.Option], error) {
+	options, err := ctrl.Service.GetOptions(permissions(ctx), in)
 	if err != nil {
 		return nil, dbError(err, "option")
 	}
@@ -40,11 +40,12 @@ func (ctrl *OptionController) GetOption(ctx context.Context, in *IDInput) (*Outp
 func (ctrl *OptionController) PostOption(ctx context.Context, in *BodyInput[dto.OptionDto]) (*Output[models.Option], error) {
 	option := in.Body.ToModel(uuid.Nil)
 
-	if err := ctrl.Service.CreateOption(permissions(ctx), &option); err != nil {
+	createdOption, err := ctrl.Service.CreateOption(permissions(ctx), &option)
+	if err != nil {
 		return nil, dbError(err, "option")
 	}
 
-	return output(option), nil
+	return output(createdOption), nil
 }
 
 func (ctrl *OptionController) UpdateOption(ctx context.Context, in *IDBodyInput[dto.OptionDto]) (*Output[models.Option], error) {

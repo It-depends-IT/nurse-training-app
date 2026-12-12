@@ -7,6 +7,12 @@ import (
 	"github.com/google/uuid"
 )
 
+type GetUsersParams struct {
+	CompanyUUID    uuid.UUID        `query:"company_uuid" doc:"Only users of this company"`
+	DepartmentUUID uuid.UUID        `query:"department_uuid" doc:"Only users who are in this department"`
+	Status         enums.UserStatus `query:"status" doc:"Only users with this status"`
+}
+
 type UserDto struct {
 	NameFirst   *string          `json:"name_first,omitempty" nullable:"true" maxLength:"255"`
 	NameLast    *string          `json:"name_last,omitempty" nullable:"true" maxLength:"255"`

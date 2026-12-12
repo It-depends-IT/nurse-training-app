@@ -8,6 +8,9 @@ http:
   url: "{{cms_base_url}}/cases"
   auth: inherit
   params:
+    - name: module_uuid
+      value:
+      type: query
     - name: type
       value:
       type: query

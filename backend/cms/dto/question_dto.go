@@ -7,6 +7,10 @@ import (
 	"github.com/google/uuid"
 )
 
+type GetQuestionsParams struct {
+	CaseUUID uuid.UUID `query:"case_uuid" doc:"Only questions of this case"`
+}
+
 type QuestionDto struct {
 	CaseUUID       uuid.UUID            `json:"case_uuid"`
 	Description    *string              `json:"description,omitempty" nullable:"true"`

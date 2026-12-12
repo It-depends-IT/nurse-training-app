@@ -6,6 +6,10 @@ import (
 	"github.com/google/uuid"
 )
 
+type GetModulesParams struct {
+	DepartmentUUID uuid.UUID `query:"department_uuid" doc:"Only modules of this department"`
+}
+
 type ModuleDto struct {
 	DepartmentUUID     uuid.UUID `json:"department_uuid"`
 	Title              *string   `json:"title,omitempty" nullable:"true" maxLength:"255"`

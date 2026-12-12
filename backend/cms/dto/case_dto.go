@@ -8,9 +8,10 @@ import (
 )
 
 type GetCasesParams struct {
-	Type      *enums.CaseType
-	SortBy    string
-	SortOrder string
+	ModuleUUID uuid.UUID
+	Type       *enums.CaseType
+	SortBy     string
+	SortOrder  string
 }
 
 type CaseDto struct {

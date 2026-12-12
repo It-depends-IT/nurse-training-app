@@ -3,6 +3,7 @@ package repositories
 import (
 	"backend/cms/dto"
 	"backend/shared/models"
+	"backend/shared/models/enums"
 	"backend/shared/rbac"
 
 	"github.com/google/uuid"
@@ -30,10 +31,17 @@ func (repo *CaseRepository) checkReferences(db *gorm.DB, permissions rbac.Permis
 	)
 }
 
+func (repo *CaseRepository) embedded(permissions rbac.Permissions) *gorm.DB {
+	return withRelations(repo.scoped(repo.DB, permissions), permissions,
+		related("Module", moduleUUIDs, enums.PermissionResourceModules),
+		related("StartQuestion", questionUUIDs, enums.PermissionResourceQuestions),
+	)
+}
+
 func (repo *CaseRepository) GetCases(permissions rbac.Permissions, params *dto.GetCasesParams) ([]models.Case, error) {
 	cases := make([]models.Case, 0)
 
-	query := repo.scoped(repo.DB, permissions)
+	query := filterUUID(repo.embedded(permissions), "module_uuid", params.ModuleUUID)
 
 	if params.Type != nil {
 		query = query.Where("type = ?", *params.Type)
@@ -71,9 +79,17 @@ func (repo *CaseRepository) GetCases(permissions rbac.Permissions, params *dto.G
 func (repo *CaseRepository) GetCase(permissions rbac.Permissions, id uuid.UUID) (models.Case, error) {
 	var caseModel models.Case
 
-	err := repo.scoped(repo.DB, permissions).First(&caseModel, "uuid = ?", id).Error
+	err := repo.embedded(permissions).First(&caseModel, "uuid = ?", id).Error
 
 	return caseModel, err
+}
+
+func (repo *CaseRepository) StartQuestionInCase(caseModel *models.Case) (bool, error) {
+	if caseModel.StartQuestionUUID == nil {
+		return true, nil
+	}
+
+	return questionInCase(repo.DB, *caseModel.StartQuestionUUID, caseModel.UUID)
 }
 
 func (repo *CaseRepository) CreateCase(permissions rbac.Permissions, caseModel *models.Case) error {

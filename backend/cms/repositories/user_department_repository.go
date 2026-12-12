@@ -1,7 +1,9 @@
 package repositories
 
 import (
+	"backend/cms/dto"
 	"backend/shared/models"
+	"backend/shared/models/enums"
 	"backend/shared/rbac"
 
 	"github.com/google/uuid"
@@ -22,10 +24,21 @@ func (repo *UserDepartmentRepository) scoped(permissions rbac.Permissions) *gorm
 	return inCompany(repo.DB, permissions, "user_uuid", userUUIDs)
 }
 
-func (repo *UserDepartmentRepository) GetUserDepartments(permissions rbac.Permissions) ([]models.UserDepartment, error) {
+func (repo *UserDepartmentRepository) embedded(permissions rbac.Permissions) *gorm.DB {
+	return withRelations(repo.scoped(permissions), permissions,
+		related("User", userUUIDs, enums.PermissionResourceUsers),
+		related("Department", departmentUUIDs, enums.PermissionResourceDepartments),
+	)
+}
+
+func (repo *UserDepartmentRepository) GetUserDepartments(permissions rbac.Permissions, params *dto.GetUserDepartmentsParams) ([]models.UserDepartment, error) {
 	departments := []models.UserDepartment{}
 
-	err := repo.scoped(permissions).Find(&departments).Error
+	query := repo.embedded(permissions)
+	query = filterUUID(query, "user_uuid", params.UserUUID)
+	query = filterUUID(query, "department_uuid", params.DepartmentUUID)
+
+	err := query.Find(&departments).Error
 
 	return departments, err
 }
@@ -33,7 +46,7 @@ func (repo *UserDepartmentRepository) GetUserDepartments(permissions rbac.Permis
 func (repo *UserDepartmentRepository) GetUserDepartmentByID(permissions rbac.Permissions, userID, departmentID uuid.UUID) (models.UserDepartment, error) {
 	var department models.UserDepartment
 
-	err := repo.scoped(permissions).Where("user_uuid = ? AND department_uuid = ?", userID, departmentID).First(&department).Error
+	err := repo.embedded(permissions).Where("user_uuid = ? AND department_uuid = ?", userID, departmentID).First(&department).Error
 
 	return department, err
 }

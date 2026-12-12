@@ -33,6 +33,20 @@ func (repo *CompanyRepository) GetCompany(id uuid.UUID) (models.Company, error) 
 	return company, err
 }
 
+func (repo *CompanyRepository) DomainTaken(company *models.Company) (bool, error) {
+	if company.Domain == nil || *company.Domain == "" {
+		return false, nil
+	}
+
+	var count int64
+	err := repo.DB.Model(&models.Company{}).
+		Where("lower(domain) = lower(?)", *company.Domain).
+		Where("uuid <> ?", company.UUID).
+		Count(&count).Error
+
+	return count > 0, err
+}
+
 func (repo *CompanyRepository) CreateCompany(company *models.Company) error {
 	return repo.DB.Create(company).Error
 }

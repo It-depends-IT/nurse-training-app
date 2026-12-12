@@ -217,6 +217,7 @@ func (ctrl *CaseController) GetCase(ctx context.Context, in *CaseIDInput) (*Outp
 ```
 
 - Get the current user from the context with `currentUserID(ctx)` / `currentAuth(ctx)`, which wrap `httpapi.CurrentAuth`. Never take a user ID from the request for "my" data.
+- In `cms`, `PostX` returns the result of `GetX` too, so it contains the same relations.
 - `UpdateX` writes the full row and then returns the result of `GetX`, so the response contains the stored state.
 - `DeleteX` returns `nil, nil` (with `DefaultStatus: 204`).
 
@@ -277,6 +278,8 @@ func (repo *CaseRepository) GetCase(userId uuid.UUID, moduleId uuid.UUID, id uui
 - Always use parameter placeholders (`"uuid = ?", id`); never build SQL with string concatenation or `fmt.Sprintf`. Break long query chains over several lines, one call per line.
 - Scope child lookups by their parent key (`module_uuid = ?`) so a child can't be fetched through the wrong parent.
 - In user-facing services (`courses`, `auth`) scope every query to the current user, e.g. with `userModuleIDs` for content of the user's departments, or `user_uuid = ?` for the user's own records. Data that isn't the user's is reported as not found.
+- In `cms`, reads embed the direct relations of a row (`module` in a case, but not the module's `department`) through the repository's `embedded` query. It uses `withRelations` (`repositories/scope.go`), which leaves out relations the user has no read permission for, so a plain `Preload` must not be used for them.
+- In `cms`, list filters are query parameters named after the column (`?module_uuid=`), declared in a `Get<Resources>Params` struct in `dto`. Filter on UUIDs with `filterUUID`, which ignores filters the client left out.
 - In `cms`, updates use `updateAll` (replaces every column, returns `ErrRecordNotFound` instead of inserting like `Save`) and deletes use `deleteWhere` (returns `ErrRecordNotFound` when nothing was deleted).
 - Omit associations on writes (`Omit(clause.Associations)`) so nested structs are never inserted implicitly.
 - Make concurrent writes safe in the database rather than with read-then-write in Go: use `clause.OnConflict` for upserts and "create once" (`CreateCertificate` returns whether a row was created), conditional updates for state transitions, and `repo.DB.Transaction` when several writes must succeed together.

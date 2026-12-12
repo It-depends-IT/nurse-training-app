@@ -8,6 +8,12 @@ import (
 	"github.com/google/uuid"
 )
 
+type GetUserCaseProgressParams struct {
+	UserUUID uuid.UUID        `query:"user_uuid" doc:"Only progress of this user"`
+	CaseUUID uuid.UUID        `query:"case_uuid" doc:"Only progress on this case"`
+	Status   enums.CaseStatus `query:"status" doc:"Only progress with this status"`
+}
+
 type UserCaseProgressKey struct {
 	UserID uuid.UUID `path:"userId" doc:"User UUID"`
 	CaseID uuid.UUID `path:"caseId" doc:"Case UUID"`
@@ -42,9 +48,17 @@ func (f UserCaseProgressFields) ToModel(userID, caseID uuid.UUID, status enums.C
 		UserUUID:            userID,
 		CaseUUID:            caseID,
 		Status:              status,
-		StartedAt:           f.StartedAt,
-		Deadline:            f.Deadline,
+		StartedAt:           inUTC(f.StartedAt),
+		Deadline:            inUTC(f.Deadline),
 		CurrentQuestionUUID: f.CurrentQuestionUUID,
-		CompletedAt:         f.CompletedAt,
+		CompletedAt:         inUTC(f.CompletedAt),
 	}
+}
+
+func inUTC(t *time.Time) *time.Time {
+	if t == nil {
+		return nil
+	}
+	utc := t.UTC()
+	return &utc
 }

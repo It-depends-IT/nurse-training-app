@@ -32,11 +32,24 @@ func (s *CaseService) GetCase(permissions rbac.Permissions, id uuid.UUID) (model
 	return s.Repo.GetCase(permissions, id)
 }
 
-func (s *CaseService) CreateCase(permissions rbac.Permissions, caseModel *models.Case) error {
-	return s.Repo.CreateCase(permissions, caseModel)
+func (s *CaseService) CreateCase(permissions rbac.Permissions, caseModel *models.Case) (models.Case, error) {
+	if err := s.checkStartQuestion(caseModel); err != nil {
+		return models.Case{}, err
+	}
+	if err := s.Repo.CreateCase(permissions, caseModel); err != nil {
+		return models.Case{}, err
+	}
+
+	return s.Repo.GetCase(permissions, caseModel.UUID)
 }
 
 func (s *CaseService) UpdateCase(permissions rbac.Permissions, caseModel *models.Case) (models.Case, error) {
+	if _, err := s.Repo.GetCase(permissions, caseModel.UUID); err != nil {
+		return models.Case{}, err
+	}
+	if err := s.checkStartQuestion(caseModel); err != nil {
+		return models.Case{}, err
+	}
 	if err := s.Repo.UpdateCase(permissions, caseModel); err != nil {
 		return models.Case{}, err
 	}
@@ -74,6 +87,14 @@ func (s *CaseService) CreateCompleteCase(permissions rbac.Permissions, in dto.Ca
 		caseModel := in.ToModelComplete(caseID, module, nil)
 		caseModel.ModuleUUID = moduleUUID
 
+		if in.StartQuestion != nil {
+			caseModel.StartQuestionUUID = nil
+		}
+
+		if err := s.checkStartQuestion(&caseModel); err != nil {
+			return err
+		}
+
 		if err := s.Repo.CreateCaseWithTx(tx, permissions, &caseModel); err != nil {
 			return err
 		}
@@ -99,4 +120,15 @@ func (s *CaseService) CreateCompleteCase(permissions rbac.Permissions, in dto.Ca
 	}
 
 	return s.GetCase(permissions, caseID)
+}
+
+func (s *CaseService) checkStartQuestion(caseModel *models.Case) error {
+	ok, err := s.Repo.StartQuestionInCase(caseModel)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return ErrStartQuestionNotInCase
+	}
+	return nil
 }

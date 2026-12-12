@@ -1,6 +1,9 @@
 package repositories
 
 import (
+	"backend/shared/models"
+
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -31,4 +34,23 @@ func deleteWhere(db *gorm.DB, model any, query string, args ...any) error {
 		return gorm.ErrRecordNotFound
 	}
 	return nil
+}
+
+// filterUUID limits the query to rows with the given value. A filter the client
+// left out is uuid.Nil and matches everything.
+func filterUUID(db *gorm.DB, column string, id uuid.UUID) *gorm.DB {
+	if id == uuid.Nil {
+		return db
+	}
+	return db.Where(column+" = ?", id)
+}
+
+func questionInCase(db *gorm.DB, questionId, caseId uuid.UUID) (bool, error) {
+	var count int64
+	err := db.Model(&models.Question{}).
+		Where("uuid = ?", questionId).
+		Where("case_uuid = ?", caseId).
+		Count(&count).Error
+
+	return count > 0, err
 }
