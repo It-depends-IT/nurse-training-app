@@ -85,9 +85,11 @@ func Connect(ctx context.Context, url string, logger *slog.Logger, opts Options)
 	return db, nil
 }
 
+const maxConns = 10
+
 func configurePool(sqlDB *sql.DB) {
-	sqlDB.SetMaxOpenConns(10)
-	sqlDB.SetMaxIdleConns(5)
+	sqlDB.SetMaxOpenConns(maxConns)
+	sqlDB.SetMaxIdleConns(maxConns)
 	sqlDB.SetConnMaxLifetime(time.Hour)
 	sqlDB.SetConnMaxIdleTime(5 * time.Minute)
 }

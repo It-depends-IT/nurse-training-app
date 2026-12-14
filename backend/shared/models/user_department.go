@@ -9,7 +9,7 @@ import (
 
 type UserDepartment struct {
 	UserUUID       uuid.UUID `gorm:"type:uuid;primaryKey" json:"user_uuid"`
-	DepartmentUUID uuid.UUID `gorm:"type:uuid;primaryKey" json:"department_uuid"`
+	DepartmentUUID uuid.UUID `gorm:"type:uuid;primaryKey;index:idx_user_departments_department" json:"department_uuid"`
 
 	CreatedAt time.Time      `gorm:"type:timestamp;not null;default:now()" json:"created_at"`
 	DeletedAt gorm.DeletedAt `gorm:"type:timestamp" json:"-"`

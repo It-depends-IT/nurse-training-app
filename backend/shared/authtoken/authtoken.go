@@ -211,18 +211,35 @@ func (m *Manager) verify(token, purpose string) (Claims, error) {
 }
 
 func (m *Manager) Authenticate(token string) (Auth, error) {
-	claims, err := m.Verify(token)
+	claims, err := m.verify(token, purposeAccess)
 	if err != nil {
 		return Auth{}, err
 	}
 
+	jti, err := uuid.Parse(claims.ID)
+	if err != nil {
+		return Auth{}, ErrInvalidToken
+	}
 	userID, err := claims.UserID()
 	if err != nil {
 		return Auth{}, ErrInvalidToken
 	}
 
+	activeToken := m.DB.Session(&gorm.Session{NewDB: true}).Model(&models.Token{}).
+		Select("1").
+		Where("uuid = ?", jti).
+		Where("user_uuid = ?", userID).
+		Where("revoked_at IS NULL")
+
 	var user models.User
-	if err := m.DB.First(&user, "uuid = ?", userID).Error; err != nil {
+	err = database.Primary(m.DB).
+		Where("uuid = ?", userID).
+		Where("EXISTS (?)", activeToken).
+		First(&user).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return Auth{}, ErrRevokedToken
+	}
+	if err != nil {
 		return Auth{}, err
 	}
 	if user.Status == enums.UserStatusInactive {

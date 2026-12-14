@@ -14,7 +14,7 @@ type User struct {
 	NameLast    *string          `gorm:"type:varchar(255)" json:"name_last"`
 	Email       string           `gorm:"type:varchar(255);not null;uniqueIndex:idx_users_active_email,where:deleted_at IS NULL" json:"email"`
 	Status      enums.UserStatus `gorm:"type:user_status;not null" json:"status"`
-	CompanyUUID uuid.UUID        `gorm:"type:uuid;not null" json:"company_uuid"`
+	CompanyUUID uuid.UUID        `gorm:"type:uuid;not null;index:idx_users_company" json:"company_uuid"`
 	CreatedAt   time.Time        `gorm:"type:timestamp;not null;default:now()" json:"created_at"`
 	UpdatedAt   time.Time        `gorm:"type:timestamp;not null;default:now()" json:"updated_at"`
 

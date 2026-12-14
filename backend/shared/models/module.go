@@ -10,7 +10,7 @@ import (
 
 type Module struct {
 	UUID               uuid.UUID `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"uuid"`
-	DepartmentUUID     uuid.UUID `gorm:"type:uuid;not null" json:"department_uuid"`
+	DepartmentUUID     uuid.UUID `gorm:"type:uuid;not null;index:idx_modules_department" json:"department_uuid"`
 	Title              *string   `gorm:"type:varchar(255)" json:"title"`
 	Description        *string   `gorm:"type:text" json:"description"`
 	EstimatedStudyTime *int32    `gorm:"type:integer" json:"estimated_study_time"`
