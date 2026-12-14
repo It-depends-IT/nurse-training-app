@@ -53,6 +53,7 @@ type Cache struct {
 
 func New(url string, logger *slog.Logger) (*Cache, error) {
 	if url == "" {
+		enabledGauge.Set(0)
 		logger.Info("valkey is not configured, caching is off")
 		return nil, nil
 	}
@@ -74,6 +75,12 @@ func New(url string, logger *slog.Logger) (*Cache, error) {
 		logger.Info("valkey connection established")
 	}
 
+	enabledGauge.Set(1)
+	for _, ns := range append(Global, "user") {
+		for _, result := range []string{"ok", "failed"} {
+			invalidations.WithLabelValues(ns, result)
+		}
+	}
 	return &Cache{
 		client: client,
 		guard:  resilience.NewGuard("valkey", logger, guardPolicy),
@@ -108,6 +115,13 @@ func (c *Cache) Bump(ctx context.Context, namespaces ...string) {
 		}
 		return nil
 	})
+	result := "ok"
+	if err != nil {
+		result = "failed"
+	}
+	for _, ns := range namespaces {
+		invalidations.WithLabelValues(namespaceLabel(ns), result).Inc()
+	}
 	if err != nil {
 		c.invalidationFailed(err, "failed to invalidate cache", "namespaces", namespaces)
 		return
@@ -127,6 +141,13 @@ func (c *Cache) Delete(ctx context.Context, keys ...string) {
 	err := c.guard.Run(ctx, func(ctx context.Context) error {
 		return c.client.Do(ctx, c.client.B().Del().Key(full...).Build()).Error()
 	})
+	result := "ok"
+	if err != nil {
+		result = "failed"
+	}
+	for _, key := range keys {
+		deletes.WithLabelValues(kindOf(key), result).Inc()
+	}
 	if err != nil {
 		c.invalidationFailed(err, "failed to delete cache entries", "keys", keys)
 		return
@@ -145,6 +166,7 @@ func (c *Cache) recover(ctx context.Context) bool {
 		return false
 	}
 	c.logger.Info("valkey is back, invalidating everything cached")
+	fullInvalidations.Inc()
 	c.Bump(ctx, Global...)
 	return true
 }
@@ -160,9 +182,25 @@ type entry[T any] struct {
 }
 
 func Get[T any](ctx context.Context, c *Cache, key string, namespaces []string) (T, Stamp, bool) {
+	value, stamp, result := Lookup[T](ctx, c, key, namespaces)
+	return value, stamp, result == Hit
+}
+
+func Lookup[T any](ctx context.Context, c *Cache, key string, namespaces []string) (T, Stamp, Result) {
+	kind := kindOf(key)
+	value, stamp, result, reason := lookup[T](ctx, c, key, namespaces)
+	if result == Bypass {
+		recordBypass(kind, reason)
+	} else {
+		recordLookup(kind, result)
+	}
+	return value, stamp, result
+}
+
+func lookup[T any](ctx context.Context, c *Cache, key string, namespaces []string) (T, Stamp, Result, string) {
 	var zero T
 	if !c.Enabled() {
-		return zero, Stamp{}, false
+		return zero, Stamp{}, Bypass, BypassDisabled
 	}
 
 	keys := make([]string, 0, 1+len(namespaces))
@@ -181,45 +219,64 @@ func Get[T any](ctx context.Context, c *Cache, key string, namespaces []string) 
 		if !errors.Is(err, resilience.ErrUnavailable) {
 			c.logger.Warn("cache lookup failed, reading from the database", "key", key, "error", err)
 		}
-		return zero, Stamp{}, false
+		return zero, Stamp{}, Bypass, bypassReason(err)
 	}
 
 	if c.recover(ctx) {
-		return zero, Stamp{}, false
+		return zero, Stamp{}, Bypass, BypassRecovering
 	}
 
 	stamp := Stamp{versions: make([]int64, len(namespaces)), valid: true}
 	for i := range namespaces {
 		version, err := values[i+1].AsInt64()
 		if err != nil && !valkey.IsValkeyNil(err) {
-			return zero, Stamp{}, false
+			return zero, Stamp{}, Bypass, BypassError
 		}
 		stamp.versions[i] = version
 	}
 
 	raw, err := values[0].AsBytes()
 	if err != nil {
-		return zero, stamp, false
+		return zero, stamp, Miss, ""
 	}
 	var found entry[T]
 	if err := gob.NewDecoder(bytes.NewReader(raw)).Decode(&found); err != nil {
 		// Written by another version of the code: treat it as missing.
-		return zero, stamp, false
+		return zero, stamp, Miss, ""
 	}
 	if !sameVersions(found.Versions, stamp.versions) {
-		return zero, stamp, false
+		return zero, stamp, Stale, ""
 	}
 
-	return found.Value, stamp, true
+	return found.Value, stamp, Hit, ""
+}
+
+func bypassReason(err error) string {
+	switch {
+	case errors.Is(err, resilience.ErrUnavailable):
+		return BypassUnavailable
+	case errors.Is(err, resilience.ErrTimeout), errors.Is(err, context.DeadlineExceeded):
+		return BypassTimeout
+	case errors.Is(err, context.Canceled):
+		return BypassCanceled
+	default:
+		return BypassError
+	}
 }
 
 func Set[T any](ctx context.Context, c *Cache, key string, stamp Stamp, value T, ttl time.Duration) {
-	if !c.Enabled() || !stamp.valid || ttl <= 0 {
+	if !c.Enabled() || ttl <= 0 {
+		return
+	}
+	kind := kindOf(key)
+	if !stamp.valid {
+		writes.WithLabelValues(kind, "skipped").Inc()
 		return
 	}
 
 	var buf bytes.Buffer
 	if err := gob.NewEncoder(&buf).Encode(entry[T]{Versions: stamp.versions, Value: value}); err != nil {
+		writes.WithLabelValues(kind, "error").Inc()
 		c.logger.Error("failed to encode cache entry", "key", key, "error", err)
 		return
 	}
@@ -228,7 +285,13 @@ func Set[T any](ctx context.Context, c *Cache, key string, stamp Stamp, value T,
 		cmd := c.client.B().Set().Key(keyPrefix + key).Value(valkey.BinaryString(buf.Bytes())).Px(ttl).Build()
 		return c.client.Do(ctx, cmd).Error()
 	})
-	if err != nil && !errors.Is(err, resilience.ErrUnavailable) {
+	switch {
+	case err == nil:
+		writes.WithLabelValues(kind, "stored").Inc()
+	case errors.Is(err, resilience.ErrUnavailable):
+		writes.WithLabelValues(kind, "unavailable").Inc()
+	default:
+		writes.WithLabelValues(kind, "error").Inc()
 		c.logger.Warn("failed to store cache entry", "key", key, "error", err)
 	}
 }
@@ -237,29 +300,48 @@ func Remember[T any](
 	ctx context.Context, c *Cache, key string, namespaces []string, ttl time.Duration,
 	load func() (T, error),
 ) (T, error) {
+	kind := kindOf(key)
 	if !c.Enabled() {
-		return load()
+		recordBypass(kind, BypassDisabled)
+		return timedLoad(kind, load)
 	}
 
-	value, stamp, ok := Get[T](ctx, c, key, namespaces)
-	if ok {
+	value, stamp, result := Lookup[T](ctx, c, key, namespaces)
+	if result == Hit {
 		return value, nil
 	}
 
 	flight := key + "@" + stamp.String()
-	result, err, _ := c.group.Do(flight, func() (any, error) {
-		value, err := load()
+	ran := false
+	shared, err, _ := c.group.Do(flight, func() (any, error) {
+		ran = true
+		value, err := timedLoad(kind, load)
 		if err != nil {
 			return nil, err
 		}
 		Set(ctx, c, key, stamp, value, ttl)
 		return value, nil
 	})
+	if !ran {
+		loads.WithLabelValues(kind, "shared").Inc()
+	}
 	if err != nil {
 		var zero T
 		return zero, err
 	}
-	return result.(T), nil
+	return shared.(T), nil
+}
+
+func timedLoad[T any](kind string, load func() (T, error)) (T, error) {
+	started := time.Now()
+	value, err := load()
+	loadDuration.WithLabelValues(kind).Observe(time.Since(started).Seconds())
+	if err != nil {
+		loads.WithLabelValues(kind, "error").Inc()
+	} else {
+		loads.WithLabelValues(kind, "loaded").Inc()
+	}
+	return value, err
 }
 
 func (s Stamp) String() string {

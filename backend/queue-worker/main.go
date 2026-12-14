@@ -9,6 +9,7 @@ import (
 	"backend/shared/config"
 	"backend/shared/database"
 	"backend/shared/logging"
+	"backend/shared/metrics"
 	"backend/shared/queue"
 	"backend/shared/resilience"
 	"backend/shared/storage"
@@ -37,6 +38,8 @@ func main() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
+	metrics.Serve(ctx, serviceName, cfg.MetricsPort, logger)
 
 	db, err := database.Connect(ctx, cfg.DatabaseURL, logger, database.ServiceOptions)
 	if err != nil {

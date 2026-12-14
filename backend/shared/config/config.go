@@ -11,6 +11,7 @@ import (
 
 type Config struct {
 	Port             string
+	MetricsPort      string
 	DatabaseURL      string
 	DatabaseReadHost string
 	JWTSecret        string
@@ -58,6 +59,7 @@ func Load() (Config, error) {
 	var env envReader
 	cfg := Config{
 		Port:             env.get("PORT"),
+		MetricsPort:      env.get("METRICS_PORT"),
 		DatabaseURL:      env.get("DATABASE_URL"),
 		DatabaseReadHost: env.get("DATABASE_READ_HOST"),
 		JWTSecret:        env.get("JWT_SECRET"),
@@ -111,6 +113,9 @@ func Load() (Config, error) {
 
 	if cfg.Port == "" {
 		cfg.Port = "8080"
+	}
+	if cfg.MetricsPort == "" {
+		cfg.MetricsPort = "9464"
 	}
 	if cfg.WebAuthnRPID == "" {
 		cfg.WebAuthnRPID = "localhost"

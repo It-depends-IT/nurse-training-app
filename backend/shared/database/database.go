@@ -49,6 +49,7 @@ func Connect(ctx context.Context, url string, logger *slog.Logger, opts Options)
 
 	sqlDB := stdlib.OpenDB(*connConfig)
 	configurePool(sqlDB)
+	registerPool(sqlDB, "primary")
 
 	db, err := gorm.Open(postgres.New(postgres.Config{Conn: sqlDB}), &gorm.Config{
 		TranslateError:       true,

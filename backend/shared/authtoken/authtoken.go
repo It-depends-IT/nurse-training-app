@@ -271,8 +271,17 @@ func (m *Manager) loadSession(jti, userID uuid.UUID, claims Claims) (models.User
 	return user, nil
 }
 
+const (
+	sessionKind     = "session"
+	permissionsKind = "permissions"
+)
+
+func init() {
+	cache.InitKind(sessionKind, permissionsKind)
+}
+
 func sessionKey(jti uuid.UUID) string {
-	return "session:" + jti.String()
+	return sessionKind + ":" + jti.String()
 }
 
 func (m *Manager) ForgetSession(ctx context.Context, jti uuid.UUID) {
@@ -290,7 +299,7 @@ func IssuedBeforePasswordChange(claims Claims, user models.User) bool {
 }
 
 func (m *Manager) Permissions(ctx context.Context, user models.User) (rbac.Permissions, error) {
-	key := "permissions:" + user.UUID.String()
+	key := permissionsKind + ":" + user.UUID.String()
 	return cache.Remember(ctx, m.Cache, key, []string{cache.Users}, authCacheTTL, func() (rbac.Permissions, error) {
 		return rbac.Load(m.DB, user)
 	})

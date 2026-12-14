@@ -10,6 +10,7 @@ import (
 	"backend/shared/httpapi"
 	"backend/shared/httpserver"
 	"backend/shared/logging"
+	"backend/shared/metrics"
 	"backend/shared/queue"
 	"backend/shared/storage"
 	"context"
@@ -40,6 +41,8 @@ func main() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
+	metrics.Serve(ctx, serviceName, cfg.MetricsPort, logger)
 
 	dbOptions := database.ServiceOptions
 	dbOptions.ReadHost = cfg.DatabaseReadHost

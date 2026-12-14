@@ -56,6 +56,8 @@ func useReplica(ctx context.Context, db *gorm.DB, primary *sql.DB, primaryConfig
 	}
 
 	r.up.Store(r.check(ctx) == nil)
+	setReplicaUp(r.up.Load())
+	registerPool(r.db, "replica")
 	if r.up.Load() {
 		r.logger.Info("database replica connection established")
 	} else {
@@ -97,6 +99,7 @@ func (r *replica) monitor(ctx context.Context) {
 		if r.up.Swap(up) == up {
 			continue
 		}
+		setReplicaUp(up)
 		if up {
 			r.logger.Info("database replica available again, reading from it")
 		} else {

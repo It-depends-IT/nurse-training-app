@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/promauto"
 )
 
 const (
@@ -24,6 +26,20 @@ const (
 
 	planMetadataKey  = "httpapi.cache"
 	gatesMetadataKey = "httpapi.gates"
+
+	responseKind = "response"
+)
+
+var (
+	responseLookups = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "nta_response_cache_requests_total",
+		Help: "Requests to operations with a cached response, by operation and result: hit, miss, stale or bypass. Bypass reasons are in nta_cache_bypasses_total{kind=\"response\"}.",
+	}, []string{"operation", "result"})
+
+	responsesNotStored = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "nta_response_cache_not_stored_total",
+		Help: "Responses that missed the cache and were not stored either, by operation and reason: status (not 200) or too_large.",
+	}, []string{"operation", "reason"})
 )
 
 type ResponsePolicy struct {
@@ -41,6 +57,7 @@ func CacheResponses(group *huma.Group, c *cache.Cache, policy func(op *huma.Oper
 	if !c.Enabled() {
 		return
 	}
+	cache.InitKind(responseKind)
 
 	var schema string
 	var once sync.Once
@@ -61,8 +78,18 @@ func CacheResponses(group *huma.Group, c *cache.Cache, policy func(op *huma.Oper
 		if !ok {
 			return
 		}
+		initOperation(op.OperationID)
 		setMetadata(op, planMetadataKey, &responsePlan{cache: c, policy: p, schema: schemaVersion})
 	})
+}
+
+func initOperation(operation string) {
+	for _, result := range cache.Results() {
+		responseLookups.WithLabelValues(operation, string(result))
+	}
+	for _, reason := range []string{"status", "too_large"} {
+		responsesNotStored.WithLabelValues(operation, reason)
+	}
 }
 
 func countGate(group *huma.Group) {
@@ -109,8 +136,11 @@ type cachedResponse struct {
 }
 
 func (p *responsePlan) serve(ctx huma.Context, next func(huma.Context)) {
+	operation := ctx.Operation().OperationID
 	auth, ok := CurrentAuth(ctx.Context())
 	if !ok {
+		cache.RecordBypass(responseKind, cache.BypassAnonymous)
+		responseLookups.WithLabelValues(operation, string(cache.Bypass)).Inc()
 		next(ctx)
 		return
 	}
@@ -123,11 +153,12 @@ func (p *responsePlan) serve(ctx huma.Context, next func(huma.Context)) {
 
 	url := ctx.URL()
 	request := sha256.Sum256([]byte(url.Path + "?" + url.RawQuery + "\n" + ctx.Header("Accept")))
-	key := "response:" + p.schema() + ":" + ctx.Operation().OperationID + ":" +
+	key := responseKind + ":" + p.schema() + ":" + operation + ":" +
 		auth.User.UUID.String() + ":" + hex.EncodeToString(request[:16])
 
-	found, stamp, hit := cache.Get[cachedResponse](ctx.Context(), c, key, namespaces)
-	if hit {
+	found, stamp, result := cache.Lookup[cachedResponse](ctx.Context(), c, key, namespaces)
+	responseLookups.WithLabelValues(operation, string(result)).Inc()
+	if result == cache.Hit {
 		for _, header := range found.Headers {
 			ctx.AppendHeader(header[0], header[1])
 		}
@@ -137,11 +168,20 @@ func (p *responsePlan) serve(ctx huma.Context, next func(huma.Context)) {
 		return
 	}
 
-	ctx.SetHeader(cacheHeader, "MISS")
+	if result == cache.Bypass {
+		ctx.SetHeader(cacheHeader, "BYPASS")
+	} else {
+		ctx.SetHeader(cacheHeader, "MISS")
+	}
 	recorder := &responseRecorder{humaContext: ctx}
 	next(recorder)
 
-	if recorder.status == http.StatusOK && !recorder.tooLarge {
+	switch {
+	case recorder.status != http.StatusOK:
+		responsesNotStored.WithLabelValues(operation, "status").Inc()
+	case recorder.tooLarge:
+		responsesNotStored.WithLabelValues(operation, "too_large").Inc()
+	default:
 		cache.Set(ctx.Context(), c, key, stamp, cachedResponse{
 			Status:  recorder.status,
 			Headers: recorder.headers,

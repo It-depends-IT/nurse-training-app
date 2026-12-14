@@ -19,7 +19,14 @@ type Branding struct {
 	LogoURL *string
 }
 
-const brandingCacheTTL = 5 * time.Minute
+const (
+	brandingCacheTTL = 5 * time.Minute
+	brandingKind     = "branding"
+)
+
+func init() {
+	cache.InitKind(brandingKind)
+}
 
 type BrandingService struct {
 	Repo  *repositories.CompanyBrandingRepository
@@ -35,7 +42,7 @@ func NewBrandingService(repo *repositories.CompanyBrandingRepository, links Logo
 }
 
 func (s *BrandingService) GetBranding(companyId uuid.UUID) (*Branding, error) {
-	key := "branding:" + companyId.String()
+	key := brandingKind + ":" + companyId.String()
 	return cache.Remember(context.Background(), s.Cache, key, []string{cache.Org}, brandingCacheTTL, func() (*Branding, error) {
 		return s.loadBranding(companyId)
 	})
