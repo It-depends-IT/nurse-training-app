@@ -21,6 +21,7 @@ type Config struct {
 	TurnstileSecretKey string
 
 	RabbitMQURL string
+	ValkeyURL   string
 	SMTP        SMTPConfig
 	S3          S3Config
 	CDN         CDNConfig
@@ -66,6 +67,7 @@ func Load() (Config, error) {
 		TurnstileSecretKey: env.get("TURNSTILE_SECRET_KEY"),
 
 		RabbitMQURL: env.get("RABBITMQ_URL"),
+		ValkeyURL:   env.get("VALKEY_URL"),
 		SMTP: SMTPConfig{
 			Host:     env.get("SMTP_HOST"),
 			Username: env.get("SMTP_USERNAME"),

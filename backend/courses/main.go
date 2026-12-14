@@ -3,6 +3,7 @@ package main
 import (
 	"backend/courses/routes"
 	"backend/shared/authtoken"
+	"backend/shared/cache"
 	"backend/shared/config"
 	"backend/shared/database"
 	"backend/shared/health"
@@ -50,11 +51,19 @@ func main() {
 	defer database.Close(db)
 	logger.Info("database connection established")
 
+	shared, err := cache.New(cfg.ValkeyURL, logger)
+	if err != nil {
+		logger.Error("failed to configure cache", "error", err)
+		os.Exit(1)
+	}
+	defer shared.Close()
+
 	tokens, err := authtoken.NewManager(db, cfg.JWTSecret)
 	if err != nil {
 		logger.Error("failed to configure tokens", "error", err)
 		os.Exit(1)
 	}
+	tokens.Cache = shared
 
 	if cfg.RabbitMQURL == "" {
 		logger.Error("failed to load config", "error", "RABBITMQ_URL is not set")
@@ -78,7 +87,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	r := newRouter(db, tokens, publisher, files, logger)
+	r := newRouter(db, tokens, publisher, files, shared, logger)
 
 	if err := httpserver.Run(ctx, cfg.Port, r, logger); err != nil {
 		logger.Error("failed to start server", "error", err)
@@ -91,6 +100,7 @@ func newRouter(
 	tokens *authtoken.Manager,
 	publisher *queue.Publisher,
 	files *storage.Storage,
+	shared *cache.Cache,
 	logger *slog.Logger,
 ) *gin.Engine {
 	r := httpserver.NewRouter(logger)
@@ -101,6 +111,14 @@ func newRouter(
 	api := humagin.New(r, httpapi.Config("Courses API", "0.1.0", "Course content API for trainees", "/api/courses"))
 	courses := huma.NewGroup(api, "/api/courses")
 	httpapi.RequireAuth(courses, tokens)
+	httpapi.InvalidateOnWrite(courses, shared, func(ctx huma.Context) []string {
+		auth, ok := httpapi.CurrentAuth(ctx.Context())
+		if !ok {
+			return []string{cache.Activity}
+		}
+		return []string{cache.User(auth.User.UUID), cache.Activity}
+	})
+	httpapi.CacheResponses(courses, shared, responsePolicy)
 
 	routes.ModuleRoutes(courses, db)
 	routes.TheoryRoutes(courses, db)
@@ -110,4 +128,22 @@ func newRouter(
 	routes.CertificateRoutes(courses, db, publisher, files)
 
 	return r
+}
+
+var (
+	contentNamespaces  = []string{cache.Content, cache.Users, cache.Org}
+	progressNamespaces = []string{cache.Content, cache.Users, cache.Org, cache.Progress}
+)
+
+func responsePolicy(op *huma.Operation) (httpapi.ResponsePolicy, bool) {
+	if len(op.Tags) == 0 {
+		return httpapi.ResponsePolicy{}, false
+	}
+	switch op.Tags[0] {
+	case "Modules", "Theory", "Terms":
+		return httpapi.ResponsePolicy{Namespaces: contentNamespaces}, true
+	case "Cases", "Questions", "Certificates":
+		return httpapi.ResponsePolicy{Namespaces: progressNamespaces, PerUser: true}, true
+	}
+	return httpapi.ResponsePolicy{}, false
 }

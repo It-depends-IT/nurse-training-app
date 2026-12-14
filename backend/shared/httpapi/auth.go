@@ -22,6 +22,7 @@ type authKey struct{}
 //	huma.Register(protected, ...)
 func RequireAuth(group *huma.Group, tokens *authtoken.Manager) {
 	group.UseMiddleware(AuthMiddleware(group, tokens))
+	countGate(group)
 	group.UseSimpleModifier(func(op *huma.Operation) {
 		op.Security = []map[string][]string{{BearerSecurityScheme: {}}}
 		op.Errors = append(op.Errors, http.StatusUnauthorized)
@@ -37,10 +38,10 @@ func AuthMiddleware(api huma.API, tokens *authtoken.Manager) func(huma.Context, 
 			return
 		}
 
-		auth, err := tokens.Authenticate(token)
+		auth, err := tokens.Authenticate(ctx.Context(), token)
 		switch {
 		case err == nil:
-			next(huma.WithValue(ctx, authKey{}, auth))
+			passGate(huma.WithValue(ctx, authKey{}, auth), next)
 		case errors.Is(err, authtoken.ErrInvalidToken),
 			errors.Is(err, authtoken.ErrRevokedToken),
 			errors.Is(err, authtoken.ErrInactiveUser),

@@ -12,6 +12,7 @@ services:
         WEBAUTHN_RP_ORIGINS: ${WEBAUTHN_RP_ORIGINS:-https://localhost}
         TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-1x0000000000000000000000000000000AA}
         RABBITMQ_URL: amqp://${RABBITMQ_USER:-nurse}:${RABBITMQ_PASSWORD:-nurse}@rabbitmq:5672/
+        VALKEY_URL: redis://:${VALKEY_PASSWORD:-nurse}@valkey:6379/0
         S3_ENDPOINT: http://rustfs:9000
         S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:-https://localhost}
         S3_REGION: us-east-1
@@ -27,8 +28,11 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      valkey:
+        condition: service_healthy
     networks:
       - database
+      - cache
 
   auth:
     build:
@@ -48,6 +52,7 @@ services:
       - proxy
       - database
       - queue
+      - cache
 
   cms:
     build:
@@ -70,6 +75,7 @@ services:
       - database
       - queue
       - storage
+      - cache
 
   courses:
     build:
@@ -92,6 +98,7 @@ services:
       - database
       - queue
       - storage
+      - cache
 
   queue-worker:
     build:
@@ -119,6 +126,7 @@ services:
       - queue
       - storage
       - mail
+      - cache
 
   docs:
     build:
@@ -226,6 +234,32 @@ services:
     networks:
       - storage
 
+  valkey:
+    image: valkey/valkey:9.1.2-alpine
+    command:
+      - valkey-server
+      - --requirepass
+      - ${VALKEY_PASSWORD:-nurse}
+      - --maxmemory
+      - 128mb
+      - --maxmemory-policy
+      - volatile-lru
+      - --save
+      - ""
+      - --appendonly
+      - "no"
+    environment:
+      REDISCLI_AUTH: ${VALKEY_PASSWORD:-nurse}
+    ports:
+      - "${VALKEY_PORT:-6380}:6379"
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - cache
+
   mailpit:
     image: axllent/mailpit:v1.34.0
     ports:
@@ -246,3 +280,4 @@ networks:
   queue:
   storage:
   mail:
+  cache:

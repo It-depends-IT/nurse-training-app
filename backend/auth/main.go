@@ -5,6 +5,7 @@ import (
 	"backend/auth/routes"
 	"backend/auth/services"
 	"backend/shared/authtoken"
+	"backend/shared/cache"
 	"backend/shared/config"
 	"backend/shared/database"
 	"backend/shared/health"
@@ -57,11 +58,19 @@ func main() {
 	defer database.Close(db)
 	logger.Info("database connection established")
 
+	shared, err := cache.New(cfg.ValkeyURL, logger)
+	if err != nil {
+		logger.Error("failed to configure cache", "error", err)
+		os.Exit(1)
+	}
+	defer shared.Close()
+
 	tokens, err := authtoken.NewManager(db, cfg.JWTSecret)
 	if err != nil {
 		logger.Error("failed to configure tokens", "error", err)
 		os.Exit(1)
 	}
+	tokens.Cache = shared
 
 	if cfg.RabbitMQURL == "" {
 		logger.Error("failed to load config", "error", "RABBITMQ_URL is not set")
@@ -101,8 +110,9 @@ func main() {
 		os.Exit(1)
 	}
 	brandings := services.NewBrandingService(repositories.NewCompanyBrandingRepository(db), links)
+	brandings.Cache = shared
 
-	r := newRouter(db, tokens, webAuthn, publisher, verifier, brandings, logger)
+	r := newRouter(db, tokens, webAuthn, publisher, verifier, brandings, shared, logger)
 
 	if err := httpserver.Run(ctx, cfg.Port, r, logger); err != nil {
 		logger.Error("failed to start server", "error", err)
@@ -117,6 +127,7 @@ func newRouter(
 	publisher *queue.Publisher,
 	verifier *turnstile.Verifier,
 	brandings *services.BrandingService,
+	shared *cache.Cache,
 	logger *slog.Logger,
 ) *gin.Engine {
 	r := httpserver.NewRouter(logger)
@@ -127,6 +138,13 @@ func newRouter(
 	api := humagin.New(r, httpapi.Config("Auth API", "0.1.0", "Authentication API", "/api/auth"))
 	auth := huma.NewGroup(api, "/api/auth")
 	httpapi.TrackClient(auth)
+	httpapi.InvalidateOnWrite(auth, shared, func(ctx huma.Context) []string {
+		if writesWithoutUserChanges[ctx.Operation().OperationID] {
+			return nil
+		}
+		return []string{cache.Users}
+	})
+	httpapi.CacheResponses(auth, shared, responsePolicy)
 
 	human := huma.NewGroup(auth)
 	httpapi.RequireTurnstile(human, verifier)
@@ -140,4 +158,27 @@ func newRouter(
 	routes.EmailVerificationRoutes(human, db, publisher, webAuthn.Config.RPOrigins, logger)
 
 	return r
+}
+
+func responsePolicy(op *huma.Operation) (httpapi.ResponsePolicy, bool) {
+	switch op.OperationID {
+	case "Me":
+		return httpapi.ResponsePolicy{Namespaces: []string{cache.Users, cache.Org}}, true
+	case "GetPasskeys", "GetRoles", "GetRole", "GetUserRoles":
+		return httpapi.ResponsePolicy{Namespaces: []string{cache.Users}}, true
+	}
+	return httpapi.ResponsePolicy{}, false
+}
+
+var writesWithoutUserChanges = map[string]bool{
+	"Login":                    true,
+	"LoginTwoFactor":           true,
+	"BeginPasskeyLogin":        true,
+	"FinishPasskeyLogin":       true,
+	"Logout":                   true,
+	"DeleteSession":            true,
+	"ForgotPassword":           true,
+	"ResendEmailVerification":  true,
+	"SetupTwoFactor":           true,
+	"BeginPasskeyRegistration": true,
 }

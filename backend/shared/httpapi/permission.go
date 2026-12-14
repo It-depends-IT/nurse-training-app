@@ -16,7 +16,7 @@ func LoadPermissions(group *huma.Group, tokens *authtoken.Manager) {
 			return
 		}
 
-		permissions, err := tokens.Permissions(auth.User)
+		permissions, err := tokens.Permissions(ctx.Context(), auth.User)
 		if err != nil {
 			_ = huma.WriteErr(group, ctx, http.StatusInternalServerError, "internal server error")
 			return
@@ -56,8 +56,9 @@ func requireAuthorization(group *huma.Group, allowed func(huma.Context, authtoke
 			return
 		}
 
-		next(ctx)
+		passGate(ctx, next)
 	})
+	countGate(group)
 	group.UseSimpleModifier(func(op *huma.Operation) {
 		op.Errors = append(op.Errors, http.StatusForbidden)
 	})

@@ -1,6 +1,7 @@
 package repositories
 
 import (
+	"backend/shared/database"
 	"backend/shared/models"
 	"context"
 
@@ -23,6 +24,14 @@ func (repo *UserRepository) GetUser(id uuid.UUID) (models.User, error) {
 	var user models.User
 
 	err := repo.DB.First(&user, "uuid = ?", id).Error
+
+	return user, err
+}
+
+func (repo *UserRepository) GetUserWithSecrets(id uuid.UUID) (models.User, error) {
+	var user models.User
+
+	err := database.Primary(repo.DB).First(&user, "uuid = ?", id).Error
 
 	return user, err
 }

@@ -6,6 +6,7 @@ import (
 	"backend/shared/models"
 	"backend/shared/models/enums"
 	"backend/shared/util"
+	"context"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -57,6 +58,10 @@ func (s *PasskeyService) DeletePasskey(user models.User, id uuid.UUID) error {
 }
 
 func (s *PasskeyService) BeginRegistration(user models.User, pass, code string) (PasskeyCeremony[protocol.CredentialCreation], error) {
+	user, err := s.Users.GetUserWithSecrets(user.UUID)
+	if err != nil {
+		return PasskeyCeremony[protocol.CredentialCreation]{}, err
+	}
 	if !user.TOTPEnabled {
 		return PasskeyCeremony[protocol.CredentialCreation]{}, ErrPasskeyRequiresTOTP
 	}
@@ -229,7 +234,7 @@ func (s *PasskeyService) FinishLogin(token string, response []byte, client autht
 		return LoginResult{}, err
 	}
 
-	permissions, err := s.Tokens.Permissions(owner.user)
+	permissions, err := s.Tokens.Permissions(context.Background(), owner.user)
 	if err != nil {
 		return LoginResult{}, err
 	}

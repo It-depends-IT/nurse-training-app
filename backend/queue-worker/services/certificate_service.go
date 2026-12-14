@@ -3,6 +3,7 @@ package services
 import (
 	"backend/queue-worker/mailer"
 	"backend/queue-worker/repositories"
+	"backend/shared/cache"
 	"backend/shared/models"
 	"backend/shared/resilience"
 	"backend/shared/storage"
@@ -41,6 +42,7 @@ type CertificateService struct {
 	Repo    *repositories.CertificateRepository
 	Storage CertificateStorage
 	Mailer  CertificateMailer
+	Cache   *cache.Cache
 	db      *resilience.Guard
 }
 
@@ -154,6 +156,7 @@ func (s *CertificateService) storedPDF(ctx context.Context, certificate models.M
 	if err != nil {
 		return nil, fmt.Errorf("save certificate asset: %w", err)
 	}
+	s.Cache.Bump(ctx, cache.User(certificate.UserUUID), cache.Activity)
 
 	return pdf, nil
 }

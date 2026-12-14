@@ -5,6 +5,7 @@ import (
 	"backend/queue-worker/mailer"
 	"backend/queue-worker/repositories"
 	"backend/queue-worker/services"
+	"backend/shared/cache"
 	"backend/shared/config"
 	"backend/shared/database"
 	"backend/shared/logging"
@@ -45,6 +46,13 @@ func main() {
 	defer database.Close(db)
 	logger.Info("database connection established")
 
+	shared, err := cache.New(cfg.ValkeyURL, logger)
+	if err != nil {
+		logger.Error("failed to configure cache", "error", err)
+		os.Exit(1)
+	}
+	defer shared.Close()
+
 	mail, err := mailer.New(cfg.SMTP, logger)
 	if err != nil {
 		logger.Error("failed to configure mailer", "error", err)
@@ -68,6 +76,7 @@ func main() {
 
 	certificateRepo := repositories.NewCertificateRepository(db)
 	certificateService := services.NewCertificateService(certificateRepo, files, mail, databaseGuard)
+	certificateService.Cache = shared
 	certificateConsumer := consumers.NewCertificateConsumer(certificateService, logger)
 
 	passwordResetRepo := repositories.NewPasswordResetRepository(db)

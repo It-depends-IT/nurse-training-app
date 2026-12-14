@@ -183,7 +183,7 @@ func checkCanLogIn(user models.User) error {
 }
 
 func (s *AuthService) issueToken(user models.User, client authtoken.Client) (LoginResult, error) {
-	permissions, err := s.Tokens.Permissions(user)
+	permissions, err := s.Tokens.Permissions(context.Background(), user)
 	if err != nil {
 		return LoginResult{}, err
 	}
@@ -205,8 +205,8 @@ func (s *AuthService) Branding(user models.User) (*Branding, error) {
 	return s.Brandings.GetBranding(user.CompanyUUID)
 }
 
-func (s *AuthService) Logout(auth authtoken.Auth) error {
-	err := s.Tokens.Revoke(auth.Claims)
+func (s *AuthService) Logout(ctx context.Context, auth authtoken.Auth) error {
+	err := s.Tokens.Revoke(ctx, auth.Claims)
 	// A concurrent logout already revoked it.
 	if errors.Is(err, authtoken.ErrRevokedToken) {
 		return nil
@@ -236,6 +236,10 @@ func (s *AuthService) SetupTOTP(user models.User) (TOTPSetup, error) {
 }
 
 func (s *AuthService) EnableTOTP(user models.User, code string) error {
+	user, err := s.Users.GetUserWithSecrets(user.UUID)
+	if err != nil {
+		return err
+	}
 	if user.TOTPEnabled {
 		return ErrTOTPEnabled
 	}
@@ -250,6 +254,10 @@ func (s *AuthService) EnableTOTP(user models.User, code string) error {
 }
 
 func (s *AuthService) DisableTOTP(user models.User, code string) error {
+	user, err := s.Users.GetUserWithSecrets(user.UUID)
+	if err != nil {
+		return err
+	}
 	if !user.TOTPEnabled {
 		return ErrTOTPNotEnabled
 	}

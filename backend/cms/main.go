@@ -5,6 +5,7 @@ import (
 	"backend/cms/routes"
 	"backend/cms/services"
 	"backend/shared/authtoken"
+	"backend/shared/cache"
 	"backend/shared/config"
 	"backend/shared/database"
 	"backend/shared/health"
@@ -16,6 +17,7 @@ import (
 	"backend/shared/storage"
 	"context"
 	"log/slog"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
@@ -53,11 +55,19 @@ func main() {
 	defer database.Close(db)
 	logger.Info("database connection established")
 
+	shared, err := cache.New(cfg.ValkeyURL, logger)
+	if err != nil {
+		logger.Error("failed to configure cache", "error", err)
+		os.Exit(1)
+	}
+	defer shared.Close()
+
 	tokens, err := authtoken.NewManager(db, cfg.JWTSecret)
 	if err != nil {
 		logger.Error("failed to configure tokens", "error", err)
 		os.Exit(1)
 	}
+	tokens.Cache = shared
 
 	if cfg.RabbitMQURL == "" {
 		logger.Error("failed to load config", "error", "RABBITMQ_URL is not set")
@@ -91,7 +101,7 @@ func main() {
 	certificateRepo := repositories.NewCertificateRepository(db)
 	certificateService := services.NewCertificateService(certificateRepo, publisher)
 
-	r := newRouter(db, tokens, publisher, files, logger, certificateService, optionService)
+	r := newRouter(db, tokens, publisher, files, shared, logger, certificateService, optionService)
 
 	if err := httpserver.Run(ctx, cfg.Port, r, logger); err != nil {
 		logger.Error("failed to start server", "error", err)
@@ -99,7 +109,7 @@ func main() {
 	}
 }
 
-func newRouter(db *gorm.DB, tokens *authtoken.Manager, publisher *queue.Publisher, files *storage.CDN, logger *slog.Logger, certificates *services.CertificateService, optionService *services.OptionService) *gin.Engine {
+func newRouter(db *gorm.DB, tokens *authtoken.Manager, publisher *queue.Publisher, files *storage.CDN, shared *cache.Cache, logger *slog.Logger, certificates *services.CertificateService, optionService *services.OptionService) *gin.Engine {
 	r := httpserver.NewRouter(logger)
 	r.GET(health.Path, gin.WrapH(health.Handler(map[string]health.Check{
 		"database": func(ctx context.Context) error { return database.Ping(ctx, db) },
@@ -109,6 +119,8 @@ func newRouter(db *gorm.DB, tokens *authtoken.Manager, publisher *queue.Publishe
 	cms := huma.NewGroup(api, "/api/cms")
 	httpapi.RequireAuth(cms, tokens)
 	httpapi.LoadPermissions(cms, tokens)
+	httpapi.InvalidateOnWrite(cms, shared, changedNamespaces)
+	httpapi.CacheResponses(cms, shared, responsePolicy)
 
 	routes.UserRoutes(cms, db)
 	routes.TheoryRoutes(cms, db)
@@ -125,4 +137,63 @@ func newRouter(db *gorm.DB, tokens *authtoken.Manager, publisher *queue.Publishe
 	routes.UserDepartmentRoutes(cms, db)
 
 	return r
+}
+
+var (
+	writes = map[string][]string{
+		"Companies":           {cache.Org},
+		"Company departments": {cache.Org},
+		"Company brandings":   {cache.Org},
+		"Assets":              {cache.Org, cache.Content},
+		"Users":               {cache.Users},
+		"User departments":    {cache.Users},
+		"Modules":             {cache.Content, cache.Progress},
+		"Theories":            {cache.Content, cache.Progress},
+		"Cases":               {cache.Content, cache.Progress},
+		"Terms":               {cache.Content, cache.Progress},
+		"Questions":           {cache.Content, cache.Progress},
+		"Options":             {cache.Content, cache.Progress},
+		"User case progress":  {cache.Progress},
+	}
+
+	reads = map[string][]string{
+		"Companies":           {cache.Org},
+		"Company departments": {cache.Org},
+		"Company brandings":   {cache.Org},
+		"Assets":              {cache.Org},
+		"Users":               {cache.Org},
+		"User departments":    {cache.Org},
+		"Modules":             {cache.Content, cache.Org},
+		"Theories":            {cache.Content, cache.Org},
+		"Cases":               {cache.Content, cache.Org},
+		"Terms":               {cache.Content, cache.Org},
+		"Questions":           {cache.Content, cache.Org},
+		"Options":             {cache.Content, cache.Org},
+		"User case progress":  {cache.Progress, cache.Activity, cache.Content},
+	}
+)
+
+func changedNamespaces(ctx huma.Context) []string {
+	if ctx.Method() == http.MethodDelete {
+		return cache.Global
+	}
+	if namespaces, ok := writes[firstTag(ctx.Operation())]; ok {
+		return namespaces
+	}
+	return cache.Global
+}
+
+func responsePolicy(op *huma.Operation) (httpapi.ResponsePolicy, bool) {
+	namespaces, ok := reads[firstTag(op)]
+	if !ok {
+		return httpapi.ResponsePolicy{}, false
+	}
+	return httpapi.ResponsePolicy{Namespaces: append([]string{cache.Users}, namespaces...)}, true
+}
+
+func firstTag(op *huma.Operation) string {
+	if len(op.Tags) == 0 {
+		return ""
+	}
+	return op.Tags[0]
 }

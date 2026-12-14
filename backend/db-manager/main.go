@@ -1,6 +1,7 @@
 package main
 
 import (
+	"backend/shared/cache"
 	"backend/shared/config"
 	"backend/shared/database"
 	"backend/shared/logging"
@@ -44,15 +45,25 @@ func main() {
 
 	logger.Info("migration completed")
 
-	if !seedEnabled(logger) {
-		return
+	if seedEnabled(logger) {
+		if err := seed(db.WithContext(ctx), logger); err != nil {
+			logger.Error("seeding failed", "error", err)
+			database.Close(db)
+			os.Exit(1)
+		}
 	}
 
-	if err := seed(db.WithContext(ctx), logger); err != nil {
-		logger.Error("seeding failed", "error", err)
-		database.Close(db)
-		os.Exit(1)
+	invalidateCache(ctx, cfg.ValkeyURL, logger)
+}
+
+func invalidateCache(ctx context.Context, url string, logger *slog.Logger) {
+	shared, err := cache.New(url, logger)
+	if err != nil {
+		logger.Warn("failed to configure cache, cached data is used until it expires", "error", err)
+		return
 	}
+	defer shared.Close()
+	shared.Bump(ctx, cache.Global...)
 }
 
 func seedEnabled(logger *slog.Logger) bool {

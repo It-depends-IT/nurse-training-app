@@ -2,7 +2,10 @@ package services
 
 import (
 	"backend/auth/repositories"
+	"backend/shared/cache"
 	"backend/shared/models"
+	"context"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -16,9 +19,12 @@ type Branding struct {
 	LogoURL *string
 }
 
+const brandingCacheTTL = 5 * time.Minute
+
 type BrandingService struct {
 	Repo  *repositories.CompanyBrandingRepository
 	Links LogoLinks
+	Cache *cache.Cache
 }
 
 func NewBrandingService(repo *repositories.CompanyBrandingRepository, links LogoLinks) *BrandingService {
@@ -29,6 +35,13 @@ func NewBrandingService(repo *repositories.CompanyBrandingRepository, links Logo
 }
 
 func (s *BrandingService) GetBranding(companyId uuid.UUID) (*Branding, error) {
+	key := "branding:" + companyId.String()
+	return cache.Remember(context.Background(), s.Cache, key, []string{cache.Org}, brandingCacheTTL, func() (*Branding, error) {
+		return s.loadBranding(companyId)
+	})
+}
+
+func (s *BrandingService) loadBranding(companyId uuid.UUID) (*Branding, error) {
 	branding, err := s.Repo.GetCompanyBranding(companyId)
 	if err != nil || branding == nil {
 		return nil, err

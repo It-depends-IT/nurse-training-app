@@ -67,7 +67,7 @@ func loginResponse(result services.LoginResult) dto.LoginResponse {
 }
 
 func (ctrl *AuthController) Logout(ctx context.Context, _ *struct{}) (*struct{}, error) {
-	if err := ctrl.Service.Logout(currentAuth(ctx)); err != nil {
+	if err := ctrl.Service.Logout(ctx, currentAuth(ctx)); err != nil {
 		return nil, authError(err)
 	}
 
