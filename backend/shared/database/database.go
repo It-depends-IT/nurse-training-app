@@ -3,6 +3,8 @@ package database
 import (
 	"backend/shared/resilience"
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strconv"
@@ -21,6 +23,7 @@ type Options struct {
 	IdleInTransactionTimeout time.Duration
 	ConnectTimeout           time.Duration
 	StartupTimeout           time.Duration
+	ReadHost                 string
 }
 
 var ServiceOptions = Options{
@@ -45,10 +48,7 @@ func Connect(ctx context.Context, url string, logger *slog.Logger, opts Options)
 	applyOptions(connConfig, opts)
 
 	sqlDB := stdlib.OpenDB(*connConfig)
-	sqlDB.SetMaxOpenConns(10)
-	sqlDB.SetMaxIdleConns(5)
-	sqlDB.SetConnMaxLifetime(time.Hour)
-	sqlDB.SetConnMaxIdleTime(5 * time.Minute)
+	configurePool(sqlDB)
 
 	db, err := gorm.Open(postgres.New(postgres.Config{Conn: sqlDB}), &gorm.Config{
 		TranslateError:       true,
@@ -75,7 +75,21 @@ func Connect(ctx context.Context, url string, logger *slog.Logger, opts Options)
 		return nil, err
 	}
 
+	if opts.ReadHost != "" {
+		if err := useReplica(ctx, db, sqlDB, connConfig, opts.ReadHost, logger); err != nil {
+			_ = sqlDB.Close()
+			return nil, fmt.Errorf("configure read replica: %w", err)
+		}
+	}
+
 	return db, nil
+}
+
+func configurePool(sqlDB *sql.DB) {
+	sqlDB.SetMaxOpenConns(10)
+	sqlDB.SetMaxIdleConns(5)
+	sqlDB.SetConnMaxLifetime(time.Hour)
+	sqlDB.SetConnMaxIdleTime(5 * time.Minute)
 }
 
 func applyOptions(config *pgx.ConnConfig, opts Options) {
@@ -97,11 +111,15 @@ func applyOptions(config *pgx.ConnConfig, opts Options) {
 }
 
 func Close(db *gorm.DB) error {
+	var replicaErr error
+	if r, ok := db.Config.Plugins[replicaPluginName].(*replica); ok {
+		replicaErr = r.close()
+	}
 	sqlDB, err := db.DB()
 	if err != nil {
-		return err
+		return errors.Join(replicaErr, err)
 	}
-	return sqlDB.Close()
+	return errors.Join(replicaErr, sqlDB.Close())
 }
 
 func Ping(ctx context.Context, db *gorm.DB) error {

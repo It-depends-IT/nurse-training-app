@@ -10,9 +10,10 @@ import (
 )
 
 type Config struct {
-	Port        string
-	DatabaseURL string
-	JWTSecret   string
+	Port             string
+	DatabaseURL      string
+	DatabaseReadHost string
+	JWTSecret        string
 
 	WebAuthnRPID    string
 	WebAuthnOrigins []string
@@ -55,9 +56,10 @@ func Load() (Config, error) {
 
 	var env envReader
 	cfg := Config{
-		Port:        env.get("PORT"),
-		DatabaseURL: env.get("DATABASE_URL"),
-		JWTSecret:   env.get("JWT_SECRET"),
+		Port:             env.get("PORT"),
+		DatabaseURL:      env.get("DATABASE_URL"),
+		DatabaseReadHost: env.get("DATABASE_READ_HOST"),
+		JWTSecret:        env.get("JWT_SECRET"),
 
 		WebAuthnRPID: env.get("WEBAUTHN_RP_ID"),
 

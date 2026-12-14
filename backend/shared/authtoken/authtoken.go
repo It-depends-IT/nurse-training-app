@@ -1,6 +1,7 @@
 package authtoken
 
 import (
+	"backend/shared/database"
 	"backend/shared/models"
 	"backend/shared/models/enums"
 	"backend/shared/rbac"
@@ -165,7 +166,7 @@ func (m *Manager) Verify(token string) (Claims, error) {
 	}
 
 	var active int64
-	if err := m.DB.Model(&models.Token{}).
+	if err := database.Primary(m.DB).Model(&models.Token{}).
 		Where("uuid = ?", jti).
 		Where("revoked_at IS NULL").
 		Count(&active).Error; err != nil {
