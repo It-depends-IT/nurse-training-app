@@ -231,7 +231,7 @@ func (m *Manager) Authenticate(ctx context.Context, token string) (Auth, error) 
 	}
 
 	ttl := min(authCacheTTL, time.Until(claims.ExpiresAt.Time))
-	user, err := cache.Remember(ctx, m.Cache, sessionKey(jti), []string{cache.Users}, ttl, func() (models.User, error) {
+	user, err := cache.Remember(ctx, m.Cache, sessionKey(jti), accountNamespaces(userID), ttl, func() (models.User, error) {
 		return m.loadSession(jti, userID, claims)
 	})
 	if err != nil {
@@ -280,6 +280,10 @@ func init() {
 	cache.InitKind(sessionKind, permissionsKind)
 }
 
+func accountNamespaces(userID uuid.UUID) []string {
+	return []string{cache.User(userID), cache.Accounts}
+}
+
 func sessionKey(jti uuid.UUID) string {
 	return sessionKind + ":" + jti.String()
 }
@@ -300,7 +304,7 @@ func IssuedBeforePasswordChange(claims Claims, user models.User) bool {
 
 func (m *Manager) Permissions(ctx context.Context, user models.User) (rbac.Permissions, error) {
 	key := permissionsKind + ":" + user.UUID.String()
-	return cache.Remember(ctx, m.Cache, key, []string{cache.Users}, authCacheTTL, func() (rbac.Permissions, error) {
+	return cache.Remember(ctx, m.Cache, key, accountNamespaces(user.UUID), authCacheTTL, func() (rbac.Permissions, error) {
 		return rbac.Load(m.DB, user)
 	})
 }

@@ -8,8 +8,10 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -21,15 +23,46 @@ import (
 const (
 	Org      = "org"
 	Users    = "users"
+	Accounts = "accounts"
 	Content  = "content"
 	Progress = "progress"
 	Activity = "activity"
 )
 
-var Global = []string{Org, Users, Content, Progress, Activity}
+var Global = []string{Org, Users, Accounts, Content, Progress, Activity}
 
 func User(id uuid.UUID) string {
 	return "user:" + id.String()
+}
+
+type changesKey struct{}
+
+type changes struct {
+	mu         sync.Mutex
+	namespaces []string
+}
+
+func TrackChanges(ctx context.Context) (context.Context, func() []string) {
+	tracked := &changes{}
+	return context.WithValue(ctx, changesKey{}, tracked), func() []string {
+		tracked.mu.Lock()
+		defer tracked.mu.Unlock()
+		return slices.Clone(tracked.namespaces)
+	}
+}
+
+func Changed(ctx context.Context, namespaces ...string) {
+	tracked, ok := ctx.Value(changesKey{}).(*changes)
+	if !ok {
+		return
+	}
+	tracked.mu.Lock()
+	defer tracked.mu.Unlock()
+	for _, ns := range namespaces {
+		if !slices.Contains(tracked.namespaces, ns) {
+			tracked.namespaces = append(tracked.namespaces, ns)
+		}
+	}
 }
 
 const (

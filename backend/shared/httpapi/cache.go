@@ -250,15 +250,18 @@ func InvalidateOnWrite(group *huma.Group, c *cache.Cache, namespaces func(ctx hu
 	}
 
 	group.UseMiddleware(func(ctx huma.Context, next func(huma.Context)) {
-		next(ctx)
-
 		switch ctx.Method() {
 		case http.MethodGet, http.MethodHead, http.MethodOptions:
+			next(ctx)
 			return
 		}
+
+		tracked, changed := cache.TrackChanges(ctx.Context())
+		next(huma.WithContext(ctx, tracked))
+
 		if status := ctx.Status(); status == 0 || status >= http.StatusBadRequest {
 			return
 		}
-		c.Bump(ctx.Context(), namespaces(ctx)...)
+		c.Bump(ctx.Context(), append(namespaces(ctx), changed()...)...)
 	})
 }

@@ -21,12 +21,14 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"slices"
 	"syscall"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humagin"
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
@@ -120,9 +122,9 @@ func newRouter(db *gorm.DB, tokens *authtoken.Manager, publisher *queue.Publishe
 
 	api := humagin.New(r, httpapi.Config("CMS API", "0.1.0", "Content management API", "/api/cms"))
 	cms := huma.NewGroup(api, "/api/cms")
+	httpapi.InvalidateOnWrite(cms, shared, changedNamespaces)
 	httpapi.RequireAuth(cms, tokens)
 	httpapi.LoadPermissions(cms, tokens)
-	httpapi.InvalidateOnWrite(cms, shared, changedNamespaces)
 	httpapi.CacheResponses(cms, shared, responsePolicy)
 
 	routes.UserRoutes(cms, db)
@@ -164,26 +166,48 @@ var (
 		"Company departments": {cache.Org},
 		"Company brandings":   {cache.Org},
 		"Assets":              {cache.Org},
-		"Users":               {cache.Org},
-		"User departments":    {cache.Org},
+		"Users":               {cache.Users, cache.Org},
+		"User departments":    {cache.Users, cache.Org},
 		"Modules":             {cache.Content, cache.Org},
 		"Theories":            {cache.Content, cache.Org},
 		"Cases":               {cache.Content, cache.Org},
 		"Terms":               {cache.Content, cache.Org},
 		"Questions":           {cache.Content, cache.Org},
 		"Options":             {cache.Content, cache.Org},
-		"User case progress":  {cache.Progress, cache.Activity, cache.Content},
+		"User case progress":  {cache.Users, cache.Progress, cache.Activity, cache.Content},
 	}
+
+	accountDeletes = map[string]bool{
+		"Companies": true,
+		"Users":     true,
+	}
+	contentDeletes = slices.DeleteFunc(slices.Clone(cache.Global), func(ns string) bool {
+		return ns == cache.Accounts
+	})
 )
 
 func changedNamespaces(ctx huma.Context) []string {
-	if ctx.Method() == http.MethodDelete {
+	tag := firstTag(ctx.Operation())
+	namespaces, known := writes[tag]
+	switch {
+	case !known || ctx.Method() == http.MethodDelete && accountDeletes[tag]:
 		return cache.Global
+	case ctx.Method() == http.MethodDelete:
+		namespaces = contentDeletes
 	}
-	if namespaces, ok := writes[firstTag(ctx.Operation())]; ok {
-		return namespaces
+	if id, ok := changedUser(ctx, tag); ok {
+		namespaces = append(slices.Clip(namespaces), cache.User(id))
 	}
-	return cache.Global
+	return namespaces
+}
+
+func changedUser(ctx huma.Context, tag string) (uuid.UUID, bool) {
+	param := "userId"
+	if tag == "Users" {
+		param = "id"
+	}
+	id, err := uuid.Parse(ctx.Param(param))
+	return id, err == nil
 }
 
 func responsePolicy(op *huma.Operation) (httpapi.ResponsePolicy, bool) {
@@ -191,7 +215,7 @@ func responsePolicy(op *huma.Operation) (httpapi.ResponsePolicy, bool) {
 	if !ok {
 		return httpapi.ResponsePolicy{}, false
 	}
-	return httpapi.ResponsePolicy{Namespaces: append([]string{cache.Users}, namespaces...)}, true
+	return httpapi.ResponsePolicy{Namespaces: append([]string{cache.Accounts}, namespaces...), PerUser: true}, true
 }
 
 func firstTag(op *huma.Operation) string {

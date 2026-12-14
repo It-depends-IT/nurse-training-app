@@ -3,6 +3,7 @@ package controllers
 import (
 	"backend/cms/dto"
 	"backend/cms/services"
+	"backend/shared/cache"
 	"backend/shared/models"
 	"context"
 
@@ -44,6 +45,7 @@ func (ctrl *UserDepartmentController) PostUserDepartment(ctx context.Context, in
 	if err != nil {
 		return nil, dbError(err, "user department")
 	}
+	cache.Changed(ctx, cache.User(createdDepartment.UserUUID))
 
 	return output(createdDepartment), nil
 }

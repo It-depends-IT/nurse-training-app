@@ -2,6 +2,7 @@ package services
 
 import (
 	"backend/auth/repositories"
+	"backend/shared/cache"
 	"backend/shared/models"
 	"backend/shared/models/enums"
 	"backend/shared/queue"
@@ -143,5 +144,6 @@ func (s *EmailVerificationService) VerifyEmail(ctx context.Context, token, passw
 		return fmt.Errorf("verify email: %w", err)
 	}
 
+	cache.Changed(ctx, cache.User(verification.UserUUID))
 	return nil
 }

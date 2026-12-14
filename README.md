@@ -28,7 +28,11 @@ is enough).
 Every GET response of auth (`/me`, passkeys, roles), cms and courses is cached in
 Valkey per user, and so are checked sessions and permissions. Cached data is never
 updated: writes bump the version of the data they change, and stale entries are
-skipped (`backend/shared/cache`). Responses carry `X-Cache: HIT`, `MISS` or `BYPASS`
+skipped (`backend/shared/cache`). A change to one user (their profile, departments,
+password, progress) bumps only `user:<id>`, which their session, permissions and
+responses depend on; the shared namespaces (`org`, `users`, `accounts`, `content`,
+`progress`, `activity`) are for data many users see. Sessions and permissions also
+depend on `accounts` (role definitions, company and user deletes), never on `users`. Responses carry `X-Cache: HIT`, `MISS` or `BYPASS`
 (Valkey is off, down or slow, so the response came from the database and was not stored). Writes
 that bypass the services must bump the versions themselves: `db-manager` does after
 migrating and seeding; for anything else, run `valkey-cli -p 6380 -a nurse FLUSHALL`.

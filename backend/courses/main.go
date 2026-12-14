@@ -113,14 +113,10 @@ func newRouter(
 
 	api := humagin.New(r, httpapi.Config("Courses API", "0.1.0", "Course content API for trainees", "/api/courses"))
 	courses := huma.NewGroup(api, "/api/courses")
-	httpapi.RequireAuth(courses, tokens)
-	httpapi.InvalidateOnWrite(courses, shared, func(ctx huma.Context) []string {
-		auth, ok := httpapi.CurrentAuth(ctx.Context())
-		if !ok {
-			return []string{cache.Activity}
-		}
-		return []string{cache.User(auth.User.UUID), cache.Activity}
+	httpapi.InvalidateOnWrite(courses, shared, func(huma.Context) []string {
+		return []string{cache.Activity}
 	})
+	httpapi.RequireAuth(courses, tokens)
 	httpapi.CacheResponses(courses, shared, responsePolicy)
 
 	routes.ModuleRoutes(courses, db)
@@ -134,8 +130,8 @@ func newRouter(
 }
 
 var (
-	contentNamespaces  = []string{cache.Content, cache.Users, cache.Org}
-	progressNamespaces = []string{cache.Content, cache.Users, cache.Org, cache.Progress}
+	contentNamespaces  = []string{cache.Content, cache.Org}
+	progressNamespaces = []string{cache.Content, cache.Org, cache.Progress}
 )
 
 func responsePolicy(op *huma.Operation) (httpapi.ResponsePolicy, bool) {
@@ -144,7 +140,7 @@ func responsePolicy(op *huma.Operation) (httpapi.ResponsePolicy, bool) {
 	}
 	switch op.Tags[0] {
 	case "Modules", "Theory", "Terms":
-		return httpapi.ResponsePolicy{Namespaces: contentNamespaces}, true
+		return httpapi.ResponsePolicy{Namespaces: contentNamespaces, PerUser: true}, true
 	case "Cases", "Questions", "Certificates":
 		return httpapi.ResponsePolicy{Namespaces: progressNamespaces, PerUser: true}, true
 	}

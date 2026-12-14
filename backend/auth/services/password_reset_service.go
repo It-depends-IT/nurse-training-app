@@ -2,6 +2,7 @@ package services
 
 import (
 	"backend/auth/repositories"
+	"backend/shared/cache"
 	"backend/shared/models"
 	"backend/shared/models/enums"
 	"backend/shared/queue"
@@ -145,5 +146,6 @@ func (s *PasswordResetService) ResetPassword(ctx context.Context, token, newPass
 		return fmt.Errorf("reset password: %w", err)
 	}
 
+	cache.Changed(ctx, cache.User(reset.UserUUID))
 	return nil
 }

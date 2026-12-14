@@ -27,6 +27,7 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humagin"
 	"github.com/gin-gonic/gin"
 	"github.com/go-webauthn/webauthn/webauthn"
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
@@ -141,12 +142,7 @@ func newRouter(
 	api := humagin.New(r, httpapi.Config("Auth API", "0.1.0", "Authentication API", "/api/auth"))
 	auth := huma.NewGroup(api, "/api/auth")
 	httpapi.TrackClient(auth)
-	httpapi.InvalidateOnWrite(auth, shared, func(ctx huma.Context) []string {
-		if writesWithoutUserChanges[ctx.Operation().OperationID] {
-			return nil
-		}
-		return []string{cache.Users}
-	})
+	httpapi.InvalidateOnWrite(auth, shared, changedNamespaces)
 	httpapi.CacheResponses(auth, shared, responsePolicy)
 
 	human := huma.NewGroup(auth)
@@ -166,11 +162,35 @@ func newRouter(
 func responsePolicy(op *huma.Operation) (httpapi.ResponsePolicy, bool) {
 	switch op.OperationID {
 	case "Me":
-		return httpapi.ResponsePolicy{Namespaces: []string{cache.Users, cache.Org}}, true
-	case "GetPasskeys", "GetRoles", "GetRole", "GetUserRoles":
-		return httpapi.ResponsePolicy{Namespaces: []string{cache.Users}}, true
+		return httpapi.ResponsePolicy{Namespaces: []string{cache.Org, cache.Accounts}, PerUser: true}, true
+	case "GetPasskeys", "GetRoles", "GetRole":
+		return httpapi.ResponsePolicy{Namespaces: []string{cache.Accounts}, PerUser: true}, true
+	case "GetUserRoles":
+		return httpapi.ResponsePolicy{Namespaces: []string{cache.Accounts, cache.Users}, PerUser: true}, true
 	}
 	return httpapi.ResponsePolicy{}, false
+}
+
+func changedNamespaces(ctx huma.Context) []string {
+	operation := ctx.Operation().OperationID
+	switch {
+	case roleWrites[operation]:
+		return []string{cache.Accounts}
+	case writesWithoutUserChanges[operation]:
+		return nil
+	}
+
+	namespaces := []string{cache.Users}
+	if id, err := uuid.Parse(ctx.Param("userId")); err == nil {
+		namespaces = append(namespaces, cache.User(id))
+	}
+	return namespaces
+}
+
+var roleWrites = map[string]bool{
+	"PostRole":   true,
+	"UpdateRole": true,
+	"DeleteRole": true,
 }
 
 var writesWithoutUserChanges = map[string]bool{
