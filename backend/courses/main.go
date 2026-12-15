@@ -45,6 +45,7 @@ func main() {
 	metrics.Serve(ctx, serviceName, cfg.MetricsPort, logger)
 
 	dbOptions := database.ServiceOptions
+	dbOptions.Host = cfg.DatabaseHost
 	dbOptions.ReadHost = cfg.DatabaseReadHost
 	db, err := database.Connect(ctx, cfg.DatabaseURL, logger, dbOptions)
 	if err != nil {

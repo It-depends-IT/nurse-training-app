@@ -13,6 +13,7 @@ type Config struct {
 	Port             string
 	MetricsPort      string
 	DatabaseURL      string
+	DatabaseHost     string
 	DatabaseReadHost string
 	JWTSecret        string
 
@@ -61,6 +62,7 @@ func Load() (Config, error) {
 		Port:             env.get("PORT"),
 		MetricsPort:      env.get("METRICS_PORT"),
 		DatabaseURL:      env.get("DATABASE_URL"),
+		DatabaseHost:     env.get("DATABASE_HOST"),
 		DatabaseReadHost: env.get("DATABASE_READ_HOST"),
 		JWTSecret:        env.get("JWT_SECRET"),
 

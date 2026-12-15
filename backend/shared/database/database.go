@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strconv"
 	"time"
 
@@ -23,6 +24,7 @@ type Options struct {
 	IdleInTransactionTimeout time.Duration
 	ConnectTimeout           time.Duration
 	StartupTimeout           time.Duration
+	Host                     string
 	ReadHost                 string
 }
 
@@ -46,6 +48,9 @@ func Connect(ctx context.Context, url string, logger *slog.Logger, opts Options)
 		return nil, fmt.Errorf("parse database url: %w", err)
 	}
 	applyOptions(connConfig, opts)
+	if opts.Host != "" {
+		connConfig = withHost(connConfig, opts.Host)
+	}
 
 	sqlDB := stdlib.OpenDB(*connConfig)
 	configurePool(sqlDB)
@@ -100,17 +105,40 @@ func applyOptions(config *pgx.ConnConfig, opts Options) {
 		config.ConnectTimeout = opts.ConnectTimeout
 	}
 
-	params := map[string]time.Duration{
-		"statement_timeout":                   opts.StatementTimeout,
-		"lock_timeout":                        opts.LockTimeout,
-		"idle_in_transaction_session_timeout": opts.IdleInTransactionTimeout,
-	}
-	for name, value := range params {
-		if _, set := config.RuntimeParams[name]; set || value <= 0 {
+	for name, value := range timeoutParams(opts) {
+		if _, set := config.RuntimeParams[name]; set {
 			continue
 		}
-		config.RuntimeParams[name] = strconv.FormatInt(value.Milliseconds(), 10)
+		config.RuntimeParams[name] = value
 	}
+}
+
+func timeoutParams(opts Options) map[string]string {
+	return map[string]string{
+		"statement_timeout":                   milliseconds(opts.StatementTimeout),
+		"lock_timeout":                        milliseconds(opts.LockTimeout),
+		"idle_in_transaction_session_timeout": milliseconds(opts.IdleInTransactionTimeout),
+	}
+}
+
+func milliseconds(d time.Duration) string {
+	return strconv.FormatInt(max(d.Milliseconds(), 0), 10)
+}
+
+func SetRoleDefaults(ctx context.Context, db *gorm.DB, opts Options) error {
+	params := timeoutParams(opts)
+	names := make([]string, 0, len(params))
+	for name := range params {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	for _, name := range names {
+		query := fmt.Sprintf("ALTER ROLE CURRENT_USER SET %s = %s", name, params[name])
+		if err := db.WithContext(ctx).Exec(query).Error; err != nil {
+			return fmt.Errorf("set %s: %w", name, err)
+		}
+	}
+	return nil
 }
 
 func Close(db *gorm.DB) error {

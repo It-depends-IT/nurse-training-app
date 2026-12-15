@@ -45,6 +45,12 @@ func main() {
 
 	logger.Info("migration completed")
 
+	if err := database.SetRoleDefaults(ctx, db, database.ServiceOptions); err != nil {
+		logger.Error("failed to set role defaults", "error", err)
+		database.Close(db)
+		os.Exit(1)
+	}
+
 	if seedEnabled(logger) {
 		if err := seed(db.WithContext(ctx), logger); err != nil {
 			logger.Error("seeding failed", "error", err)

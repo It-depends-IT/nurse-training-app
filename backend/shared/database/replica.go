@@ -34,7 +34,7 @@ func (r *replica) Initialize(*gorm.DB) error { return nil }
 
 func useReplica(ctx context.Context, db *gorm.DB, primary *sql.DB, primaryConfig *pgx.ConnConfig, host string, logger *slog.Logger) error {
 	r := &replica{
-		db:     stdlib.OpenDB(*replicaConfig(primaryConfig, host)),
+		db:     stdlib.OpenDB(*withHost(primaryConfig, host)),
 		done:   make(chan struct{}),
 		logger: logger.With("replica", host),
 	}
@@ -120,8 +120,8 @@ func (r *replica) close() error {
 	return r.db.Close()
 }
 
-func replicaConfig(primary *pgx.ConnConfig, host string) *pgx.ConnConfig {
-	config := primary.Copy()
+func withHost(base *pgx.ConnConfig, host string) *pgx.ConnConfig {
+	config := base.Copy()
 	config.Host = host
 	if config.TLSConfig != nil && config.TLSConfig.ServerName != "" {
 		config.TLSConfig.ServerName = host
