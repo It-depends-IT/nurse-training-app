@@ -2,6 +2,7 @@ package integration
 
 import (
 	"backend/integration/harness"
+	"context"
 	"fmt"
 	"net/http"
 	"os/exec"
@@ -64,7 +65,9 @@ func waitHealthy(t *testing.T, env *harness.Env) {
 				return fmt.Errorf("%s/healthz: %d", base, res.StatusCode)
 			}
 		}
-		return nil
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		return env.DB.Ping(ctx)
 	})
 }
 

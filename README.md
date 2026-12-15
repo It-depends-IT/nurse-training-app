@@ -66,8 +66,8 @@ outage shows up in `rate()` and `increase()`.
 
 ## Integration tests
 
-`backend/integration/run.sh` builds the production images, starts the whole stack in a
-separate compose project and runs black-box tests against every service. It runs next to
+`backend/integration/run.sh` builds the production images (in a pull request, CI tests the
+images the pipeline built instead), starts the whole stack in a separate compose project and runs black-box tests against every service. It runs next to
 the development stack without touching its data, and needs internet access for Turnstile.
 See [backend/integration/README.md](backend/integration/README.md).
 

@@ -8,10 +8,12 @@ x-test-env: &test-env
 
 services:
   db-manager:
+    image: nta-integration-db-manager:${NTA_IT_IMAGE_TAG:-local}
     environment:
       SEED_DATABASE: "true"
 
   auth:
+    image: nta-integration-auth:${NTA_IT_IMAGE_TAG:-local}
     build:
       dockerfile: auth/Dockerfile
     volumes: !reset []
@@ -21,6 +23,7 @@ services:
       - "19461:9464"
 
   auth-turnstile-reject:
+    image: nta-integration-auth:${NTA_IT_IMAGE_TAG:-local}
     build:
       context: ./backend
       dockerfile: auth/Dockerfile
@@ -41,6 +44,7 @@ services:
       - queue
 
   auth-turnstile-offline:
+    image: nta-integration-auth:${NTA_IT_IMAGE_TAG:-local}
     build:
       context: ./backend
       dockerfile: auth/Dockerfile
@@ -62,6 +66,7 @@ services:
       - queue
 
   cms:
+    image: nta-integration-cms:${NTA_IT_IMAGE_TAG:-local}
     build:
       dockerfile: cms/Dockerfile
     volumes: !reset []
@@ -71,6 +76,7 @@ services:
       - "19462:9464"
 
   courses:
+    image: nta-integration-courses:${NTA_IT_IMAGE_TAG:-local}
     build:
       dockerfile: courses/Dockerfile
     volumes: !reset []
@@ -80,6 +86,7 @@ services:
       - "19463:9464"
 
   queue-worker:
+    image: nta-integration-queue-worker:${NTA_IT_IMAGE_TAG:-local}
     build:
       dockerfile: queue-worker/Dockerfile
     volumes: !reset []
@@ -88,6 +95,7 @@ services:
       - "19464:9464"
 
   docs:
+    image: nta-integration-docs:${NTA_IT_IMAGE_TAG:-local}
     ports: !override
       - "18000:8080"
 

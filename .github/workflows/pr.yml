@@ -19,28 +19,6 @@ jobs:
   trivy-fs:
     uses: it-depends-it/pipelines/.github/workflows/trivy-fs.yml@60256e502a854356bb01ae87d1ad9b888f3132ef
 
-  integration-tests:
-    needs: [check-go-mod]
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: backend/integration/go.mod
-          cache-dependency-path: backend/integration/go.sum
-      - name: Run the integration tests
-        env:
-          TMPDIR: ${{ runner.temp }}
-        run: backend/integration/run.sh -v
-      - name: Upload the service logs
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: integration-service-logs
-          path: ${{ runner.temp }}/nta-integration.log
-          if-no-files-found: ignore
-
   build-images:
     needs: [check-go-mod]
     permissions:
@@ -59,6 +37,43 @@ jobs:
           - queue-worker
     with:
       project: ${{ matrix.project }}
+
+  integration-tests:
+    needs: [build-images]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: backend/integration/go.mod
+          cache-dependency-path: backend/integration/go.sum
+      - name: Download the images
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: "*-image"
+          path: ${{ runner.temp }}/images
+      - name: Load the images
+        env:
+          IMAGES: ${{ runner.temp }}/images
+        run: |
+          for project in auth cms courses db-manager docs queue-worker; do
+            archive="${IMAGES}/${project}-image"
+            skopeo copy --quiet "oci-archive:${archive}/image.tar:${GITHUB_SHA}" "docker-archive:${archive}/docker.tar:nta-integration-${project}:${GITHUB_SHA}"
+            docker load --quiet --input "${archive}/docker.tar"
+          done
+      - name: Run the integration tests
+        env:
+          TMPDIR: ${{ runner.temp }}
+          NTA_IT_IMAGE_TAG: ${{ github.sha }}
+        run: backend/integration/run.sh -v
+      - name: Upload the service logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: integration-service-logs
+          path: ${{ runner.temp }}/nta-integration.log
+          if-no-files-found: ignore
 
   trivy-images:
     needs: [build-images]

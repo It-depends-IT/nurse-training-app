@@ -9,6 +9,8 @@
 #   NTA_IT_KEEP=1                   leave the stack running afterwards (reuse it with NTA_IT_REUSE=1)
 #   NTA_IT_REUSE=1                  don't build or start the stack, use the running one
 #   NTA_IT_RESILIENCE=0             skip the tests that stop and start containers
+#   NTA_IT_IMAGE_TAG=<tag>          don't build: use the images nta-integration-<service>:<tag>
+#                                   that are already loaded (CI loads the images the PR built)
 #
 # The stack uses its own ports (see compose.override.yml), so it runs next to the
 # development stack, and its own volumes, so it never touches development data.
@@ -27,7 +29,12 @@ if [[ "${NTA_IT_REUSE:-0}" != 1 ]]; then
 
   # Start from empty volumes, so the seed runs and old data can't hide a bug.
   "${compose[@]}" down -v --remove-orphans >/dev/null 2>&1 || true
-  "${compose[@]}" up -d --build --wait --wait-timeout 300
+  build=--build
+  if [[ -n "${NTA_IT_IMAGE_TAG:-}" ]]; then
+    # Test the images as they were built; a missing one is an error, not a reason to build.
+    build=--no-build
+  fi
+  "${compose[@]}" up -d "$build" --wait --wait-timeout 300
 fi
 
 resilience_project=$project

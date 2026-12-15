@@ -581,7 +581,7 @@ NTA_IT_REUSE=1 backend/integration/run.sh      # ...and test against it again
 - The stack is its own compose project (`nta-integration`) with its own ports and volumes (`compose.override.yml`), so it runs next to the development stack and never touches its data. It starts from empty volumes with `SEED_DATABASE=true`.
 - `run.sh` ignores `.env`. Settings the tests depend on (JWT secret, WebAuthn origin, Turnstile key, CDN URL) are pinned in the `x-test-env` block of `compose.override.yml`; pin a new setting there when a test depends on it.
 - The stack needs internet access: Turnstile tokens are checked by Cloudflare, with its test keys. Two extra `auth` instances cover the failure cases: one with the always-failing key, one that can't reach Cloudflare.
-- The `integration-tests` job in `.github/workflows/pr.yml` runs `run.sh` on every pull request and uploads the service logs when it fails.
+- The `integration-tests` job in `.github/workflows/pr.yml` runs `run.sh` on every pull request and uploads the service logs when it fails. It doesn't build: it downloads the image artifacts of `build-images`, loads each as `nta-integration-<service>:<sha>` and sets `NTA_IT_IMAGE_TAG=<sha>`, so `run.sh` starts the stack with `--no-build` on the same images that are scanned. Locally the images are built and tagged `local`.
 - `backend/integration` is a Go module like the others (`backend/integration`, in `go.work`), so keep it tidy. It has no binary and no image.
 
 ### Writing integration tests
@@ -617,7 +617,7 @@ NTA_IT_REUSE=1 backend/integration/run.sh      # ...and test against it again
 
 1. Create `backend/<service>` with `go.mod` (`module backend/<service>`, `replace backend/shared => ../shared`) and add it to `backend/go.work`.
 2. Add `Dockerfile` (and `Dockerfile.dev` + `.air.toml` for long-running services).
-3. Add the service to `docker-compose.yml` and to both matrices in `.github/workflows/ci.yml`.
+3. Add the service to `docker-compose.yml`, to both matrices in `.github/workflows/ci.yml` and `.github/workflows/pr.yml`, and to the images the `integration-tests` job loads.
 4. For an HTTP API: serve it under `/api/<service>`, add a route in `haproxy/haproxy_dev.cfg`, add its spec to `DOCS_UPSTREAMS` for the `docs` service, and add a Bruno folder and `<service>_base_url` to every environment.
-5. Add its port to `backend/integration/compose.override.yml`, its health and OpenAPI checks to `backend/integration/platform_test.go`, and tests for its endpoints.
+5. Add it to `backend/integration/compose.override.yml` with its port and its image (`nta-integration-<service>:${NTA_IT_IMAGE_TAG:-local}`), its health and OpenAPI checks to `backend/integration/platform_test.go`, and tests for its endpoints.
 6. Add `/backend/<service>/<service>` to `.gitignore` and `<service>/<service>` to `backend/.dockerignore`, so a binary from a plain `go build` is never committed or sent to Docker.

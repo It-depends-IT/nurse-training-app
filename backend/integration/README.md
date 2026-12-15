@@ -9,6 +9,7 @@ backend/integration/run.sh                    # build and start the stack, run e
 backend/integration/run.sh -run 'TestPasskey' # extra arguments go to `go test`
 NTA_IT_KEEP=1 backend/integration/run.sh      # leave the stack running afterwards...
 NTA_IT_REUSE=1 backend/integration/run.sh -run TestCourse   # ...and run tests against it again
+NTA_IT_IMAGE_TAG=<tag> backend/integration/run.sh  # don't build: use the loaded nta-integration-<service>:<tag> images
 ```
 
 `run.sh` starts a separate compose project (`nta-integration`) with its own ports and
@@ -16,6 +17,12 @@ volumes, so it runs next to the development stack and never touches its data. It
 your `.env`: the settings the tests depend on are pinned in `compose.override.yml`. The
 stack needs internet access, because Turnstile tokens are checked by Cloudflare, with
 Cloudflare's test keys.
+
+The backend images are called `nta-integration-<service>:local`. In a pull request, the
+`integration-tests` job doesn't build them: it loads the images `build-images` built for
+the commit as `nta-integration-<service>:<sha>` and runs `run.sh` with
+`NTA_IT_IMAGE_TAG=<sha>`, so the images that are tested are the ones that are scanned.
+With `NTA_IT_IMAGE_TAG` set, a missing image fails the run instead of being built.
 
 On a failure, the last 200 log lines of every service are written to
 `$TMPDIR/nta-integration.log`. A whole run takes about 4 minutes, most of it the
