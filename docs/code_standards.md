@@ -28,6 +28,7 @@ backend/
 ├── queue-worker/           # Background jobs (see "Background jobs")
 ├── db-manager/             # Runs migrations and the optional seed, then exits
 ├── docs/                   # Swagger UI combining the OpenAPI specs of all services
+├── integration/            # Black-box tests against the whole stack (run.sh)
 └── <service>/
     ├── Dockerfile          # Production image
     ├── Dockerfile.dev      # Development image with hot reload (air)
@@ -136,7 +137,7 @@ func CaseRoutes(api huma.API, db *gorm.DB) {
 
 Protected operations are registered on a group that has `httpapi.RequireAuth` applied. It validates the bearer token, rejects revoked tokens and inactive users with `401`, and adds the security requirement to the OpenAPI spec.
 
-Every access token `authtoken.Manager` issues is recorded in the `tokens` table together with the login method (password or passkey) and the client's IP address and User-Agent, which `httpapi.TrackClient` puts in the request context. An access token is only accepted while its row exists and `revoked_at` is null, so logging out, ending a session and resetting a password all revoke by setting `revoked_at`. Expired rows are deleted when a new token is issued. The short-lived 2FA and passkey challenge tokens aren't stored; they are only checked by signature, purpose and expiry.
+Every access token `authtoken.Manager` issues is recorded in the `tokens` table together with the login method (password or passkey) and the client's IP address and User-Agent, which `httpapi.TrackClient` puts in the request context. An access token is only accepted while its row exists and `revoked_at` is null, so logging out, ending a session, resetting a password and setting a user to `INACTIVE` all revoke by setting `revoked_at`; a reactivated user logs in again. Deleting a user (or their company) deletes their token rows. Expired rows are deleted when a new token is issued. The short-lived 2FA and passkey challenge tokens aren't stored; they are only checked by signature, purpose and expiry.
 
 - `cms` and `courses` protect their whole `/api/<service>` group in `main.go`.
 - `auth` creates a `public` and an `authenticated` group per route file and registers each operation on the right one.
@@ -168,6 +169,7 @@ httpapi.RequirePermission(modules, enums.PermissionResourceModules)
 - `rbac.Permissions.Can` always takes the company the access is for, so a company admin is never treated as an admin of another company. `RequirePermission` checks the user's own company.
 - `RequirePermission` doesn't know which company a row belongs to. CMS repositories take the user's `rbac.Permissions` and limit every query to their company with the helpers in `repositories/scope.go`: `inCompany` for reads, updates and deletes, and `checkInCompany` for every UUID a written row references. General admins aren't limited. `withoutProtectedUsers` keeps users from changing or deleting admins whose role they couldn't assign: general admins can only be changed by general admins, company admins only by company admins.
 - Users can't move to another company: `PUT /users/{id}` rejects a different `company_uuid` with `422`.
+- A user can only be in departments of their own company: `POST /user-departments` rejects another company's department with `422`, also for a general admin, who can reach both. Check such links explicitly, because the company scope doesn't.
 - Default roles (`is_default`) are assigned to users created in the CMS, and to self-registered users once they have verified their email address (see "Email verification"). Registering alone doesn't prove that they own the address.
 - Built-in roles: a **general admin** can do everything in every company, a **company admin** everything in their own company. Every other role is a custom role of one company and grants only its configured permissions.
 
@@ -520,7 +522,8 @@ Work that shouldn't block a request, such as sending email, goes through RabbitM
 
   A message that is delivered 5 times is dead-lettered to `<queue>.dead`.
 
-- Files are stored in S3 through `backend/shared/storage` and recorded as an `Asset`, whose `path` is the object key. Object keys and asset paths are internal and are never returned to clients; serve files through an endpoint that checks ownership.
+- Files are stored in S3 through `backend/shared/storage` and recorded as an `Asset`, whose `path` is the object key. Object keys and asset paths are internal and are never returned to clients (`Path` has `json:"-"`); serve files through an endpoint that checks ownership.
+- Uploaded assets (logos, option images) are on the public CDN. A service that returns them calls `storage.Links.Register(db)` at startup, and every asset it loads, also as a preloaded relation, gets its CDN link in `url`. Generated assets, like certificates, are in the private bucket and get no `url`.
 
 ### Module certificates
 
@@ -564,6 +567,40 @@ Calls to anything outside the process go through `backend/shared/resilience` (fa
 - Retry only idempotent work, or make it idempotent first.
 - Don't let a failed publish lose work: keep the job's state on its row (`queued_at`, `sent_at`), set `queued_at` after the broker confirmed the message, and register the table with the worker's reconciler (`services.Watch` with an `Outbox`). The request then succeeds even while RabbitMQ is down.
 
+## Integration tests
+
+`backend/integration` holds black-box tests of the whole backend. `run.sh` builds the production images, starts the complete stack with docker compose and runs the tests against it over HTTP, like the frontend does. Next to the HTTP responses, the tests check the emails in Mailpit, the dead-letter queues in RabbitMQ and the rows in Postgres. The [README](../backend/integration/README.md) has the commands, the ports and the layout.
+
+```sh
+backend/integration/run.sh                     # start the stack, run every test, remove the stack
+backend/integration/run.sh -run TestPasskey    # extra arguments go to `go test`
+NTA_IT_KEEP=1 backend/integration/run.sh       # leave the stack running...
+NTA_IT_REUSE=1 backend/integration/run.sh      # ...and test against it again
+```
+
+- The stack is its own compose project (`nta-integration`) with its own ports and volumes (`compose.override.yml`), so it runs next to the development stack and never touches its data. It starts from empty volumes with `SEED_DATABASE=true`.
+- `run.sh` ignores `.env`. Settings the tests depend on (JWT secret, WebAuthn origin, Turnstile key, CDN URL) are pinned in the `x-test-env` block of `compose.override.yml`; pin a new setting there when a test depends on it.
+- The stack needs internet access: Turnstile tokens are checked by Cloudflare, with its test keys. Two extra `auth` instances cover the failure cases: one with the always-failing key, one that can't reach Cloudflare.
+- The `integration-tests` job in `.github/workflows/pr.yml` runs `run.sh` on every pull request and uploads the service logs when it fails.
+- `backend/integration` is a Go module like the others (`backend/integration`, in `go.work`), so keep it tidy. It has no binary and no image.
+
+### Writing integration tests
+
+- Test the documented behaviour: this document, [resilience.md](./resilience.md) and the operation descriptions. Don't adjust an assertion to what the code happens to do; a test that fails because the code is wrong stays red until the code is fixed. Undocumented behaviour that a test pins down gets a comment saying so.
+- Every test calls `t.Parallel()` and creates its own data, starting with `env.NewCompany(t)`, so tests can't see each other's rows. Never change the seed data; only log in as the seed admin to set up other data.
+- Tests that stop containers or inspect shared queues (`resilience_test.go`, `worker_test.go`) don't call `t.Parallel()`. Go runs them before the parallel tests resume, so they have the stack to themselves.
+- Set up through the API, with the fixtures in `harness/fixtures.go` (`NewUser` with options like `AsCompanyAdmin()` or `WithPermissions(...)`, `NewRole`, `BuildCase`, `NewTraining`). Use the database only for what the API can't do: setting a password without the email flow, or backdating a row to make it expire.
+- Assert the status and, for errors, the `detail`: `res.ExpectProblem(http.StatusUnprocessableEntity, "the start question must be a question of this case")`. A bare `Expect(status)` is fine when the detail is a generic validation error.
+- Wait for asynchronous work (emails, queued jobs, certificates) with `harness.Eventually` or `env.Mail.WaitFor`. Use a fixed sleep only to show that something does *not* happen (`env.Mail.ExpectCount`), or to get past the one-second precision of timestamps.
+- For every endpoint, cover:
+  - the happy path, including what the response must not contain (secrets, object keys);
+  - every documented error, with its status and detail;
+  - permissions: no access, read access trying to write, and access to another resource;
+  - company isolation: other companies' rows are `404`, references to them `422`, and they are left unchanged;
+  - cache invalidation, when the response is cached: a change shows up at once in every service that caches it.
+- Name tests after the behaviour they check (`TestDeletingContentArchivesItAndEverythingBelow`), one file per area: `auth_*`, `cms_*`, `courses_test.go`, `worker_test.go`, `platform_test.go`, `resilience_test.go`.
+- Run `gofmt` and `go vet ./...` in `backend/integration`, and run the tests you changed with `NTA_IT_REUSE=1` against a stack started with `NTA_IT_KEEP=1`.
+
 ## Checklist: adding a new resource
 
 1. Add or update the model in `backend/shared/models` and register it in `models.All()`. For a new enum, add it to `enums.All()` and `httpapi.Config`.
@@ -573,7 +610,8 @@ Calls to anything outside the process go through `backend/shared/resilience` (fa
 5. Create `routes/<resource>_routes.go` wiring the layers, protecting the group with `httpapi.RequirePermission` and registering the operations with `OperationID`, `Summary` and `Errors`.
 6. Call `routes.<Resource>Routes(...)` in `newRouter` in `main.go`.
 7. Add Bruno requests for every new endpoint.
-8. Run `gofmt`, `go mod tidy` in each changed module, and make sure the service builds (`go build -o /dev/null ./...`, so no binary is written into the module directory).
+8. Add integration tests in `backend/integration` that cover what [Writing integration tests](#writing-integration-tests) lists, and add the resource to `cmsResources` in `cms_rbac_test.go` when it is a CMS collection.
+9. Run `gofmt`, `go mod tidy` in each changed module, and make sure the service builds (`go build -o /dev/null ./...`, so no binary is written into the module directory).
 
 ## Checklist: adding a new service
 
@@ -581,4 +619,5 @@ Calls to anything outside the process go through `backend/shared/resilience` (fa
 2. Add `Dockerfile` (and `Dockerfile.dev` + `.air.toml` for long-running services).
 3. Add the service to `docker-compose.yml` and to both matrices in `.github/workflows/ci.yml`.
 4. For an HTTP API: serve it under `/api/<service>`, add a route in `haproxy/haproxy_dev.cfg`, add its spec to `DOCS_UPSTREAMS` for the `docs` service, and add a Bruno folder and `<service>_base_url` to every environment.
-5. Add `/backend/<service>/<service>` to `.gitignore` and `<service>/<service>` to `backend/.dockerignore`, so a binary from a plain `go build` is never committed or sent to Docker.
+5. Add its port to `backend/integration/compose.override.yml`, its health and OpenAPI checks to `backend/integration/platform_test.go`, and tests for its endpoints.
+6. Add `/backend/<service>/<service>` to `.gitignore` and `<service>/<service>` to `backend/.dockerignore`, so a binary from a plain `go build` is never committed or sent to Docker.

@@ -81,10 +81,15 @@ func (v *Verifier) Verify(ctx context.Context, token, remoteIP string) error {
 	err := v.guard.Run(ctx, func(ctx context.Context) error {
 		return v.verify(ctx, req)
 	})
-	if err != nil && !errors.Is(err, ErrInvalidToken) && !errors.Is(err, resilience.ErrUnavailable) {
-		v.logger.Error("failed to verify turnstile token", "error", err)
+	switch {
+	case err == nil, errors.Is(err, ErrInvalidToken):
+		return err
+	case errors.Is(err, resilience.ErrUnavailable):
+		return err
 	}
-	return err
+
+	v.logger.Error("failed to verify turnstile token", "error", err)
+	return fmt.Errorf("%w: %w", resilience.ErrUnavailable, err)
 }
 
 func (v *Verifier) verify(ctx context.Context, req siteverifyRequest) error {

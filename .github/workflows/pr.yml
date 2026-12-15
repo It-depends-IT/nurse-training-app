@@ -19,6 +19,28 @@ jobs:
   trivy-fs:
     uses: it-depends-it/pipelines/.github/workflows/trivy-fs.yml@60256e502a854356bb01ae87d1ad9b888f3132ef
 
+  integration-tests:
+    needs: [check-go-mod]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/integration/go.mod
+          cache-dependency-path: backend/integration/go.sum
+      - name: Run the integration tests
+        env:
+          TMPDIR: ${{ runner.temp }}
+        run: backend/integration/run.sh -v
+      - name: Upload the service logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: integration-service-logs
+          path: ${{ runner.temp }}/nta-integration.log
+          if-no-files-found: ignore
+
   build-images:
     needs: [check-go-mod]
     permissions:

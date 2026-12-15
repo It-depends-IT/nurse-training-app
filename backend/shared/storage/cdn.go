@@ -2,6 +2,7 @@ package storage
 
 import (
 	"backend/shared/config"
+	"backend/shared/models"
 	"context"
 	"encoding/json"
 	"errors"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"gorm.io/gorm"
 )
 
 const immutableCacheControl = "public, max-age=31536000, immutable"
@@ -38,6 +40,16 @@ func (l Links) URL(key string) string {
 	}
 	return l.base + "/" + strings.Join(segments, "/")
 }
+
+func (l Links) Register(db *gorm.DB) error {
+	return db.Use(assetLinksPlugin{l})
+}
+
+type assetLinksPlugin struct{ Links }
+
+func (assetLinksPlugin) Name() string { return models.AssetLinksPlugin }
+
+func (assetLinksPlugin) Initialize(*gorm.DB) error { return nil }
 
 type CDN struct {
 	*Storage

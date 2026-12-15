@@ -57,6 +57,7 @@ func dbError(err error, resource string) error {
 		errors.Is(err, services.ErrAssetCompanyChange),
 		errors.Is(err, services.ErrBrandingCompanyChange),
 		errors.Is(err, services.ErrLogoNotInCompany),
+		errors.Is(err, services.ErrDepartmentNotInUserCompany),
 		errors.Is(err, services.ErrStartQuestionNotInCase),
 		errors.Is(err, services.ErrNextQuestionNotInCase),
 		errors.Is(err, services.ErrCurrentQuestionNotInCase),

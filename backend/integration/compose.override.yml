@@ -1,0 +1,118 @@
+x-test-env: &test-env
+  CDN_PUBLIC_URL: http://localhost:19000/nurse-training-cdn
+  S3_PUBLIC_ENDPOINT: http://localhost:19000
+  JWT_SECRET: dev-only-insecure-jwt-secret-change-me
+  WEBAUTHN_RP_ID: localhost
+  WEBAUTHN_RP_ORIGINS: https://localhost
+  TURNSTILE_SECRET_KEY: 1x0000000000000000000000000000000AA
+
+services:
+  db-manager:
+    environment:
+      SEED_DATABASE: "true"
+
+  auth:
+    build:
+      dockerfile: auth/Dockerfile
+    volumes: !reset []
+    environment: *test-env
+    ports: !override
+      - "18001:8080"
+      - "19461:9464"
+
+  auth-turnstile-reject:
+    build:
+      context: ./backend
+      dockerfile: auth/Dockerfile
+    environment:
+      <<: *test-env
+      PORT: 8080
+      DATABASE_URL: postgres://${POSTGRES_USER:-nurse}:${POSTGRES_PASSWORD:-nurse}@postgres:5432/${POSTGRES_DB:-nurse_training}?sslmode=disable
+      # Cloudflare's test key that rejects every token.
+      TURNSTILE_SECRET_KEY: 2x0000000000000000000000000000000AA
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-nurse}:${RABBITMQ_PASSWORD:-nurse}@rabbitmq:5672/
+    ports:
+      - "18004:8080"
+    depends_on:
+      db-manager:
+        condition: service_completed_successfully
+    networks:
+      - database
+      - queue
+
+  auth-turnstile-offline:
+    build:
+      context: ./backend
+      dockerfile: auth/Dockerfile
+    environment:
+      <<: *test-env
+      PORT: 8080
+      DATABASE_URL: postgres://${POSTGRES_USER:-nurse}:${POSTGRES_PASSWORD:-nurse}@postgres:5432/${POSTGRES_DB:-nurse_training}?sslmode=disable
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-nurse}:${RABBITMQ_PASSWORD:-nurse}@rabbitmq:5672/
+    # Nothing listens on port 443 of the container, so siteverify is refused.
+    extra_hosts:
+      - "challenges.cloudflare.com:127.0.0.1"
+    ports:
+      - "18005:8080"
+    depends_on:
+      db-manager:
+        condition: service_completed_successfully
+    networks:
+      - database
+      - queue
+
+  cms:
+    build:
+      dockerfile: cms/Dockerfile
+    volumes: !reset []
+    environment: *test-env
+    ports: !override
+      - "18002:8080"
+      - "19462:9464"
+
+  courses:
+    build:
+      dockerfile: courses/Dockerfile
+    volumes: !reset []
+    environment: *test-env
+    ports: !override
+      - "18003:8080"
+      - "19463:9464"
+
+  queue-worker:
+    build:
+      dockerfile: queue-worker/Dockerfile
+    volumes: !reset []
+    environment: *test-env
+    ports: !override
+      - "19464:9464"
+
+  docs:
+    ports: !override
+      - "18000:8080"
+
+  haproxy:
+    profiles: ["haproxy"]
+
+  postgres:
+    ports: !override
+      - "15432:5432"
+
+  rabbitmq:
+    ports: !override
+      - "15673:5672"
+      - "25672:15672"
+
+  rustfs:
+    ports: !override
+      - "19000:9000"
+      - "19001:9001"
+
+  valkey:
+    ports: !override
+      - "16380:6379"
+
+  mailpit:
+    ports: !override
+      - "18025:8025"
+      - "11025:1025"

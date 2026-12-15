@@ -114,6 +114,10 @@ func main() {
 		logger.Error("failed to configure cdn links", "error", err)
 		os.Exit(1)
 	}
+	if err := links.Register(db); err != nil {
+		logger.Error("failed to register cdn links", "error", err)
+		os.Exit(1)
+	}
 	brandings := services.NewBrandingService(repositories.NewCompanyBrandingRepository(db), links)
 	brandings.Cache = shared
 
@@ -150,7 +154,7 @@ func newRouter(
 	httpapi.RequireTurnstile(human, verifier)
 
 	routes.AuthRoutes(auth, db, tokens, verifier, publisher, webAuthn.Config.RPOrigins, brandings, logger)
-	routes.PasskeyRoutes(auth, db, tokens, webAuthn, brandings)
+	routes.PasskeyRoutes(human, db, tokens, webAuthn, brandings)
 	routes.SessionRoutes(auth, db, tokens)
 	routes.RoleRoutes(auth, db, tokens)
 	routes.UserRoleRoutes(auth, db, tokens)

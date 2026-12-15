@@ -91,6 +91,16 @@ func main() {
 		os.Exit(1)
 	}
 
+	links, err := storage.NewLinks(cfg.CDN.PublicURL)
+	if err != nil {
+		logger.Error("failed to configure cdn links", "error", err)
+		os.Exit(1)
+	}
+	if err := links.Register(db); err != nil {
+		logger.Error("failed to register cdn links", "error", err)
+		os.Exit(1)
+	}
+
 	r := newRouter(db, tokens, publisher, files, shared, logger)
 
 	if err := httpserver.Run(ctx, cfg.Port, r, logger); err != nil {

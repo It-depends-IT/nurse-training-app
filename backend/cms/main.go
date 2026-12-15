@@ -96,6 +96,10 @@ func main() {
 		logger.Error("failed to configure cdn", "error", err)
 		os.Exit(1)
 	}
+	if err := files.Links.Register(db); err != nil {
+		logger.Error("failed to register cdn links", "error", err)
+		os.Exit(1)
+	}
 	err = resilience.RetryStartup(ctx, logger, "cdn", time.Minute, files.Setup)
 	if err != nil {
 		logger.Warn("failed to set up cdn bucket", "bucket", files.Bucket, "error", err)

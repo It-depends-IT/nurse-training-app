@@ -1,0 +1,457 @@
+package integration
+
+import (
+	"backend/integration/harness"
+	"bytes"
+	"image/color"
+	"net/http"
+	"sort"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+)
+
+const certificateSubject = "Uw certificaat voor "
+
+func casePath(training harness.Training) string {
+	return "/modules/" + training.Module + "/cases/" + training.Case.UUID
+}
+
+func submit(t *testing.T, api harness.API, training harness.Training, question string, options ...string) *harness.Response {
+	t.Helper()
+	path := casePath(training) + "/questions/" + training.Case.Questions[question] + "/submit"
+	if len(options) == 1 {
+		return api.Post(path, H{"option_uuid": training.Case.Option(question, options[0])})
+	}
+	ids := []string{}
+	for _, option := range options {
+		ids = append(ids, training.Case.Option(question, option))
+	}
+	return api.Post(path, H{"option_uuids": ids})
+}
+
+func TestCourseVisibility(t *testing.T) {
+	t.Parallel()
+	env := harness.Get(t)
+	training := env.NewTraining(t, false)
+	cms := env.CMS(t, training.Admin.Token)
+	courses := env.Courses(t, training.Trainee.Token)
+
+	concept := harness.Create(t, cms, "/modules", H{"department_uuid": training.Company.DepartmentUUID, "title": "AAA concept"}).Str("uuid")
+	archived := harness.Create(t, cms, "/modules", H{"department_uuid": training.Company.DepartmentUUID, "title": "AAA archived", "status": "PUBLISHED"}).Str("uuid")
+	cms.Delete("/modules/" + archived).Expect(http.StatusNoContent)
+	otherDepartment := harness.Create(t, cms, "/company-departments", H{"name": "Elsewhere", "company_uuid": training.Company.UUID}).Str("uuid")
+	elsewhere := harness.Create(t, cms, "/modules", H{"department_uuid": otherDepartment, "title": "AAA elsewhere", "status": "PUBLISHED"}).Str("uuid")
+	second := harness.Create(t, cms, "/modules", H{"department_uuid": training.Company.DepartmentUUID, "title": "AAA second", "status": "PUBLISHED"}).Str("uuid")
+
+	modules := courses.Get("/modules").Expect(http.StatusOK).Objects()
+	if ids := harness.UUIDs(modules); len(ids) != 2 || ids[0] != second || ids[1] != training.Module {
+		t.Fatalf("a trainee sees the published modules of their departments, by title: %v", ids)
+	}
+	courses.Get("/modules/" + training.Module).Expect(http.StatusOK)
+	for _, hidden := range []string{concept, archived, elsewhere, uuid.NewString()} {
+		courses.Get("/modules/"+hidden).ExpectProblem(http.StatusNotFound, "module not found")
+		// The lists of a hidden module are empty rather than not found.
+		for _, list := range []string{"/cases", "/theory"} {
+			if got := courses.Get("/modules/" + hidden + list).Expect(http.StatusOK).Objects(); len(got) != 0 {
+				t.Fatalf("a hidden module's %s must not be listed: %v", list, got)
+			}
+		}
+	}
+
+	// Cases: published ones only, by sort index, with the trainee's progress.
+	harness.BuildCase(t, cms, training.Module, 5, harness.CaseSpec{Status: "CONCEPT"})
+	earlier := harness.BuildCase(t, cms, training.Module, -1, harness.StandardCase())
+	cases := courses.Get("/modules/" + training.Module + "/cases").Expect(http.StatusOK).Objects()
+	if ids := harness.UUIDs(cases); len(ids) != 2 || ids[0] != earlier.UUID || ids[1] != training.Case.UUID {
+		t.Fatalf("expected the two published cases by sort index, got %v", ids)
+	}
+	if progress := cases[0].Obj("progress"); progress.Str("status") != "NOT_STARTED" || progress.Str("user_uuid") != training.Trainee.UUID {
+		t.Fatalf("a case that was never started has a NOT_STARTED progress: %v", progress)
+	}
+	// A case of another module can't be reached through this module.
+	courses.Get("/modules/"+second+"/cases/"+training.Case.UUID).ExpectProblem(http.StatusNotFound, "case not found")
+	courses.Post("/modules/"+second+"/cases/"+training.Case.UUID+"/start", nil).Expect(http.StatusNotFound)
+
+	// Theory: published ones, by sort index.
+	harness.Create(t, cms, "/theories", H{"module_uuid": training.Module, "name": "Draft", "sort_index": 0})
+	b := harness.Create(t, cms, "/theories", H{"module_uuid": training.Module, "name": "B", "sort_index": 2, "status": "PUBLISHED"}).Str("uuid")
+	a := harness.Create(t, cms, "/theories", H{"module_uuid": training.Module, "name": "A", "sort_index": 1, "status": "PUBLISHED"}).Str("uuid")
+	if ids := harness.UUIDs(courses.Get("/modules/" + training.Module + "/theory").Expect(http.StatusOK).Objects()); len(ids) != 2 || ids[0] != a || ids[1] != b {
+		t.Fatalf("expected the published theory by sort index, got %v", ids)
+	}
+	courses.Get("/modules/" + training.Module + "/theory/" + a).Expect(http.StatusOK)
+	courses.Get("/modules/" + second + "/theory/" + a).Expect(http.StatusNotFound)
+
+	// A trainee of another company sees none of it.
+	stranger := env.NewTraining(t, false).Trainee
+	env.Courses(t, stranger.Token).Get("/modules/" + training.Module).Expect(http.StatusNotFound)
+	env.Courses(t, stranger.Token).Get(casePath(training)).Expect(http.StatusNotFound)
+
+	// Unpublishing hides it again.
+	cms.Put("/modules/"+training.Module, H{"department_uuid": training.Company.DepartmentUUID, "title": "Hidden", "status": "CONCEPT"}).Expect(http.StatusOK)
+	courses.Get("/modules/" + training.Module).Expect(http.StatusNotFound)
+	courses.Get(casePath(training)).Expect(http.StatusNotFound)
+}
+
+func TestCaseHappyPath(t *testing.T) {
+	t.Parallel()
+	env := harness.Get(t)
+	training := env.NewTraining(t, false)
+	courses := env.Courses(t, training.Trainee.Token)
+
+	courses.Get(casePath(training)+"/questions/current").ExpectProblem(http.StatusConflict, "case has not been started")
+
+	progress := courses.Post(casePath(training)+"/start", nil).Expect(http.StatusOK).Object()
+	if progress.Str("status") != "DOING" || progress.Str("current_question_uuid") != training.Case.Questions["q1"] || progress.IsNull("started_at") {
+		t.Fatalf("starting puts the trainee at the start question: %v", progress)
+	}
+
+	current := courses.Get(casePath(training) + "/questions/current").Expect(http.StatusOK).Object()
+	if current.Str("uuid") != training.Case.Questions["q1"] || len(current.List("options")) != 2 {
+		t.Fatalf("unexpected current question: %v", current)
+	}
+	for _, option := range current.List("options") {
+		for _, secret := range []string{"is_correct", "explanation", "next_question_uuid", "ends_case"} {
+			if option.Has(secret) {
+				t.Fatalf("an option must not give away the answer (%s): %v", secret, option)
+			}
+		}
+	}
+
+	// Starting again resumes.
+	if again := courses.Post(casePath(training)+"/start", nil).Expect(http.StatusOK).Object(); again.Str("started_at") != progress.Str("started_at") {
+		t.Fatalf("starting a case in progress resumes it: %v", again)
+	}
+
+	// Answering another question than the current one.
+	submit(t, courses, training, "q2", "true").ExpectProblem(http.StatusConflict, "question is not the current question of this case")
+
+	first := submit(t, courses, training, "q1", "right").Expect(http.StatusOK).Object()
+	if first.Has("correct") || first.Obj("next_question").Str("uuid") != training.Case.Questions["q2"] || first.Obj("progress").Str("status") != "DOING" {
+		t.Fatalf("a correct answer moves on to the next question: %v", first)
+	}
+	submit(t, courses, training, "q1", "right").Expect(http.StatusConflict)
+
+	last := submit(t, courses, training, "q2", "true").Expect(http.StatusOK).Object()
+	if !last.Bool("correct") || last.Has("next_question") || last.Has("explanation") ||
+		last.Obj("progress").Str("status") != "COMPLETED" || last.Obj("progress").IsNull("completed_at") || !last.Obj("progress").IsNull("current_question_uuid") {
+		t.Fatalf("an option that ends the case completes it: %v", last)
+	}
+
+	courses.Post(casePath(training)+"/start", nil).ExpectProblem(http.StatusConflict, "case is already completed")
+	courses.Get(casePath(training)+"/questions/current").ExpectProblem(http.StatusConflict, "case is already completed")
+	submit(t, courses, training, "q2", "true").Expect(http.StatusConflict)
+	if got := courses.Get(casePath(training)).Expect(http.StatusOK).Object().Obj("progress").Str("status"); got != "COMPLETED" {
+		t.Fatalf("the case shows the completed progress, got %s", got)
+	}
+}
+
+func TestCaseFailureAndRetry(t *testing.T) {
+	t.Parallel()
+	env := harness.Get(t)
+	training := env.NewTraining(t, false)
+	courses := env.Courses(t, training.Trainee.Token)
+
+	courses.Post(casePath(training)+"/start", nil).Expect(http.StatusOK)
+	submit(t, courses, training, "q1", "right").Expect(http.StatusOK)
+	failed := submit(t, courses, training, "q2", "false").Expect(http.StatusOK).Object()
+	if failed.Bool("correct") || !failed.Has("correct") || failed.Str("explanation") != "wrong because q2" || failed.Obj("progress").Str("status") != "FAILED" {
+		t.Fatalf("a wrong answer fails the case with its explanation: %v", failed)
+	}
+	courses.Get(casePath(training)+"/questions/current").ExpectProblem(http.StatusConflict, "case has failed, start it again to retry")
+	submit(t, courses, training, "q2", "true").ExpectProblem(http.StatusConflict, "case has failed")
+
+	// Retrying starts at the start question.
+	retry := courses.Post(casePath(training)+"/start", nil).Expect(http.StatusOK).Object()
+	if retry.Str("status") != "DOING" || retry.Str("current_question_uuid") != training.Case.Questions["q1"] {
+		t.Fatalf("a failed case starts over: %v", retry)
+	}
+	if failed := submit(t, courses, training, "q1", "wrong").Expect(http.StatusOK).Object(); failed.Str("explanation") != "wrong because q1" {
+		t.Fatalf("expected q1's explanation, got %v", failed)
+	}
+}
+
+func TestSubmitValidation(t *testing.T) {
+	t.Parallel()
+	env := harness.Get(t)
+	training := env.NewTraining(t, false)
+	other := env.NewTraining(t, false)
+	courses := env.Courses(t, training.Trainee.Token)
+	path := casePath(training) + "/questions/" + training.Case.Questions["q1"] + "/submit"
+
+	courses.Post(path, H{"option_uuid": training.Case.Option("q1", "right")}).ExpectProblem(http.StatusConflict, "case has not been started")
+	courses.Post(casePath(training)+"/start", nil).Expect(http.StatusOK)
+
+	courses.Post(path, H{}).ExpectProblem(http.StatusUnprocessableEntity, "choose at least one option")
+	courses.Post(path, H{"option_uuids": []string{}}).ExpectProblem(http.StatusUnprocessableEntity, "choose at least one option")
+	courses.Post(path, H{"option_uuid": training.Case.Option("q2", "true")}).ExpectProblem(http.StatusUnprocessableEntity, "option does not belong to this question")
+	courses.Post(path, H{"option_uuid": other.Case.Option("q1", "right")}).ExpectProblem(http.StatusUnprocessableEntity, "option does not belong to this question")
+	courses.Post(path, H{"option_uuid": uuid.NewString()}).Expect(http.StatusUnprocessableEntity)
+	courses.Post(path, H{"option_uuids": []string{training.Case.Option("q1", "right"), training.Case.Option("q1", "wrong")}}).
+		ExpectProblem(http.StatusUnprocessableEntity, "this question takes exactly one option")
+	courses.Post(path, H{"option_uuid": "nope"}).Expect(http.StatusUnprocessableEntity)
+
+	// None of that counted as an answer, and duplicates count as one option.
+	result := courses.Post(path, H{"option_uuids": []string{training.Case.Option("q1", "right"), training.Case.Option("q1", "right")}}).Expect(http.StatusOK).Object()
+	if result.Obj("progress").Str("current_question_uuid") != training.Case.Questions["q2"] {
+		t.Fatalf("expected to be at q2, got %v", result)
+	}
+}
+
+func TestMultipleAnswerQuestions(t *testing.T) {
+	t.Parallel()
+	env := harness.Get(t)
+	training := env.NewTraining(t, false)
+	cms := env.CMS(t, training.Admin.Token)
+	built := harness.BuildCase(t, cms, training.Module, 1, harness.CaseSpec{
+		Start: "q",
+		Questions: []harness.QuestionSpec{{Key: "q", Type: "MULTIPLE_ANSWER", SortType: "INDEX", Options: []harness.OptionSpec{
+			{Key: "a", Correct: true, EndsCase: true, Explanation: "a was right too"},
+			{Key: "b", Correct: true, Explanation: "b was right too"},
+			{Key: "c", Explanation: "c is wrong"},
+		}}},
+	})
+	multi := harness.Training{Company: training.Company, Trainee: training.Trainee, Module: training.Module, Case: built}
+
+	for _, tc := range []struct {
+		chosen      []string
+		correct     bool
+		explanation string
+	}{
+		{[]string{"a"}, false, "b was right too"},
+		{[]string{"a", "b", "c"}, false, "c is wrong"},
+		{[]string{"c"}, false, "c is wrong"},
+		{[]string{"b", "a"}, true, ""},
+	} {
+		courses := env.Courses(t, training.Trainee.Token)
+		courses.Post(casePath(multi)+"/start", nil).Expect(http.StatusOK)
+		result := submit(t, courses, multi, "q", tc.chosen...).Expect(http.StatusOK).Object()
+		if result.Bool("correct") != tc.correct || result.Str("explanation") != tc.explanation {
+			t.Fatalf("%v: expected correct=%v explanation=%q, got %v", tc.chosen, tc.correct, tc.explanation, result)
+		}
+	}
+}
+
+func TestRandomOptionOrder(t *testing.T) {
+	t.Parallel()
+	env := harness.Get(t)
+	training := env.NewTraining(t, false)
+	cms := env.CMS(t, training.Admin.Token)
+	options := []harness.OptionSpec{}
+	for i := range 8 {
+		options = append(options, harness.OptionSpec{Key: string(rune('a' + i)), Correct: i == 0, EndsCase: i == 0})
+	}
+	built := harness.BuildCase(t, cms, training.Module, 1, harness.CaseSpec{
+		Start:     "q",
+		Questions: []harness.QuestionSpec{{Key: "q", Type: "MULTIPLE_CHOICE", SortType: "RANDOM", Options: options}},
+	})
+	random := harness.Training{Module: training.Module, Case: built}
+
+	// Responses are cached per user, so one trainee keeps the order they got until the
+	// cache entry expires. Different trainees get their own shuffle.
+	orders := map[string]bool{}
+	for range 4 {
+		trainee := env.NewUser(t, training.Company, harness.InDepartments(training.Company.DepartmentUUID))
+		courses := env.Courses(t, trainee.Token)
+		courses.Post(casePath(random)+"/start", nil).Expect(http.StatusOK)
+		texts := []string{}
+		for _, option := range courses.Get(casePath(random) + "/questions/current").Expect(http.StatusOK).Object().List("options") {
+			texts = append(texts, option.Str("text"))
+		}
+		orders[strings.Join(texts, "")] = true
+		sorted := append([]string{}, texts...)
+		sort.Strings(sorted)
+		if strings.Join(sorted, "") != "abcdefgh" {
+			t.Fatalf("a shuffled question still has every option once, got %v", texts)
+		}
+	}
+	if len(orders) < 2 {
+		t.Fatalf("8 options in RANDOM order came out the same for 4 trainees: %v", orders)
+	}
+}
+
+func TestOptionImagesInCourses(t *testing.T) {
+	t.Parallel()
+	env := harness.Get(t)
+	training := env.NewTraining(t, false)
+	cms := env.CMS(t, training.Admin.Token)
+	image := uploadAsset(t, cms, http.MethodPost, "/assets", training.Company.UUID, "", "heart.png", "image/png", pngImage(t, color.White)).
+		Expect(http.StatusCreated).Object().Str("uuid")
+
+	optionId := training.Case.Option("q1", "right")
+	stored := cms.Get("/options/" + optionId).Expect(http.StatusOK).Object()
+	option := H{"question_uuid": stored.Str("question_uuid"), "next_question_uuid": stored["next_question_uuid"], "is_correct": true,
+		"text": stored.Str("text"), "sort_index": 0, "image_uuid": image}
+	cms.Put("/options/"+optionId, option).Expect(http.StatusOK)
+
+	// Images of another company can't be used.
+	theirs := uploadAsset(t, env.AdminCMS(t), http.MethodPost, "/assets", env.NewCompany(t).UUID, "", "x.png", "image/png", pngImage(t, color.Black)).
+		Expect(http.StatusCreated).Object().Str("uuid")
+	option["image_uuid"] = theirs
+	cms.Put("/options/"+optionId, option).Expect(http.StatusUnprocessableEntity)
+
+	courses := env.Courses(t, training.Trainee.Token)
+	courses.Post(casePath(training)+"/start", nil).Expect(http.StatusOK)
+	got := harness.Find(courses.Get(casePath(training)+"/questions/current").Expect(http.StatusOK).Object().List("options"), "uuid", optionId)
+	if got.Obj("image").Str("uuid") != image {
+		t.Fatalf("the option has its image: %v", got)
+	}
+	if got.Obj("image").Has("path") {
+		t.Errorf("the image's object key is returned to the trainee: %v", got.Obj("image")["path"])
+	}
+	// The trainee loads the image from the CDN.
+	if status, _, _ := fetch(t, env, got.Obj("image").Str("url")); status != http.StatusOK {
+		t.Fatalf("the trainee can load the option image from %q, got %d", got.Obj("image").Str("url"), status)
+	}
+}
+
+func TestTermsAreSortedAlphabetically(t *testing.T) {
+	t.Parallel()
+	env := harness.Get(t)
+	training := env.NewTraining(t, false)
+	terms := env.Courses(t, training.Trainee.Token).Get(casePath(training) + "/terms").Expect(http.StatusOK).Objects()
+	if len(terms) != 2 || terms[0].Str("term") != "Alpha" || terms[1].Str("term") != "Zeta" {
+		t.Fatalf("expected Alpha and Zeta, got %v", terms)
+	}
+	if got := env.Courses(t, env.NewTraining(t, false).Trainee.Token).Get(casePath(training) + "/terms").Expect(http.StatusOK).Objects(); len(got) != 0 {
+		t.Fatalf("another company's terms must not be listed: %v", got)
+	}
+}
+
+func TestConcurrentAnswersCountOnce(t *testing.T) {
+	t.Parallel()
+	env := harness.Get(t)
+	training := env.NewTraining(t, false)
+	courses := env.Courses(t, training.Trainee.Token)
+	courses.Post(casePath(training)+"/start", nil).Expect(http.StatusOK)
+
+	// Ten concurrent answers to the same question: one moves on, the rest are told the
+	// question is no longer current.
+	var wg sync.WaitGroup
+	statuses := make([]int, 10)
+	for i := range statuses {
+		wg.Go(func() {
+			statuses[i] = courses.Post(casePath(training)+"/questions/"+training.Case.Questions["q1"]+"/submit",
+				H{"option_uuid": training.Case.Option("q1", "right")}).StatusCode
+		})
+	}
+	wg.Wait()
+	ok := 0
+	for _, status := range statuses {
+		switch status {
+		case http.StatusOK:
+			ok++
+		case http.StatusConflict:
+		default:
+			t.Fatalf("unexpected status %d in %v", status, statuses)
+		}
+	}
+	if ok != 1 {
+		t.Fatalf("exactly one answer counts, got %v", statuses)
+	}
+}
+
+func TestCertificates(t *testing.T) {
+	t.Parallel()
+	env := harness.Get(t)
+	training := env.NewTraining(t, true)
+	cms := env.CMS(t, training.Admin.Token)
+	courses := env.Courses(t, training.Trainee.Token)
+	second := harness.BuildCase(t, cms, training.Module, 1, harness.StandardCase())
+	// Concept cases don't count.
+	harness.BuildCase(t, cms, training.Module, 2, harness.CaseSpec{Status: "CONCEPT"})
+
+	pass := func(built harness.BuiltCase) {
+		run := harness.Training{Module: training.Module, Case: built}
+		courses.Post(casePath(run)+"/start", nil).Expect(http.StatusOK)
+		submit(t, courses, run, "q1", "right").Expect(http.StatusOK)
+		submit(t, courses, run, "q2", "true").Expect(http.StatusOK)
+	}
+
+	pass(training.Case)
+	if got := courses.Get("/certificates").Expect(http.StatusOK).Objects(); len(got) != 0 {
+		t.Fatalf("no certificate before every case is completed, got %v", got)
+	}
+	pass(second)
+
+	certificates := courses.Get("/certificates").Expect(http.StatusOK).Objects()
+	if len(certificates) != 1 || certificates[0].Str("module_uuid") != training.Module || certificates[0].Obj("module").Str("uuid") != training.Module {
+		t.Fatalf("completing the module issues one certificate: %v", certificates)
+	}
+	id := certificates[0].Str("uuid")
+
+	mail := env.Mail.WaitForOne(t, training.Trainee.Email, certificateSubject)
+	if len(mail.Attachments) != 1 || mail.Attachments[0].FileName != "certificaat.pdf" {
+		t.Fatalf("the email has the certificate attached: %+v", mail.Attachments)
+	}
+	if pdf := env.Mail.AttachmentData(t, mail, mail.Attachments[0]); !bytes.HasPrefix(pdf, []byte("%PDF-")) {
+		t.Fatal("the attachment is a PDF")
+	}
+
+	harness.Eventually(t, 30*time.Second, "the certificate to be generated", func() error {
+		res := courses.Get("/certificates/" + id + "/download")
+		if res.StatusCode == http.StatusConflict {
+			return errStillThere
+		}
+		res.Expect(http.StatusOK)
+		if res.Header.Get("Content-Type") != "application/pdf" || !bytes.HasPrefix(res.Body, []byte("%PDF-")) {
+			t.Fatalf("expected a PDF, got %s", res.Header.Get("Content-Type"))
+		}
+		return nil
+	})
+	got := courses.Get("/certificates/" + id).Expect(http.StatusOK).Object()
+	if got.IsNull("sent_at") || got.IsNull("asset_uuid") {
+		t.Fatalf("a sent certificate has its PDF and sent_at: %v", got)
+	}
+
+	// Retrying a completed case is refused, so there is never a second certificate.
+	courses.Post("/modules/"+training.Module+"/cases/"+second.UUID+"/start", nil).Expect(http.StatusConflict)
+	env.Mail.ExpectCount(t, training.Trainee.Email, certificateSubject, 1, 2*time.Second)
+
+	// Only the owner can see it.
+	stranger := env.NewUser(t, training.Company, harness.InDepartments(training.Company.DepartmentUUID))
+	env.Courses(t, stranger.Token).Get("/certificates/"+id).ExpectProblem(http.StatusNotFound, "certificate not found")
+	env.Courses(t, stranger.Token).Get("/certificates/" + id + "/download").Expect(http.StatusNotFound)
+	if got := env.Courses(t, stranger.Token).Get("/certificates").Expect(http.StatusOK).Objects(); len(got) != 0 {
+		t.Fatalf("a user only sees their own certificates, got %v", got)
+	}
+	courses.Get("/certificates/" + uuid.NewString()).Expect(http.StatusNotFound)
+}
+
+func TestNoCertificateWhenDisabled(t *testing.T) {
+	t.Parallel()
+	env := harness.Get(t)
+	training := env.NewTraining(t, false)
+	courses := env.Courses(t, training.Trainee.Token)
+
+	courses.Post(casePath(training)+"/start", nil).Expect(http.StatusOK)
+	submit(t, courses, training, "q1", "right").Expect(http.StatusOK)
+	submit(t, courses, training, "q2", "true").Expect(http.StatusOK)
+
+	env.Mail.ExpectCount(t, training.Trainee.Email, certificateSubject, 0, 3*time.Second)
+	if got := courses.Get("/certificates").Expect(http.StatusOK).Objects(); len(got) != 0 {
+		t.Fatalf("no certificate for a module without certificates, got %v", got)
+	}
+
+	// Enabling certificates later only issues them when asked to.
+	cms := env.CMS(t, training.Admin.Token)
+	module := H{"department_uuid": training.Company.DepartmentUUID, "title": "Certified", "certificate_enabled": true}
+	cms.Put("/modules/"+training.Module, module).Expect(http.StatusOK)
+	if got := courses.Get("/certificates").Expect(http.StatusOK).Objects(); len(got) != 0 {
+		t.Fatalf("enabling certificates doesn't issue them to past completions, got %v", got)
+	}
+	module["issue_existing_certificates"] = true
+	cms.Put("/modules/"+training.Module, module).Expect(http.StatusOK)
+	if got := courses.Get("/certificates").Expect(http.StatusOK).Objects(); len(got) != 1 {
+		t.Fatalf("issue_existing_certificates issues certificates to past completions, got %v", got)
+	}
+	env.Mail.WaitForOne(t, training.Trainee.Email, certificateSubject)
+
+	// Asking again doesn't issue a second one.
+	cms.Put("/modules/"+training.Module, module).Expect(http.StatusOK)
+	env.Mail.ExpectCount(t, training.Trainee.Email, certificateSubject, 1, 3*time.Second)
+}

@@ -51,12 +51,25 @@ func (repo *UserDepartmentRepository) GetUserDepartmentByID(permissions rbac.Per
 	return department, err
 }
 
-func (repo *UserDepartmentRepository) CreateUserDepartment(permissions rbac.Permissions, department *models.UserDepartment) error {
-	err := checkInCompany(repo.DB, permissions,
+func (repo *UserDepartmentRepository) CheckReferences(permissions rbac.Permissions, department *models.UserDepartment) error {
+	return checkInCompany(repo.DB, permissions,
 		ref(userUUIDs, &department.UserUUID),
 		ref(departmentUUIDs, &department.DepartmentUUID),
 	)
-	if err != nil {
+}
+
+func (repo *UserDepartmentRepository) InSameCompany(department *models.UserDepartment) (bool, error) {
+	var count int64
+	err := repo.DB.Model(&models.CompanyDepartment{}).
+		Where("uuid = ?", department.DepartmentUUID).
+		Where("company_uuid = (?)", repo.DB.Model(&models.User{}).Select("company_uuid").Where("uuid = ?", department.UserUUID)).
+		Count(&count).Error
+
+	return count > 0, err
+}
+
+func (repo *UserDepartmentRepository) CreateUserDepartment(permissions rbac.Permissions, department *models.UserDepartment) error {
+	if err := repo.CheckReferences(permissions, department); err != nil {
 		return err
 	}
 

@@ -3,7 +3,9 @@ package repositories
 import (
 	"backend/cms/dto"
 	"backend/shared/models"
+	"backend/shared/models/enums"
 	"backend/shared/rbac"
+	"time"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -79,8 +81,17 @@ func (repo *UserRepository) CreateUser(permissions rbac.Permissions, user *model
 }
 
 func (repo *UserRepository) UpdateUser(permissions rbac.Permissions, user *models.User) error {
-	db := withoutProtectedUsers(repo.scoped(permissions), permissions)
-	return updateAll(db, user, "company_uuid", "email_verified_at", "password_hash", "password_changed_at", "totp_secret", "totp_enabled")
+	return repo.DB.Transaction(func(tx *gorm.DB) error {
+		db := withoutProtectedUsers(inCompany(tx, permissions, "company_uuid", companyUUIDs), permissions)
+		err := updateAll(db, user, "company_uuid", "email_verified_at", "password_hash", "password_changed_at", "totp_secret", "totp_enabled")
+		if err != nil || user.Status != enums.UserStatusInactive {
+			return err
+		}
+		return tx.Model(&models.Token{}).
+			Where("user_uuid = ?", user.UUID).
+			Where("revoked_at IS NULL").
+			Update("revoked_at", time.Now().UTC()).Error
+	})
 }
 
 func (repo *UserRepository) DeleteUser(permissions rbac.Permissions, id uuid.UUID) error {
