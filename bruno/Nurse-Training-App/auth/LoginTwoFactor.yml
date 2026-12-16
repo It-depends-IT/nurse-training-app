@@ -21,8 +21,11 @@ runtime:
   scripts:
     - type: after-response
       code: |-
-        if (res.body && res.body.token) {
-          bru.setVar("token", res.body.token);
+        const session = [].concat(res.headers["set-cookie"] || [])
+          .map((cookie) => cookie.split(";")[0])
+          .find((cookie) => cookie.startsWith("__Host-session="));
+        if (session) {
+          bru.setVar("token", session.slice("__Host-session=".length));
           bru.setVar("challenge_token", "");
         }
 

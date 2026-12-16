@@ -135,7 +135,9 @@ func CaseRoutes(api huma.API, db *gorm.DB) {
 
 ### Authentication
 
-Protected operations are registered on a group that has `httpapi.RequireAuth` applied. It validates the bearer token, rejects revoked tokens and inactive users with `401`, and adds the security requirement to the OpenAPI spec.
+Protected operations are registered on a group that has `httpapi.RequireAuth` applied. It reads the access token from the `__Host-session` cookie (the `Authorization` header is ignored), rejects revoked tokens and inactive users with `401`, rejects state-changing requests that a browser marks as cross-origin with `403` (CSRF, see [ADR-013](./ADR/ADR-013.md)), and adds the security requirement to the OpenAPI spec.
+
+The login endpoints set the cookie with `httpapi.NewSessionCookie` and never return the token in the body; `/logout` deletes it with `httpapi.ExpiredSessionCookie`. Return the cookie in a ``SetCookie []http.Cookie `header:"Set-Cookie"` `` output field: a slice, because huma writes an empty `http.Cookie` as an empty header.
 
 Every access token `authtoken.Manager` issues is recorded in the `tokens` table together with the login method (password or passkey) and the client's IP address and User-Agent, which `httpapi.TrackClient` puts in the request context. An access token is only accepted while its row exists and `revoked_at` is null, so logging out, ending a session, resetting a password and setting a user to `INACTIVE` all revoke by setting `revoked_at`; a reactivated user logs in again. Deleting a user (or their company) deletes their token rows. Expired rows are deleted when a new token is issued. The short-lived 2FA and passkey challenge tokens aren't stored; they are only checked by signature, purpose and expiry.
 
@@ -435,7 +437,7 @@ Every endpoint has a matching request in the Bruno collection at `bruno/Nurse-Tr
 
 ```
 bruno/Nurse-Training-App/
-├── opencollection.yml          # Collection-wide bearer auth: {{token}}
+├── opencollection.yml          # Collection-wide auth: Cookie: __Host-session={{token}}
 ├── environments/               # local, testing, staging, production
 └── <service>/
     ├── folder.yml
@@ -479,7 +481,7 @@ Only add the requests for endpoints that exist; a read-only resource has just th
 - **Base URL:** always start from the service's environment variable (`{{auth_base_url}}`, `{{cms_base_url}}`, `{{courses_base_url}}`), which already includes `/api/<service>`. Never hard-code `localhost` URLs. Quote the URL, since it starts with `{{`. Add new variables to every file in `environments/`.
 - **Path parameters:** use Bruno's `:param` syntax with the same names as the route (`:id`, or `:moduleId`, `:caseId`, `:userId/:departmentId`), and declare every parameter under `params` with `type: path`, so it can be filled in from the Params tab.
 - **Body:** requests that send a body include an example JSON body (`body.type: json`) with every field the input accepts.
-- **Auth:** protected requests use `auth: inherit`; the collection sends `Bearer {{token}}`. Public endpoints (`Register`, `Login`, `LoginTwoFactor`) leave `auth` out. Requests that return a token store it with an after-response script (`bru.setVar("token", res.body.token)`).
+- **Auth:** protected requests use `auth: inherit`; the collection sends the header `Cookie: __Host-session={{token}}`. Public endpoints (`Register`, `Login`, `LoginTwoFactor`) leave `auth` out. Requests that log in read the token from the `__Host-session` cookie in the `Set-Cookie` response header with an after-response script and store it with `bru.setVar("token", ...)` (see `auth/Login.yml`).
 - **Turnstile:** `auth` requests that need a Turnstile token send the header `X-Turnstile-Token: "{{turnstile_token}}"`. Every environment sets `turnstile_token` to the dummy token, which only the test secret key accepts.
 - **Settings:** keep Bruno's default `settings` block.
 

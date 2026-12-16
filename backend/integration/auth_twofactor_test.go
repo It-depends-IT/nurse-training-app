@@ -21,8 +21,9 @@ func enableTwoFactor(t *testing.T, env *harness.Env, token string) string {
 
 func challengeFor(t *testing.T, env *harness.Env, user *harness.User) string {
 	t.Helper()
-	body := env.Auth(t, "").Post("/login", H{"email": user.Email, "password": user.Password}).Expect(http.StatusOK).Object()
-	if !body.Bool("two_factor_required") || body.Str("challenge_token") == "" || body.Has("token") || body.Has("user") {
+	res := env.Auth(t, "").Post("/login", H{"email": user.Email, "password": user.Password}).Expect(http.StatusOK)
+	body := res.Object()
+	if !body.Bool("two_factor_required") || body.Str("challenge_token") == "" || res.SessionCookie() != nil || body.Has("user") {
 		t.Fatalf("expected only a 2FA challenge, got %v", body)
 	}
 	return body.Str("challenge_token")
@@ -90,11 +91,11 @@ func TestTwoFactorLifecycle(t *testing.T) {
 		"code":            harness.TOTP(t, newer),
 	}).Expect(http.StatusUnauthorized)
 
-	login := public.Post("/login/2fa", H{"challenge_token": challenge, "code": harness.TOTP(t, newer)}).Expect(http.StatusOK).Object()
-	if login.Str("token") == "" || login.Obj("user").Str("uuid") != user.UUID {
-		t.Fatalf("a completed 2FA login returns a token and the user: %v", login)
+	res := public.Post("/login/2fa", H{"challenge_token": challenge, "code": harness.TOTP(t, newer)}).Expect(http.StatusOK)
+	if login := res.Object(); login.Obj("user").Str("uuid") != user.UUID {
+		t.Fatalf("a completed 2FA login returns the user: %v", login)
 	}
-	env.Courses(t, login.Str("token")).Get("/modules").Expect(http.StatusOK)
+	env.Courses(t, res.SessionToken()).Get("/modules").Expect(http.StatusOK)
 
 	// Disabling needs a valid code.
 	pending := challengeFor(t, env, user)

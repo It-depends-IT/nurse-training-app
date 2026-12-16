@@ -92,8 +92,17 @@ func TestOpenAPISpecs(t *testing.T) {
 			if legacy := getSpec(t, env, url+"/openapi-3.0.json"); !strings.HasPrefix(legacy.OpenAPI, "3.0") {
 				t.Fatalf("expected OpenAPI 3.0, got %q", legacy.OpenAPI)
 			}
-			if _, ok := spec.Components.SecuritySchemes["bearer"]; !ok {
-				t.Fatal("the bearer security scheme is declared")
+			var scheme struct {
+				Type string `json:"type"`
+				In   string `json:"in"`
+				Name string `json:"name"`
+			}
+			if err := json.Unmarshal(spec.Components.SecuritySchemes["session"], &scheme); err != nil ||
+				scheme.Type != "apiKey" || scheme.In != "cookie" || scheme.Name != harness.SessionCookie {
+				t.Fatalf("the session cookie security scheme is declared, got %s", spec.Components.SecuritySchemes["session"])
+			}
+			if _, ok := spec.Components.SecuritySchemes["bearer"]; ok {
+				t.Fatal("the bearer security scheme is gone")
 			}
 
 			ids := map[string]bool{}
@@ -200,7 +209,6 @@ func TestMetrics(t *testing.T) {
 }
 
 func TestResponseCache(t *testing.T) {
-	t.Parallel()
 	env := harness.Get(t)
 	training := env.NewTraining(t, false)
 	cms := env.CMS(t, training.Admin.Token)

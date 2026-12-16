@@ -134,10 +134,10 @@ func TestPasskeyLifecycle(t *testing.T) {
 		ExpectProblem(http.StatusConflict, "this passkey is already registered")
 
 	// A passkey replaces both the password and the 2FA code.
-	login := passkeyLogin(t, env, authenticator).Expect(http.StatusOK).Object()
-	token := login.Str("token")
-	if token == "" || login.Bool("two_factor_required") || login.Obj("user").Str("uuid") != user.UUID {
-		t.Fatalf("a passkey login returns a token: %v", login)
+	res := passkeyLogin(t, env, authenticator).Expect(http.StatusOK)
+	token := res.SessionToken()
+	if login := res.Object(); login.Bool("two_factor_required") || login.Obj("user").Str("uuid") != user.UUID {
+		t.Fatalf("a passkey login sets the session cookie and returns the user: %v", login)
 	}
 	var session harness.Object
 	for _, s := range env.Auth(t, token).Get("/sessions").Expect(http.StatusOK).Objects() {
