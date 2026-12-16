@@ -8,6 +8,7 @@ require (
 	github.com/google/uuid v1.6.0
 	github.com/rabbitmq/amqp091-go v1.17.0
 	github.com/wneessen/go-mail v0.8.2
+	golang.org/x/image v0.40.0
 	gorm.io/gorm v1.31.2
 )
 

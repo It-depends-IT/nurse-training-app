@@ -72,13 +72,20 @@ func main() {
 		logger.Warn("failed to ensure storage bucket exists", "bucket", files.Bucket, "error", err)
 	}
 
+	logos, err := storage.NewCDNReader(ctx, cfg.CDN, logger)
+	if err != nil {
+		logger.Error("failed to configure cdn", "error", err)
+		os.Exit(1)
+	}
+
 	publisher := queue.NewPublisher(cfg.RabbitMQURL, logger)
 	defer publisher.Close()
 
 	databaseGuard := services.NewDatabaseGuard(logger)
 
 	certificateRepo := repositories.NewCertificateRepository(db)
-	certificateService := services.NewCertificateService(certificateRepo, files, mail, databaseGuard)
+	brandingRepo := repositories.NewCompanyBrandingRepository(db)
+	certificateService := services.NewCertificateService(certificateRepo, brandingRepo, files, logos, mail, logger, databaseGuard)
 	certificateService.Cache = shared
 	certificateConsumer := consumers.NewCertificateConsumer(certificateService, logger)
 

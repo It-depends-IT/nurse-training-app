@@ -531,7 +531,7 @@ Work that shouldn't block a request, such as sending email, goes through RabbitM
 
 1. A module has `certificate_enabled` (CMS: `PUT /modules/{id}`). Enabling it only affects users who complete the module from then on, unless the request sets `issue_existing_certificates`: then `cms` also issues certificates (steps 2–3) to users who already completed it.
 2. A case is `COMPLETED` when it was passed and `FAILED` when a wrong answer ended it; a failed case is retried by starting it again. When a user completes the last case of such a module, `courses` creates a `module_certificates` row (at most one per user and module), publishes a `CertificateMessage` to the `certificates` queue and sets `queued_at`. If publishing fails, the certificate reconciler in `queue-worker` queues it later (see [resilience.md](./resilience.md)).
-3. `queue-worker` renders the PDF (in Dutch), stores it in S3, links it as the certificate's asset, emails it to the user and sets `sent_at`.
+3. `queue-worker` renders the PDF (in Dutch) with the colors and logo of the user's company (`company_brandings`), stores it in S3, links it as the certificate's asset, emails it to the user and sets `sent_at`. The logo is read from the CDN bucket; without branding the default blue is used. The PDF is generated once, so later branding changes don't affect existing certificates.
 4. Users list their certificates through `GET /api/courses/certificates` and download the PDF through `GET /api/courses/certificates/{certificateId}/download`, which responds `409` while the PDF is still being generated.
 
 ### Password reset

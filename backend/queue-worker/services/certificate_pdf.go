@@ -4,55 +4,80 @@ import (
 	"backend/shared/models"
 	"backend/shared/util"
 	"bytes"
+	_ "embed"
 	"fmt"
+	"strings"
 
 	"codeberg.org/go-pdf/fpdf"
 )
 
-const certificateFont = "Helvetica"
+const certificateFont = "Inter"
 
-func renderCertificate(certificate models.ModuleCertificate) ([]byte, error) {
+var (
+	//go:embed fonts/Inter-Regular.ttf
+	interRegular []byte
+	//go:embed fonts/Inter-Bold.ttf
+	interBold []byte
+)
+
+const (
+	bandWidth   = 12.0
+	stripeWidth = 2.0
+
+	contentLeft  = 34.0
+	contentWidth = 229.0
+
+	logoTop        = 20.0
+	logoMaxWidth   = 80.0
+	logoMaxHeight  = 24.0
+	logoTextOffset = 12.0
+
+	footerTop = 174.0
+)
+
+type certificatePage struct {
+	pdf *fpdf.Fpdf
+}
+
+type textStyle struct {
+	font     string
+	size     float64
+	minSize  float64
+	maxLines int
+	color    rgb
+}
+
+func renderCertificate(certificate models.ModuleCertificate, branding certificateBranding) ([]byte, error) {
 	pdf := fpdf.New("L", "mm", "A4", "")
 	pdf.SetTitle("Certificaat", true)
 	pdf.SetMargins(0, 0, 0)
+	pdf.SetCellMargin(0)
 	pdf.SetAutoPageBreak(false, 0)
+	pdf.AddUTF8FontFromBytes(certificateFont, "", interRegular)
+	pdf.AddUTF8FontFromBytes(certificateFont, "B", interBold)
 	pdf.AddPage()
 
-	translate := pdf.UnicodeTranslatorFromDescriptor("")
-	width, height := pdf.GetPageSize()
+	page := certificatePage{pdf: pdf}
+	page.drawBackground(branding)
 
-	pdf.SetDrawColor(31, 78, 121)
-	pdf.SetLineWidth(2)
-	pdf.Rect(10, 10, width-20, height-20, "D")
-	pdf.SetLineWidth(0.4)
-	pdf.Rect(15, 15, width-30, height-30, "D")
-
-	line := func(y float64, style string, size float64, gray int, text string) {
-		maxWidth := width - 60
-		pdf.SetFont(certificateFont, style, size)
-		for size > 8 && pdf.GetStringWidth(translate(text)) > maxWidth {
-			size--
-			pdf.SetFont(certificateFont, style, size)
-		}
-
-		pdf.SetTextColor(gray, gray, gray)
-		pdf.SetXY(30, y)
-		pdf.CellFormat(maxWidth, size*0.5, translate(text), "", 0, "C", false, 0, "")
+	offset := 0.0
+	if branding.Logo != nil {
+		page.drawLogo(branding.Logo)
+		offset = logoTextOffset
 	}
 
-	pdf.SetTextColor(31, 78, 121)
-	line(38, "B", 36, 31, "Certificaat")
-	line(66, "", 14, 80, "Dit certificaat wordt uitgereikt aan")
-	line(80, "B", 28, 20, recipientName(*certificate.User))
-	line(102, "", 14, 80, "voor het met goed gevolg afronden van de module")
-	line(116, "B", 22, 20, moduleTitle(*certificate.Module))
+	label := textStyle{size: 13, minSize: 9, maxLines: 1, color: gray(110)}
 
-	if issuer := issuerName(*certificate.Module); issuer != "" {
-		line(134, "I", 13, 80, issuer)
-	}
+	page.text(contentLeft, 38+offset, contentWidth, textStyle{font: "B", size: 44, minSize: 44, maxLines: 1, color: branding.titleColor()}, "Certificaat")
+	page.fill(branding.Secondary)
+	pdf.Rect(contentLeft, 57+offset, 26, 1.6, "F")
 
-	line(160, "", 12, 60, "Uitgereikt op "+util.DutchDate(certificate.IssuedAt))
-	line(172, "", 9, 130, "Certificaatnummer: "+certificate.UUID.String())
+	page.text(contentLeft, 70+offset, contentWidth, label, "Dit certificaat wordt uitgereikt aan")
+	page.text(contentLeft, 78+offset, contentWidth, textStyle{font: "B", size: 32, minSize: 14, maxLines: 1, color: gray(25)}, recipientName(*certificate.User))
+	page.text(contentLeft, 101+offset, contentWidth, label, "voor het succesvol afronden van de module")
+	page.text(contentLeft, 109+offset, contentWidth, textStyle{font: "B", size: 22, minSize: 10, maxLines: 2, color: gray(25)}, moduleTitle(*certificate.Module))
+
+	page.drawFooter(certificate)
 
 	var buf bytes.Buffer
 	if err := pdf.Output(&buf); err != nil {
@@ -60,6 +85,91 @@ func renderCertificate(certificate models.ModuleCertificate) ([]byte, error) {
 	}
 
 	return buf.Bytes(), nil
+}
+
+func (p certificatePage) drawBackground(branding certificateBranding) {
+	width, height := p.pdf.GetPageSize()
+
+	for _, circle := range []struct {
+		radius float64
+		color  rgb
+	}{
+		{82, branding.Primary.tint(0.07)},
+		{58, branding.Primary.tint(0.16)},
+		{34, branding.Primary},
+	} {
+		p.fill(circle.color)
+		p.pdf.Circle(width, 0, circle.radius, "F")
+	}
+
+	p.fill(branding.Primary)
+	p.pdf.Rect(0, 0, bandWidth, height, "F")
+	p.fill(branding.Secondary)
+	p.pdf.Rect(bandWidth, 0, stripeWidth, height, "F")
+}
+
+func (p certificatePage) drawLogo(logo []byte) {
+	options := fpdf.ImageOptions{ImageType: "PNG"}
+	info := p.pdf.RegisterImageOptionsReader("logo", options, bytes.NewReader(logo))
+	if p.pdf.Err() {
+		return
+	}
+
+	scale := min(logoMaxWidth/info.Width(), logoMaxHeight/info.Height())
+	width, height := info.Width()*scale, info.Height()*scale
+
+	p.pdf.ImageOptions("logo", contentLeft, logoTop+(logoMaxHeight-height)/2, width, height, false, options, 0, "")
+}
+
+func (p certificatePage) drawFooter(certificate models.ModuleCertificate) {
+	p.pdf.SetDrawColor(220, 220, 220)
+	p.pdf.SetLineWidth(0.3)
+	p.pdf.Line(contentLeft, footerTop, contentLeft+contentWidth, footerTop)
+
+	label := textStyle{size: 9, minSize: 9, maxLines: 1, color: gray(125)}
+	field := func(x float64, width float64, maxLines int, name string, text string) {
+		value := textStyle{size: 11, minSize: 8, maxLines: maxLines, color: gray(45)}
+		p.text(x, footerTop+5, width, label, name)
+		p.text(x, footerTop+10.5, width, value, text)
+	}
+
+	field(contentLeft, 46, 1, "Uitgereikt op", util.DutchDate(certificate.IssuedAt))
+	if issuer := issuerName(*certificate.Module); issuer != "" {
+		field(contentLeft+52, 82, 2, "Uitgereikt door", issuer)
+	}
+	field(contentLeft+140, 89, 1, "Certificaatnummer", certificate.UUID.String())
+}
+
+func (p certificatePage) text(x float64, y float64, width float64, style textStyle, text string) {
+	text = withoutUnsupportedRunes(text)
+	size := style.size
+	p.pdf.SetFont(certificateFont, style.font, size)
+	lines := p.pdf.SplitText(text, width)
+	for size > style.minSize && len(lines) > style.maxLines {
+		size--
+		p.pdf.SetFontSize(size)
+		lines = p.pdf.SplitText(text, width)
+	}
+
+	lineHeight := size * 0.43
+	p.pdf.SetTextColor(style.color.r, style.color.g, style.color.b)
+	for i, line := range lines {
+		p.pdf.SetXY(x, y+float64(i)*lineHeight)
+		p.pdf.CellFormat(width, lineHeight, line, "", 0, "L", false, 0, "")
+	}
+}
+
+func withoutUnsupportedRunes(text string) string {
+	return strings.Map(func(r rune) rune {
+		if r > 0xFFFF {
+			return -1
+		}
+		return r
+	}, text)
+}
+
+func (p certificatePage) fill(color rgb) {
+	p.pdf.SetFillColor(color.r, color.g, color.b)
 }
 
 func recipientName(user models.User) string {
