@@ -28,6 +28,16 @@ func (s *UserDepartmentService) GetUserDepartmentByID(permissions rbac.Permissio
 }
 
 func (s *UserDepartmentService) CreateUserDepartment(permissions rbac.Permissions, department *models.UserDepartment) (models.UserDepartment, error) {
+	if err := s.Repo.CheckReferences(permissions, department); err != nil {
+		return models.UserDepartment{}, err
+	}
+	sameCompany, err := s.Repo.InSameCompany(department)
+	if err != nil {
+		return models.UserDepartment{}, err
+	}
+	if !sameCompany {
+		return models.UserDepartment{}, ErrDepartmentNotInUserCompany
+	}
 	if err := s.Repo.CreateUserDepartment(permissions, department); err != nil {
 		return models.UserDepartment{}, err
 	}

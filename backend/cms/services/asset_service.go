@@ -169,7 +169,7 @@ func (s *AssetService) ReplaceAsset(ctx context.Context, permissions rbac.Permis
 		s.removeFile(ctx, *oldPath)
 	}
 
-	return asset, nil
+	return s.Repo.GetAsset(permissions, id)
 }
 
 func (s *AssetService) DeleteAsset(ctx context.Context, permissions rbac.Permissions, id uuid.UUID) error {
