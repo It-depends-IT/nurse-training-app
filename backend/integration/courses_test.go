@@ -175,6 +175,59 @@ func TestCaseFailureAndRetry(t *testing.T) {
 	}
 }
 
+func TestCaseReset(t *testing.T) {
+	t.Parallel()
+	env := harness.Get(t)
+	training := env.NewTraining(t, false)
+	courses := env.Courses(t, training.Trainee.Token)
+
+	// Resetting a case that was never started starts it.
+	started := courses.Post(casePath(training)+"/reset", nil).Expect(http.StatusOK).Object()
+	if started.Str("status") != "DOING" || started.Str("current_question_uuid") != training.Case.Questions["q1"] || started.IsNull("started_at") {
+		t.Fatalf("resetting a case that was never started starts it: %v", started)
+	}
+
+	// Resetting a case in progress goes back to the start question.
+	submit(t, courses, training, "q1", "right").Expect(http.StatusOK)
+	restarted := courses.Post(casePath(training)+"/reset", nil).Expect(http.StatusOK).Object()
+	if restarted.Str("status") != "DOING" || restarted.Str("current_question_uuid") != training.Case.Questions["q1"] {
+		t.Fatalf("resetting a case in progress goes back to the start question: %v", restarted)
+	}
+	submit(t, courses, training, "q2", "true").ExpectProblem(http.StatusConflict, "question is not the current question of this case")
+
+	submit(t, courses, training, "q1", "right").Expect(http.StatusOK)
+	submit(t, courses, training, "q2", "true").Expect(http.StatusOK)
+	courses.Post(casePath(training)+"/start", nil).ExpectProblem(http.StatusConflict, "case is already completed")
+
+	// A completed case can be reset and done again.
+	retry := courses.Post(casePath(training)+"/reset", nil).Expect(http.StatusOK).Object()
+	if retry.Str("status") != "DOING" || retry.Str("current_question_uuid") != training.Case.Questions["q1"] || !retry.IsNull("completed_at") ||
+		retry.Str("started_at") != started.Str("started_at") {
+		t.Fatalf("a completed case starts over: %v", retry)
+	}
+	if got := courses.Get(casePath(training)).Expect(http.StatusOK).Object().Obj("progress").Str("status"); got != "DOING" {
+		t.Fatalf("the case shows the reset progress, got %s", got)
+	}
+	if current := courses.Get(casePath(training) + "/questions/current").Expect(http.StatusOK).Object(); current.Str("uuid") != training.Case.Questions["q1"] {
+		t.Fatalf("the current question is the start question again: %v", current)
+	}
+	submit(t, courses, training, "q1", "right").Expect(http.StatusOK)
+	if last := submit(t, courses, training, "q2", "true").Expect(http.StatusOK).Object(); last.Obj("progress").Str("status") != "COMPLETED" {
+		t.Fatalf("a reset case can be completed again: %v", last)
+	}
+
+	// So can a failed one.
+	courses.Post(casePath(training)+"/reset", nil).Expect(http.StatusOK)
+	submit(t, courses, training, "q1", "wrong").Expect(http.StatusOK)
+	if again := courses.Post(casePath(training)+"/reset", nil).Expect(http.StatusOK).Object(); again.Str("status") != "DOING" {
+		t.Fatalf("a failed case can be reset: %v", again)
+	}
+
+	courses.Post("/modules/"+training.Module+"/cases/"+uuid.NewString()+"/reset", nil).Expect(http.StatusNotFound)
+	stranger := env.NewUser(t, training.Company)
+	env.Courses(t, stranger.Token).Post(casePath(training)+"/reset", nil).Expect(http.StatusNotFound)
+}
+
 func TestSubmitValidation(t *testing.T) {
 	t.Parallel()
 	env := harness.Get(t)
@@ -408,9 +461,17 @@ func TestCertificates(t *testing.T) {
 		t.Fatalf("a sent certificate has its PDF and sent_at: %v", got)
 	}
 
-	// Retrying a completed case is refused, so there is never a second certificate.
+	// Starting a completed case again is refused; resetting and passing it again keeps the one certificate.
 	courses.Post("/modules/"+training.Module+"/cases/"+second.UUID+"/start", nil).Expect(http.StatusConflict)
+	courses.Post("/modules/"+training.Module+"/cases/"+second.UUID+"/reset", nil).Expect(http.StatusOK)
+	if got := courses.Get("/certificates").Expect(http.StatusOK).Objects(); len(got) != 1 || got[0].Str("uuid") != id {
+		t.Fatalf("resetting a case keeps the certificate: %v", got)
+	}
+	pass(second)
 	env.Mail.ExpectCount(t, training.Trainee.Email, certificateSubject, 1, 2*time.Second)
+	if got := courses.Get("/certificates").Expect(http.StatusOK).Objects(); len(got) != 1 || got[0].Str("uuid") != id {
+		t.Fatalf("passing a reset case again issues no second certificate: %v", got)
+	}
 
 	// Only the owner can see it.
 	stranger := env.NewUser(t, training.Company, harness.InDepartments(training.Company.DepartmentUUID))

@@ -43,6 +43,17 @@ func (repo *UserCaseProgressRepository) GetUserCaseProgresses(userId uuid.UUID, 
 }
 
 func (repo *UserCaseProgressRepository) StartUserCaseProgress(userId uuid.UUID, caseId uuid.UUID, questionId uuid.UUID, startedAt time.Time) error {
+	return repo.begin(userId, caseId, questionId, startedAt, clause.Where{Exprs: []clause.Expression{
+		clause.Expr{SQL: "user_case_progress.status <> ?", Vars: []any{enums.CaseStatusCompleted}},
+		clause.Expr{SQL: "user_case_progress.current_question_uuid IS NULL"},
+	}})
+}
+
+func (repo *UserCaseProgressRepository) ResetUserCaseProgress(userId uuid.UUID, caseId uuid.UUID, questionId uuid.UUID, startedAt time.Time) error {
+	return repo.begin(userId, caseId, questionId, startedAt, clause.Where{})
+}
+
+func (repo *UserCaseProgressRepository) begin(userId uuid.UUID, caseId uuid.UUID, questionId uuid.UUID, startedAt time.Time, onlyIf clause.Where) error {
 	progress := models.UserCaseProgress{
 		UserUUID:            userId,
 		CaseUUID:            caseId,
@@ -68,10 +79,7 @@ func (repo *UserCaseProgressRepository) StartUserCaseProgress(userId uuid.UUID, 
 				{Column: clause.Column{Name: "completed_at"}, Value: nil},
 				{Column: clause.Column{Name: "updated_at"}, Value: gorm.Expr("excluded.updated_at")},
 			},
-			Where: clause.Where{Exprs: []clause.Expression{
-				clause.Expr{SQL: "user_case_progress.status <> ?", Vars: []any{enums.CaseStatusCompleted}},
-				clause.Expr{SQL: "user_case_progress.current_question_uuid IS NULL"},
-			}},
+			Where: onlyIf,
 		}).Create(&progress).Error
 	})
 }

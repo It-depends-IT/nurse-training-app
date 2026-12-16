@@ -43,7 +43,19 @@ func CaseRoutes(api huma.API, db *gorm.DB) {
 		Summary:     "Start a case",
 		Description: "Puts the current user on the start question of the case. " +
 			"Starting a case that is already in progress resumes it at the current question. " +
-			"A failed case is retried from the start question. A completed case can't be started again.",
+			"A failed case is retried from the start question. A completed case can't be started again: reset it to retry it.",
 		Errors: []int{http.StatusNotFound, http.StatusConflict},
 	}, caseController.StartCase)
+
+	huma.Register(cases, huma.Operation{
+		OperationID: "ResetCase",
+		Method:      http.MethodPost,
+		Path:        "/{caseId}/reset",
+		Summary:     "Reset a case",
+		Description: "Puts the current user back on the start question of the case, so they can do it again. " +
+			"Works on a completed or failed case, and restarts a case in progress from the beginning. " +
+			"The progress no longer counts as completed until the case is passed again, " +
+			"but a certificate already issued for the module is kept.",
+		Errors: []int{http.StatusNotFound, http.StatusConflict},
+	}, caseController.ResetCase)
 }
