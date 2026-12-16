@@ -63,7 +63,8 @@ HAProxy is left out. To run the tests against another stack, set the `NTA_IT_*` 
   what the code happens to do. A test that fails because the code is wrong stays red.
 - Every test creates its own company with `env.NewCompany(t)` and calls `t.Parallel()`,
   so tests don't see each other's data. Don't change the seed data.
-- Tests that need the stack to themselves (`worker_test.go`, `resilience_test.go`)
+- Tests that need the stack to themselves (`worker_test.go`, `resilience_test.go`,
+  `TestResponseCache`)
   don't call `t.Parallel()`: Go runs them before the parallel tests resume.
 - Prefer the API for setup. Go to the database only for what the API can't do, such as
   setting a password without the email flow or making a token expire.
