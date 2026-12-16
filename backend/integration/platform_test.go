@@ -209,7 +209,6 @@ func TestMetrics(t *testing.T) {
 }
 
 func TestResponseCache(t *testing.T) {
-	t.Parallel()
 	env := harness.Get(t)
 	training := env.NewTraining(t, false)
 	cms := env.CMS(t, training.Admin.Token)
