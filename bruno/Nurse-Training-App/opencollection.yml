@@ -10,5 +10,9 @@ extensions:
       - .git
 request:
   auth:
-    type: bearer
-    token: "{{token}}"
+    # The API reads the access token from the session cookie only. The collection sends it itself,
+    # since a Secure cookie isn't sent back over the plain HTTP of the local environment.
+    type: apikey
+    key: Cookie
+    value: "__Host-session={{token}}"
+    placement: header

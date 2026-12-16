@@ -32,10 +32,11 @@ func Config(title, version, description, prefix string) huma.Config {
 	config.OnAddOperation = append(config.OnAddOperation, markPointersNullable(registry))
 
 	config.Components.SecuritySchemes = map[string]*huma.SecurityScheme{
-		BearerSecurityScheme: {
-			Type:         "http",
-			Scheme:       "bearer",
-			BearerFormat: "JWT",
+		SessionSecurityScheme: {
+			Type:        "apiKey",
+			In:          "cookie",
+			Name:        SessionCookie,
+			Description: "The session cookie that /login, /login/2fa and /passkey/complete-login set. It is HttpOnly, so a browser sends it by itself.",
 		},
 	}
 

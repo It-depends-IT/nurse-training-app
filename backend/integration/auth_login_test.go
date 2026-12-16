@@ -18,7 +18,8 @@ func TestLoginHappyPath(t *testing.T) {
 	user := env.NewUser(t, company, harness.WithPermissions(map[string]string{"MODULES": "WRITE", "USERS": "READ"}), harness.WithoutLogin())
 
 	started := time.Now()
-	body := env.Auth(t, "").Post("/login", H{"email": user.Email, "password": user.Password}).Expect(http.StatusOK).Object()
+	res := env.Auth(t, "").Post("/login", H{"email": user.Email, "password": user.Password}).Expect(http.StatusOK)
+	body := res.Object()
 
 	if body.Bool("two_factor_required") || body.Has("challenge_token") {
 		t.Fatalf("a user without 2FA gets a token directly: %v", body)
@@ -28,7 +29,22 @@ func TestLoginHappyPath(t *testing.T) {
 		t.Fatalf("a token lasts 24 hours, expires_at is %q", body.Str("expires_at"))
 	}
 
-	claims := harness.ParseClaims(t, body.Str("token"))
+	// The token is only handed out as an HttpOnly cookie, never in the body.
+	if body.Has("token") {
+		t.Fatalf("the login response body must not contain the token: %v", body)
+	}
+	cookie := res.SessionCookie()
+	if cookie == nil || cookie.Value == "" {
+		t.Fatalf("a login sets the session cookie: %s", res)
+	}
+	if !cookie.HttpOnly || !cookie.Secure || cookie.SameSite != http.SameSiteStrictMode || cookie.Path != "/" || cookie.Domain != "" {
+		t.Fatalf("the session cookie is HttpOnly, Secure, SameSite=Strict, Path=/ and host-only: %q", res.Header.Values("Set-Cookie"))
+	}
+	if !cookie.Expires.Equal(expires.Truncate(time.Second)) || cookie.MaxAge < int((23*time.Hour).Seconds()) {
+		t.Fatalf("the session cookie lasts as long as the token (%s): %q", expires, res.Header.Values("Set-Cookie"))
+	}
+
+	claims := harness.ParseClaims(t, cookie.Value)
 	if claims.Subject != user.UUID || claims.Issuer != "nurse-training-auth" || claims.Purpose != "" {
 		t.Fatalf("unexpected claims: %+v", claims)
 	}
@@ -181,24 +197,25 @@ func TestAccessTokenValidation(t *testing.T) {
 	noExpiry.ExpiresAt = nil
 	unknownSession := harness.AccessClaims(user.UUID, time.Hour)
 
+	session := func(token string) string { return harness.SessionCookie + "=" + token }
+	// Values of the Cookie header.
 	rejected := map[string]string{
-		"no scheme":             user.Token,
-		"basic scheme":          "Basic " + user.Token,
-		"empty bearer":          "Bearer ",
-		"garbage":               "Bearer not.a.jwt",
-		"wrong secret":          "Bearer " + harness.ForgeToken(t, "a-different-secret-that-is-long-enough!", jwt.SigningMethodHS256, valid),
-		"alg none":              "Bearer " + harness.ForgeToken(t, "", jwt.SigningMethodNone, valid),
-		"other hmac alg":        "Bearer " + harness.ForgeToken(t, env.JWTSecret, jwt.SigningMethodHS512, valid),
-		"expired":               "Bearer " + harness.ForgeToken(t, env.JWTSecret, jwt.SigningMethodHS256, expired),
-		"no expiry":             "Bearer " + harness.ForgeToken(t, env.JWTSecret, jwt.SigningMethodHS256, noExpiry),
-		"wrong issuer":          "Bearer " + harness.ForgeToken(t, env.JWTSecret, jwt.SigningMethodHS256, wrongIssuer),
-		"challenge purpose":     "Bearer " + harness.ForgeToken(t, env.JWTSecret, jwt.SigningMethodHS256, challenge),
-		"session of other user": "Bearer " + harness.ForgeToken(t, env.JWTSecret, jwt.SigningMethodHS256, otherSubject),
-		"unknown session":       "Bearer " + harness.ForgeToken(t, env.JWTSecret, jwt.SigningMethodHS256, unknownSession),
+		"other cookie name":     "session=" + user.Token,
+		"empty":                 session(""),
+		"garbage":               session("not.a.jwt"),
+		"wrong secret":          session(harness.ForgeToken(t, "a-different-secret-that-is-long-enough!", jwt.SigningMethodHS256, valid)),
+		"alg none":              session(harness.ForgeToken(t, "", jwt.SigningMethodNone, valid)),
+		"other hmac alg":        session(harness.ForgeToken(t, env.JWTSecret, jwt.SigningMethodHS512, valid)),
+		"expired":               session(harness.ForgeToken(t, env.JWTSecret, jwt.SigningMethodHS256, expired)),
+		"no expiry":             session(harness.ForgeToken(t, env.JWTSecret, jwt.SigningMethodHS256, noExpiry)),
+		"wrong issuer":          session(harness.ForgeToken(t, env.JWTSecret, jwt.SigningMethodHS256, wrongIssuer)),
+		"challenge purpose":     session(harness.ForgeToken(t, env.JWTSecret, jwt.SigningMethodHS256, challenge)),
+		"session of other user": session(harness.ForgeToken(t, env.JWTSecret, jwt.SigningMethodHS256, otherSubject)),
+		"unknown session":       session(harness.ForgeToken(t, env.JWTSecret, jwt.SigningMethodHS256, unknownSession)),
 	}
 
 	services := map[string]harness.API{
-		"auth":    env.Auth(t, "").Without("Authorization"),
+		"auth":    env.Auth(t, ""),
 		"cms":     env.CMS(t, ""),
 		"courses": env.Courses(t, ""),
 	}
@@ -208,9 +225,11 @@ func TestAccessTokenValidation(t *testing.T) {
 		api.Get(paths[service]).ExpectProblem(http.StatusUnauthorized, "not authenticated")
 		for name, header := range rejected {
 			t.Run(service+"/"+name, func(t *testing.T) {
-				api.With("Authorization", header).Get(paths[service]).ExpectProblem(http.StatusUnauthorized, "not authenticated")
+				api.With("Cookie", header).Get(paths[service]).ExpectProblem(http.StatusUnauthorized, "not authenticated")
 			})
 		}
+		// A valid token is no longer accepted as a bearer token.
+		api.With("Authorization", "Bearer "+user.Token).Get(paths[service]).ExpectProblem(http.StatusUnauthorized, "not authenticated")
 		// One token works in every service.
 		api.Token(user.Token).Get(paths[service]).Expect(http.StatusOK)
 	}
@@ -230,7 +249,10 @@ func TestLogout(t *testing.T) {
 
 	other := env.Login(t, user.Email, user.Password)
 
-	env.Auth(t, user.Token).Post("/logout", nil).Expect(http.StatusNoContent)
+	cleared := env.Auth(t, user.Token).Post("/logout", nil).Expect(http.StatusNoContent).SessionCookie()
+	if cleared == nil || cleared.Value != "" || cleared.MaxAge >= 0 {
+		t.Fatalf("logging out deletes the session cookie, got %v", cleared)
+	}
 
 	env.Auth(t, user.Token).Get("/me").Expect(http.StatusUnauthorized)
 	env.CMS(t, user.Token).Get("/modules").Expect(http.StatusUnauthorized)
@@ -245,6 +267,36 @@ func TestLogout(t *testing.T) {
 	if !revoked {
 		t.Fatal("logging out must set revoked_at")
 	}
+}
+
+func TestCrossOriginRequestsCannotUseTheSession(t *testing.T) {
+	t.Parallel()
+	env := harness.Get(t)
+	company := env.NewCompany(t)
+	user := env.NewUser(t, company, harness.WithPermissions(map[string]string{"MODULES": "WRITE"}))
+	auth := env.Auth(t, user.Token)
+
+	// SameSite=Strict already keeps browsers from sending the cookie along with requests from other
+	// sites. Behind that, a request a browser marks as coming from another origin may read, but not
+	// change anything.
+	for name, header := range map[string][2]string{
+		"cross-site":                    {"Sec-Fetch-Site", "cross-site"},
+		"same-site":                     {"Sec-Fetch-Site", "same-site"},
+		"foreign origin, older browser": {"Origin", "https://evil.example"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			auth.With(header[0], header[1]).Post("/logout", nil).ExpectProblem(http.StatusForbidden, "cross-origin request")
+			env.CMS(t, user.Token).With(header[0], header[1]).Post("/modules", H{"title": "CSRF"}).
+				ExpectProblem(http.StatusForbidden, "cross-origin request")
+			auth.With(header[0], header[1]).Get("/me").Expect(http.StatusOK)
+		})
+	}
+
+	// The session survived, and same-origin requests change things.
+	auth.Get("/me").Expect(http.StatusOK)
+	auth.With("Origin", env.AuthURL).Post("/2fa/setup", nil).Expect(http.StatusOK)
+	auth.With("Sec-Fetch-Site", "same-origin").Post("/logout", nil).Expect(http.StatusNoContent)
+	auth.Get("/me").Expect(http.StatusUnauthorized)
 }
 
 func TestSessions(t *testing.T) {
@@ -312,7 +364,7 @@ func TestSessionRecordsLongUserAgentTruncated(t *testing.T) {
 
 	agent := strings.Repeat("A", 600)
 	token := env.Auth(t, "").With("User-Agent", agent).Post("/login", H{"email": user.Email, "password": user.Password}).
-		Expect(http.StatusOK).Object().Str("token")
+		Expect(http.StatusOK).SessionToken()
 	session := env.Auth(t, token).Get("/sessions").Expect(http.StatusOK).Objects()[0]
 	if len(session.Str("user_agent")) != 512 {
 		t.Fatalf("the user agent is stored truncated to 512 characters, got %d", len(session.Str("user_agent")))

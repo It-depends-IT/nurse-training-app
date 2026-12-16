@@ -65,13 +65,13 @@ func (ctrl *PasskeyController) BeginPasskeyLogin(ctx context.Context, _ *struct{
 	return output(dto.BeginPasskeyLoginResponse{ChallengeToken: ceremony.Token, Options: ceremony.Options}), nil
 }
 
-func (ctrl *PasskeyController) FinishPasskeyLogin(ctx context.Context, in *dto.BodyInput[dto.FinishPasskeyLoginRequest]) (*dto.Output[dto.LoginResponse], error) {
+func (ctrl *PasskeyController) FinishPasskeyLogin(ctx context.Context, in *dto.BodyInput[dto.FinishPasskeyLoginRequest]) (*dto.LoginOutput, error) {
 	result, err := ctrl.Service.FinishLogin(in.Body.ChallengeToken, in.Body.Credential, currentClient(ctx))
 	if err != nil {
 		return nil, authError(err)
 	}
 
-	return output(loginResponse(result)), nil
+	return loginOutput(result), nil
 }
 
 func passkeyError(err error) error {

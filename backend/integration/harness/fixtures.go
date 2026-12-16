@@ -37,7 +37,12 @@ func (e *Env) AdminToken(t testing.TB) string {
 			e.adminErr = fmt.Errorf("log in as the seeded admin (is SEED_DATABASE=true?): %s", res)
 			return
 		}
-		e.adminToken = res.Object().Str("token")
+		cookie := res.SessionCookie()
+		if cookie == nil || cookie.Value == "" {
+			e.adminErr = fmt.Errorf("logging in as the seeded admin set no session cookie: %s", res)
+			return
+		}
+		e.adminToken = cookie.Value
 	})
 	if e.adminErr != nil {
 		t.Fatal(e.adminErr)
@@ -55,15 +60,11 @@ func (e *Env) AdminAuth(t testing.TB) API {
 
 func (e *Env) Login(t testing.TB, email, password string) string {
 	t.Helper()
-	body := e.Auth(t, "").Post("/login", Object{"email": email, "password": password}).Expect(http.StatusOK).Object()
-	if body.Bool("two_factor_required") {
+	res := e.Auth(t, "").Post("/login", Object{"email": email, "password": password}).Expect(http.StatusOK)
+	if res.Object().Bool("two_factor_required") {
 		t.Fatalf("login of %s needs 2FA", email)
 	}
-	token := body.Str("token")
-	if token == "" {
-		t.Fatalf("login of %s returned no token: %v", email, body)
-	}
-	return token
+	return res.SessionToken()
 }
 
 func Create(t testing.TB, api API, path string, body any) Object {

@@ -14,6 +14,12 @@ import (
 
 const UserAgent = "nta-integration-tests/1.0"
 
+const SessionCookie = "__Host-session"
+
+func sessionCookieHeader(token string) string {
+	return SessionCookie + "=" + token
+}
+
 type API struct {
 	t      testing.TB
 	client *http.Client
@@ -26,7 +32,7 @@ func (e *Env) api(t testing.TB, base, token string) API {
 	header.Set("User-Agent", UserAgent)
 	header.Set("Accept", "application/json")
 	if token != "" {
-		header.Set("Authorization", "Bearer "+token)
+		header.Set("Cookie", sessionCookieHeader(token))
 	}
 	return API{t: t, client: e.HTTP, base: base, header: header}
 }
@@ -61,9 +67,9 @@ func (a API) Without(name string) API {
 
 func (a API) Token(token string) API {
 	if token == "" {
-		return a.Without("Authorization")
+		return a.Without("Cookie")
 	}
-	return a.With("Authorization", "Bearer "+token)
+	return a.With("Cookie", sessionCookieHeader(token))
 }
 
 func (a API) Get(path string) *Response            { return a.Do(http.MethodGet, path, nil) }
@@ -186,6 +192,24 @@ func (r *Response) ExpectProblem(status int, detail string) *Response {
 		r.t.Fatalf("expected detail containing %q, got %q: %s", detail, got, r)
 	}
 	return r
+}
+
+func (r *Response) SessionCookie() *http.Cookie {
+	for _, line := range r.Header.Values("Set-Cookie") {
+		if cookie, err := http.ParseSetCookie(line); err == nil && cookie.Name == SessionCookie {
+			return cookie
+		}
+	}
+	return nil
+}
+
+func (r *Response) SessionToken() string {
+	r.t.Helper()
+	cookie := r.SessionCookie()
+	if cookie == nil || cookie.Value == "" {
+		r.t.Fatalf("expected a %s cookie, got: %s", SessionCookie, r)
+	}
+	return cookie.Value
 }
 
 func (r *Response) Decode(v any) *Response {

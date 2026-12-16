@@ -3,9 +3,11 @@ package controllers
 import (
 	"backend/auth/dto"
 	"backend/auth/services"
+	"backend/shared/httpapi"
 	"backend/shared/models"
 	"context"
 	"errors"
+	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
 )
@@ -34,44 +36,47 @@ func (ctrl *AuthController) Register(ctx context.Context, in *dto.RegisterInput)
 	return output(user), nil
 }
 
-func (ctrl *AuthController) Login(ctx context.Context, in *dto.BodyInput[dto.LoginRequest]) (*dto.Output[dto.LoginResponse], error) {
+func (ctrl *AuthController) Login(ctx context.Context, in *dto.BodyInput[dto.LoginRequest]) (*dto.LoginOutput, error) {
 	result, err := ctrl.Service.Login(in.Body.Email, in.Body.Password, currentClient(ctx))
 	if err != nil {
 		return nil, authError(err)
 	}
 
 	if result.TwoFactorRequired {
-		return output(dto.LoginResponse{TwoFactorRequired: true, ChallengeToken: result.ChallengeToken}), nil
+		return &dto.LoginOutput{Body: dto.LoginResponse{TwoFactorRequired: true, ChallengeToken: result.ChallengeToken}}, nil
 	}
 
-	return output(loginResponse(result)), nil
+	return loginOutput(result), nil
 }
 
-func (ctrl *AuthController) LoginTwoFactor(ctx context.Context, in *dto.BodyInput[dto.LoginTwoFactorRequest]) (*dto.Output[dto.LoginResponse], error) {
+func (ctrl *AuthController) LoginTwoFactor(ctx context.Context, in *dto.BodyInput[dto.LoginTwoFactorRequest]) (*dto.LoginOutput, error) {
 	result, err := ctrl.Service.LoginTwoFactor(in.Body.ChallengeToken, in.Body.Code, currentClient(ctx))
 	if err != nil {
 		return nil, authError(err)
 	}
 
-	return output(loginResponse(result)), nil
+	return loginOutput(result), nil
 }
 
-func loginResponse(result services.LoginResult) dto.LoginResponse {
+func loginOutput(result services.LoginResult) *dto.LoginOutput {
 	user := dto.NewCurrentUserDto(result.User, result.Permissions, brandingDto(result.Branding))
+	expiresAt := result.Claims.ExpiresAt.Time
 
-	return dto.LoginResponse{
-		User:      &user,
-		ExpiresAt: &result.Claims.ExpiresAt.Time,
-		Token:     result.Token,
+	return &dto.LoginOutput{
+		SetCookie: []http.Cookie{httpapi.NewSessionCookie(result.Token, expiresAt)},
+		Body: dto.LoginResponse{
+			User:      &user,
+			ExpiresAt: &expiresAt,
+		},
 	}
 }
 
-func (ctrl *AuthController) Logout(ctx context.Context, _ *struct{}) (*struct{}, error) {
+func (ctrl *AuthController) Logout(ctx context.Context, _ *struct{}) (*dto.LogoutOutput, error) {
 	if err := ctrl.Service.Logout(ctx, currentAuth(ctx)); err != nil {
 		return nil, authError(err)
 	}
 
-	return nil, nil
+	return &dto.LogoutOutput{SetCookie: []http.Cookie{httpapi.ExpiredSessionCookie()}}, nil
 }
 
 func (ctrl *AuthController) Me(ctx context.Context, _ *struct{}) (*dto.Output[dto.CurrentUserDto], error) {
