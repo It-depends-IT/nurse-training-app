@@ -7,8 +7,10 @@ import (
 	_ "embed"
 	"fmt"
 	"strings"
+	"unicode"
 
 	"codeberg.org/go-pdf/fpdf"
+	"golang.org/x/text/unicode/norm"
 )
 
 const certificateFont = "Inter"
@@ -141,7 +143,7 @@ func (p certificatePage) drawFooter(certificate models.ModuleCertificate) {
 }
 
 func (p certificatePage) text(x float64, y float64, width float64, style textStyle, text string) {
-	text = withoutUnsupportedRunes(text)
+	text = printableText(text)
 	size := style.size
 	p.pdf.SetFont(certificateFont, style.font, size)
 	lines := p.pdf.SplitText(text, width)
@@ -159,13 +161,13 @@ func (p certificatePage) text(x float64, y float64, width float64, style textSty
 	}
 }
 
-func withoutUnsupportedRunes(text string) string {
+func printableText(text string) string {
 	return strings.Map(func(r rune) rune {
-		if r > 0xFFFF {
+		if r > 0xFFFF || unicode.In(r, unicode.Mn, unicode.Cf) {
 			return -1
 		}
 		return r
-	}, text)
+	}, norm.NFC.String(text))
 }
 
 func (p certificatePage) fill(color rgb) {

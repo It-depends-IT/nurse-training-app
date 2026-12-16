@@ -9,6 +9,7 @@ require (
 	github.com/rabbitmq/amqp091-go v1.17.0
 	github.com/wneessen/go-mail v0.8.2
 	golang.org/x/image v0.40.0
+	golang.org/x/text v0.44.0
 	gorm.io/gorm v1.31.2
 )
 
@@ -51,7 +52,6 @@ require (
 	golang.org/x/crypto v0.60.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect
-	golang.org/x/text v0.44.0 // indirect
 	google.golang.org/protobuf v1.36.12 // indirect
 	gorm.io/driver/postgres v1.6.3 // indirect
 	gorm.io/plugin/dbresolver v1.6.2 // indirect
