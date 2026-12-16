@@ -16,6 +16,7 @@ var workerQueues = map[string]string{
 	"certificates":        "certificate_uuid",
 	"password-resets":     "password_reset_uuid",
 	"email-verifications": "email_verification_uuid",
+	"course-reminders":    "course_reminder_uuid",
 }
 
 func TestWorkerDeadLettersMalformedMessages(t *testing.T) {

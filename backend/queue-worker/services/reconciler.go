@@ -73,6 +73,10 @@ func sweep[T any](ctx context.Context, outbox Outbox[T], now time.Time, logger *
 		return 0, err
 	}
 
+	return publish(ctx, outbox, items, now, logger)
+}
+
+func publish[T any](ctx context.Context, outbox Outbox[T], items []T, now time.Time, logger *slog.Logger) (int, error) {
 	queued := 0
 	for _, item := range items {
 		claimed, err := outbox.Claim(ctx, item, now)

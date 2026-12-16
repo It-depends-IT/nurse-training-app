@@ -10,18 +10,19 @@ import (
 
 // cmsResources maps every CMS collection to the permission resource that guards it.
 var cmsResources = map[string]string{
-	"/users":               "USERS",
-	"/company-departments": "DEPARTMENTS",
-	"/user-departments":    "USER_DEPARTMENTS",
-	"/modules":             "MODULES",
-	"/theories":            "THEORIES",
-	"/cases":               "CASES",
-	"/terms":               "TERMS",
-	"/questions":           "QUESTIONS",
-	"/options":             "OPTIONS",
-	"/user-case-progress":  "USER_CASE_PROGRESS",
-	"/assets":              "ASSETS",
-	"/company-brandings":   "COMPANY_BRANDING",
+	"/users":                    "USERS",
+	"/company-departments":      "DEPARTMENTS",
+	"/user-departments":         "USER_DEPARTMENTS",
+	"/modules":                  "MODULES",
+	"/theories":                 "THEORIES",
+	"/cases":                    "CASES",
+	"/terms":                    "TERMS",
+	"/questions":                "QUESTIONS",
+	"/options":                  "OPTIONS",
+	"/user-case-progress":       "USER_CASE_PROGRESS",
+	"/assets":                   "ASSETS",
+	"/company-brandings":        "COMPANY_BRANDING",
+	"/course-reminder-settings": "COURSE_REMINDERS",
 }
 
 // rowPath is the path of a row that doesn't exist, below a collection. Memberships and

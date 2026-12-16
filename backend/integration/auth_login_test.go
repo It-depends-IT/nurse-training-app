@@ -376,9 +376,12 @@ func TestMe(t *testing.T) {
 	env := harness.Get(t)
 	company := env.NewCompany(t)
 
+	// Every CMS resource, and the roles managed by auth.
+	resources := len(cmsResources) + 1
+
 	admin := env.AdminAuth(t).Get("/me").Expect(http.StatusOK).Object()
-	if !admin.Bool("general_admin") || len(admin.List("permissions")) != 13 {
-		t.Fatalf("the general admin has write access to all 13 resources: %v", admin)
+	if !admin.Bool("general_admin") || len(admin.List("permissions")) != resources {
+		t.Fatalf("the general admin has write access to all %d resources: %v", resources, admin)
 	}
 	for _, permission := range admin.List("permissions") {
 		if permission.Str("access") != "WRITE" {
@@ -388,7 +391,7 @@ func TestMe(t *testing.T) {
 
 	companyAdmin := env.NewUser(t, company, harness.AsCompanyAdmin())
 	me := env.Auth(t, companyAdmin.Token).Get("/me").Expect(http.StatusOK).Object()
-	if !me.Bool("company_admin") || me.Has("general_admin") || len(me.List("permissions")) != 13 {
+	if !me.Bool("company_admin") || me.Has("general_admin") || len(me.List("permissions")) != resources {
 		t.Fatalf("a company admin has every permission in their company: %v", me)
 	}
 

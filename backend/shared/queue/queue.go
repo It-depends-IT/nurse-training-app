@@ -20,6 +20,9 @@ const (
 	EmailVerificationQueue           = "email-verifications"
 	EmailVerificationDeadLetterQueue = "email-verifications.dead"
 
+	CourseReminderQueue           = "course-reminders"
+	CourseReminderDeadLetterQueue = "course-reminders.dead"
+
 	deliveryLimit = 5
 )
 
@@ -70,6 +73,10 @@ type EmailVerificationMessage struct {
 	EmailVerificationUUID uuid.UUID `json:"email_verification_uuid"`
 }
 
+type CourseReminderMessage struct {
+	CourseReminderUUID uuid.UUID `json:"course_reminder_uuid"`
+}
+
 func declare(ch *amqp.Channel) error {
 	if err := declareQueue(ch, CertificateQueue, CertificateDeadLetterQueue); err != nil {
 		return err
@@ -79,7 +86,11 @@ func declare(ch *amqp.Channel) error {
 		return err
 	}
 
-	return declareQueue(ch, EmailVerificationQueue, EmailVerificationDeadLetterQueue)
+	if err := declareQueue(ch, EmailVerificationQueue, EmailVerificationDeadLetterQueue); err != nil {
+		return err
+	}
+
+	return declareQueue(ch, CourseReminderQueue, CourseReminderDeadLetterQueue)
 }
 
 func declareQueue(ch *amqp.Channel, queue string, deadLetterQueue string) error {

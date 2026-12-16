@@ -138,6 +138,7 @@ func newRouter(db *gorm.DB, tokens *authtoken.Manager, publisher *queue.Publishe
 	routes.CompanyDepartmentRoutes(cms, db)
 	routes.CompanyRoutes(cms, db)
 	routes.CompanyBrandingRoutes(cms, db)
+	routes.CourseReminderSettingRoutes(cms, db)
 	routes.AssetRoutes(cms, db, files, logger)
 	routes.ModuleRoutes(cms, db, publisher, logger)
 	routes.OptionRoutes(cms, db)
@@ -151,35 +152,37 @@ func newRouter(db *gorm.DB, tokens *authtoken.Manager, publisher *queue.Publishe
 
 var (
 	writes = map[string][]string{
-		"Companies":           {cache.Org},
-		"Company departments": {cache.Org},
-		"Company brandings":   {cache.Org},
-		"Assets":              {cache.Org, cache.Content},
-		"Users":               {cache.Users},
-		"User departments":    {cache.Users},
-		"Modules":             {cache.Content, cache.Progress},
-		"Theories":            {cache.Content, cache.Progress},
-		"Cases":               {cache.Content, cache.Progress},
-		"Terms":               {cache.Content, cache.Progress},
-		"Questions":           {cache.Content, cache.Progress},
-		"Options":             {cache.Content, cache.Progress},
-		"User case progress":  {cache.Progress},
+		"Companies":                {cache.Org},
+		"Company departments":      {cache.Org},
+		"Company brandings":        {cache.Org},
+		"Course reminder settings": {cache.Org},
+		"Assets":                   {cache.Org, cache.Content},
+		"Users":                    {cache.Users},
+		"User departments":         {cache.Users},
+		"Modules":                  {cache.Content, cache.Progress},
+		"Theories":                 {cache.Content, cache.Progress},
+		"Cases":                    {cache.Content, cache.Progress},
+		"Terms":                    {cache.Content, cache.Progress},
+		"Questions":                {cache.Content, cache.Progress},
+		"Options":                  {cache.Content, cache.Progress},
+		"User case progress":       {cache.Progress},
 	}
 
 	reads = map[string][]string{
-		"Companies":           {cache.Org},
-		"Company departments": {cache.Org},
-		"Company brandings":   {cache.Org},
-		"Assets":              {cache.Org},
-		"Users":               {cache.Users, cache.Org},
-		"User departments":    {cache.Users, cache.Org},
-		"Modules":             {cache.Content, cache.Org},
-		"Theories":            {cache.Content, cache.Org},
-		"Cases":               {cache.Content, cache.Org},
-		"Terms":               {cache.Content, cache.Org},
-		"Questions":           {cache.Content, cache.Org},
-		"Options":             {cache.Content, cache.Org},
-		"User case progress":  {cache.Users, cache.Progress, cache.Activity, cache.Content},
+		"Companies":                {cache.Org},
+		"Company departments":      {cache.Org},
+		"Company brandings":        {cache.Org},
+		"Course reminder settings": {cache.Org},
+		"Assets":                   {cache.Org},
+		"Users":                    {cache.Users, cache.Org},
+		"User departments":         {cache.Users, cache.Org},
+		"Modules":                  {cache.Content, cache.Org},
+		"Theories":                 {cache.Content, cache.Org},
+		"Cases":                    {cache.Content, cache.Org},
+		"Terms":                    {cache.Content, cache.Org},
+		"Questions":                {cache.Content, cache.Org},
+		"Options":                  {cache.Content, cache.Org},
+		"User case progress":       {cache.Users, cache.Progress, cache.Activity, cache.Content},
 	}
 
 	accountDeletes = map[string]bool{
