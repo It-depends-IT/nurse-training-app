@@ -58,6 +58,13 @@ type CDN struct {
 	setPublicPolicy bool
 }
 
+func NewCDNReader(ctx context.Context, cfg config.CDNConfig, logger *slog.Logger) (*Storage, error) {
+	if cfg.S3.Bucket == "" {
+		return nil, errors.New("CDN_S3_BUCKET is not set")
+	}
+	return newStorage(ctx, "cdn", cfg.S3, logger)
+}
+
 func NewCDN(ctx context.Context, cfg config.CDNConfig, logger *slog.Logger) (*CDN, error) {
 	if cfg.S3.Bucket == "" {
 		return nil, errors.New("CDN_S3_BUCKET is not set")
