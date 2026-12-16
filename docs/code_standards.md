@@ -510,7 +510,7 @@ settings:
 
 ## Background jobs (`queue-worker`)
 
-Work that shouldn't block a request, such as sending email, goes through RabbitMQ and is handled by the `queue-worker` service.
+Work that shouldn't block a request, such as sending email, goes through RabbitMQ and is handled by the `queue-worker` service. Work that runs on a schedule instead of after a request, such as course reminders, is started by `queue-worker` itself: it writes the rows and publishes their messages like an API service would, so the same outbox and consumer rules apply.
 
 - Queues, their arguments and message types are declared once in `backend/shared/queue`. Publishers and consumers both declare the topology, so neither depends on the other starting first. Queues are durable quorum queues; messages are persistent and published with confirms.
 - Messages are JSON and carry IDs, not data: the worker loads the current state from the database.
@@ -554,6 +554,21 @@ Work that shouldn't block a request, such as sending email, goes through RabbitM
 - Logging in with a password or passkey (`checkCanLogIn`) responds `403` until `email_verified_at` is set. The check runs after the password or passkey was verified, so it doesn't reveal which addresses have an account.
 - Users created in the CMS are verified when they are created, because the admin vouches for the address. `cms` must never overwrite `email_verified_at` (it is omitted from `UpdateUser`).
 - `db-manager` marks every user that existed before the column was added as verified, once, in the migration that adds it.
+
+### Course reminders
+
+Trainees who stop working on their training get an email listing the modules they haven't finished.
+
+1. Each company has at most one course reminder setting (CMS: `/course-reminder-settings`, permission `COURSE_REMINDERS`): `enabled`, `send_hour` (0–23, Dutch time), `inactivity_days`, `interval_days` and `max_reminders`. Without a setting, or while it is disabled, the company's trainees get no reminders. There is no deploy or restart involved: the worker reads the settings on every run.
+2. A scheduler in `queue-worker` runs every `COURSE_REMINDER_CHECK_INTERVAL` (default 5 minutes). From `send_hour` on, it creates a `course_reminders` row for every trainee of an enabled company who:
+   - is active (not `INACTIVE`), verified and not deleted;
+   - has an unfinished module: a published module of one of their departments with a published case they haven't completed, which they have had for at least `inactivity_days` (counted from the later of the module's and the department membership's `created_at`), so a new module doesn't trigger a reminder at once;
+   - made no progress for `inactivity_days`: their last `user_case_progress.updated_at`, or their `created_at` when they have none;
+   - wasn't reminded in the last `interval_days`;
+   - got fewer than `max_reminders` reminders since their last progress, so progress starts the count again.
+
+   Days are calendar days in Dutch time, counted from midnight, so a trainee who is due is reminded in the first run after `send_hour`, however late in the day they were last active, and at most once a day. Scheduling holds a Postgres advisory lock, so worker replicas never schedule the same reminder twice. The scheduler publishes a `CourseReminderMessage` to the `course-reminders` queue for each row and sets `queued_at`. What fails to publish is queued later by the reconciler (see [resilience.md](./resilience.md)).
+3. The worker checks again when it sends: if the trainee can no longer be reminded (inactive, deleted, the setting disabled or deleted, every module finished since), it deletes the row instead, so it doesn't count towards the interval and maximum. Otherwise it emails the trainee their unfinished modules as they are at that moment, with how many cases of each they completed (in Dutch), and sets `sent_at`. With `FRONTEND_URL` set the email links to it.
 
 `queue-worker` consumes every queue in its own goroutine, so a slow job in one queue doesn't hold up the others.
 

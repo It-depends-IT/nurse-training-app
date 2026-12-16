@@ -2,9 +2,11 @@ package config
 
 import (
 	"fmt"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/joho/godotenv"
 )
@@ -27,6 +29,10 @@ type Config struct {
 	SMTP        SMTPConfig
 	S3          S3Config
 	CDN         CDNConfig
+
+	FrontendURL string
+
+	CourseReminderCheckInterval time.Duration
 }
 
 type S3Config struct {
@@ -97,12 +103,14 @@ func Load() (Config, error) {
 			},
 			PublicURL: strings.TrimRight(env.get("CDN_PUBLIC_URL"), "/"),
 		},
+		FrontendURL: env.get("FRONTEND_URL"),
 	}
 	webAuthnOrigins := env.get("WEBAUTHN_RP_ORIGINS")
 	smtpPort := env.get("SMTP_PORT")
 	s3UsePathStyle := env.get("S3_USE_PATH_STYLE")
 	cdnUsePathStyle := env.get("CDN_S3_USE_PATH_STYLE")
 	cdnSetPublicPolicy := env.get("CDN_S3_SET_PUBLIC_POLICY")
+	reminderCheckInterval := env.get("COURSE_REMINDER_CHECK_INTERVAL")
 	if env.err != nil {
 		return cfg, env.err
 	}
@@ -183,6 +191,22 @@ func Load() (Config, error) {
 			return cfg, fmt.Errorf("CDN_S3_SET_PUBLIC_POLICY is not a boolean: %w", err)
 		}
 		cfg.CDN.SetPublicPolicy = setPolicy
+	}
+
+	if cfg.FrontendURL != "" {
+		link, err := url.Parse(cfg.FrontendURL)
+		if err != nil || (link.Scheme != "http" && link.Scheme != "https") || link.Host == "" {
+			return cfg, fmt.Errorf("FRONTEND_URL must be an http or https URL, got %q", cfg.FrontendURL)
+		}
+	}
+
+	cfg.CourseReminderCheckInterval = 5 * time.Minute
+	if raw := reminderCheckInterval; raw != "" {
+		interval, err := time.ParseDuration(raw)
+		if err != nil || interval <= 0 {
+			return cfg, fmt.Errorf("COURSE_REMINDER_CHECK_INTERVAL must be a positive duration, like 5m, got %q", raw)
+		}
+		cfg.CourseReminderCheckInterval = interval
 	}
 
 	return cfg, nil

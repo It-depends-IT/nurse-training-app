@@ -23,5 +23,7 @@ func All() []any {
 		&Option{},
 		&UserCaseProgress{},
 		&ModuleCertificate{},
+		&CourseReminderSetting{},
+		&CourseReminder{},
 	}
 }

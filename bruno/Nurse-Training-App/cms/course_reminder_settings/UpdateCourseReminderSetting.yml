@@ -1,0 +1,31 @@
+info:
+  name: Update Course Reminder Setting
+  type: http
+  seq: 4
+
+http:
+  method: PUT
+  url: "{{cms_base_url}}/course-reminder-settings/:id"
+  body:
+    type: json
+    data: |-
+      {
+        "company_uuid": "00000000-0000-0000-0000-000000000000",
+        "enabled": true,
+        "send_hour": 9,
+        "inactivity_days": 7,
+        "interval_days": 7,
+        "max_reminders": 3
+      }
+  auth: inherit
+  params:
+    - name: id
+      value: "00000000-0000-0000-0000-000000000000"
+      type: path
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

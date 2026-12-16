@@ -74,6 +74,10 @@ func (p *Publisher) PublishEmailVerification(ctx context.Context, message EmailV
 	return p.publishJSON(ctx, EmailVerificationQueue, message.EmailVerificationUUID.String(), message)
 }
 
+func (p *Publisher) PublishCourseReminder(ctx context.Context, message CourseReminderMessage) error {
+	return p.publishJSON(ctx, CourseReminderQueue, message.CourseReminderUUID.String(), message)
+}
+
 func (p *Publisher) publishJSON(ctx context.Context, queue string, messageId string, message any) error {
 	body, err := json.Marshal(message)
 	if err != nil {

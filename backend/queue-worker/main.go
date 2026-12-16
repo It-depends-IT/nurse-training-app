@@ -90,13 +90,22 @@ func main() {
 	emailVerificationService := services.NewEmailVerificationService(emailVerificationRepo, mail, databaseGuard)
 	emailVerificationConsumer := consumers.NewEmailVerificationConsumer(emailVerificationService, logger)
 
+	courseReminderRepo := repositories.NewCourseReminderRepository(db)
+	courseReminderService := services.NewCourseReminderService(courseReminderRepo, mail, cfg.FrontendURL, databaseGuard)
+	courseReminderConsumer := consumers.NewCourseReminderConsumer(courseReminderService, logger)
+	courseReminderOutbox := services.CourseReminderOutbox{Repo: courseReminderRepo, Publisher: publisher}
+	courseReminderScheduler := services.NewCourseReminderScheduler(
+		courseReminderRepo, courseReminderOutbox, cfg.CourseReminderCheckInterval, databaseGuard, logger)
+
 	reconciler := services.NewReconciler(logger)
 	services.Watch(reconciler, queue.CertificateQueue, services.CertificateOutbox{Repo: certificateRepo, Publisher: publisher})
 	services.Watch(reconciler, queue.PasswordResetQueue, services.PasswordResetOutbox{Repo: passwordResetRepo, Publisher: publisher})
 	services.Watch(reconciler, queue.EmailVerificationQueue, services.EmailVerificationOutbox{Repo: emailVerificationRepo, Publisher: publisher})
+	services.Watch(reconciler, queue.CourseReminderQueue, courseReminderOutbox)
 
 	var workers sync.WaitGroup
 	workers.Go(func() { reconciler.Run(ctx) })
+	workers.Go(func() { courseReminderScheduler.Run(ctx) })
 	workers.Go(func() {
 		queue.Consume(ctx, cfg.RabbitMQURL, queue.CertificateQueue, certificateConsumer.HandleCertificate, logger)
 	})
@@ -105,6 +114,9 @@ func main() {
 	})
 	workers.Go(func() {
 		queue.Consume(ctx, cfg.RabbitMQURL, queue.EmailVerificationQueue, emailVerificationConsumer.HandleEmailVerification, logger)
+	})
+	workers.Go(func() {
+		queue.Consume(ctx, cfg.RabbitMQURL, queue.CourseReminderQueue, courseReminderConsumer.HandleCourseReminder, logger)
 	})
 	workers.Wait()
 
