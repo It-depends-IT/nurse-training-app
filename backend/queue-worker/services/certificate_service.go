@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -38,36 +39,52 @@ type CertificateStorage interface {
 	WaitUntilAvailable(ctx context.Context) error
 }
 
+type LogoStorage interface {
+	Get(ctx context.Context, key string) ([]byte, error)
+	Available() bool
+	WaitUntilAvailable(ctx context.Context) error
+}
+
 type CertificateService struct {
-	Repo    *repositories.CertificateRepository
-	Storage CertificateStorage
-	Mailer  CertificateMailer
+	Repo         *repositories.CertificateRepository
+	BrandingRepo *repositories.CompanyBrandingRepository
+	Storage      CertificateStorage
+	Logos        LogoStorage
+	Mailer       CertificateMailer
+	Logger       *slog.Logger
 	Cache   *cache.Cache
-	db      *resilience.Guard
+	db           *resilience.Guard
 }
 
 func NewCertificateService(
 	repo *repositories.CertificateRepository,
+	brandingRepo *repositories.CompanyBrandingRepository,
 	storage CertificateStorage,
+	logos LogoStorage,
 	mailer CertificateMailer,
+	logger *slog.Logger,
 	db *resilience.Guard,
 ) *CertificateService {
 	return &CertificateService{
-		Repo:    repo,
-		Storage: storage,
-		Mailer:  mailer,
-		db:      db,
+		Repo:         repo,
+		BrandingRepo: brandingRepo,
+		Storage:      storage,
+		Logos:        logos,
+		Mailer:       mailer,
+		Logger:       logger,
+		db:           db,
 	}
 }
 
 func (s *CertificateService) Ready() bool {
-	return s.db.Available() && s.Storage.Available() && s.Mailer.Available()
+	return s.db.Available() && s.Storage.Available() && s.Logos.Available() && s.Mailer.Available()
 }
 
 func (s *CertificateService) WaitUntilReady(ctx context.Context) error {
 	for _, wait := range []func(context.Context) error{
 		s.db.WaitUntilAvailable,
 		s.Storage.WaitUntilAvailable,
+		s.Logos.WaitUntilAvailable,
 		s.Mailer.WaitUntilAvailable,
 	} {
 		if err := wait(ctx); err != nil {
@@ -125,7 +142,12 @@ func (s *CertificateService) storedPDF(ctx context.Context, certificate models.M
 		}
 	}
 
-	pdf, err := renderCertificate(certificate)
+	branding, err := s.certificateBranding(ctx, *certificate.User)
+	if err != nil {
+		return nil, err
+	}
+
+	pdf, err := renderCertificate(certificate, branding)
 	if err != nil {
 		return nil, err
 	}
