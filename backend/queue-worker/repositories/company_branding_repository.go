@@ -18,7 +18,6 @@ func NewCompanyBrandingRepository(db *gorm.DB) *CompanyBrandingRepository {
 	}
 }
 
-// GetCompanyBranding retrieve branding for certificate styling
 func (repo *CompanyBrandingRepository) GetCompanyBranding(ctx context.Context, companyId uuid.UUID) (*models.CompanyBranding, error) {
 	var brandings []models.CompanyBranding
 
