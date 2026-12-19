@@ -49,7 +49,7 @@ type textStyle struct {
 	color    rgb
 }
 
-func renderCertificate(certificate models.ModuleCertificate, branding certificateBranding) ([]byte, error) {
+func renderCertificate(certificate models.ModuleCertificate, branding companyBranding) ([]byte, error) {
 	pdf := fpdf.New("L", "mm", "A4", "")
 	pdf.SetTitle("Certificaat", true)
 	pdf.SetMargins(0, 0, 0)
@@ -89,7 +89,7 @@ func renderCertificate(certificate models.ModuleCertificate, branding certificat
 	return buf.Bytes(), nil
 }
 
-func (p certificatePage) drawBackground(branding certificateBranding) {
+func (p certificatePage) drawBackground(branding companyBranding) {
 	width, height := p.pdf.GetPageSize()
 
 	for _, circle := range []struct {

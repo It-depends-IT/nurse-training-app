@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -32,20 +31,23 @@ type PasswordResetMailer interface {
 }
 
 type PasswordResetService struct {
-	Repo   *repositories.PasswordResetRepository
-	Mailer PasswordResetMailer
-	db     *resilience.Guard
+	Repo     *repositories.PasswordResetRepository
+	Mailer   PasswordResetMailer
+	Branding *BrandingLoader
+	db       *resilience.Guard
 }
 
 func NewPasswordResetService(
 	repo *repositories.PasswordResetRepository,
 	mailer PasswordResetMailer,
+	branding *BrandingLoader,
 	db *resilience.Guard,
 ) *PasswordResetService {
 	return &PasswordResetService{
-		Repo:   repo,
-		Mailer: mailer,
-		db:     db,
+		Repo:     repo,
+		Mailer:   mailer,
+		Branding: branding,
+		db:       db,
 	}
 }
 
@@ -90,7 +92,12 @@ func (s *PasswordResetService) SendPasswordReset(ctx context.Context, id uuid.UU
 		return false, fmt.Errorf("store password reset token: %w", err)
 	}
 
-	if err := s.Mailer.Send(ctx, passwordResetEmail(reset, token)); err != nil {
+	branding := s.Branding.ForEmail(ctx, reset.User.CompanyUUID)
+	message, err := passwordResetEmail(reset, token, branding)
+	if err != nil {
+		return false, err
+	}
+	if err := s.Mailer.Send(ctx, message); err != nil {
 		return false, err
 	}
 
@@ -104,48 +111,37 @@ func (s *PasswordResetService) SendPasswordReset(ctx context.Context, id uuid.UU
 	return true, nil
 }
 
-func passwordResetEmail(reset models.PasswordReset, token string) mailer.Message {
+func passwordResetEmail(reset models.PasswordReset, token string, branding companyBranding) (mailer.Message, error) {
 	user := *reset.User
 
-	greeting := "Beste gebruiker"
-	if user.NameFirst != nil {
-		greeting = "Beste " + *user.NameFirst
-	}
-
-	lines := []string{
-		greeting + ",",
-		"",
-		"We hebben een verzoek ontvangen om het wachtwoord van uw account te herstellen.",
+	blocks := []emailBlock{
+		paragraph("We hebben een verzoek ontvangen om het wachtwoord van uw account te herstellen."),
 	}
 	if link, ok := tokenLink(reset.Origin, passwordResetPath, token); ok {
-		lines = append(lines,
-			"Klik op de onderstaande link om een nieuw wachtwoord in te stellen:",
-			"",
-			link,
-			"",
-			"Werkt de link niet? Gebruik dan deze code: "+token,
+		blocks = append(blocks,
+			paragraph("Klik op de onderstaande link om een nieuw wachtwoord in te stellen:"),
+			button("Nieuw wachtwoord instellen", link),
+			paragraph("Werkt de link niet? Gebruik dan deze code:"),
 		)
 	} else {
-		lines = append(lines,
-			"Gebruik de onderstaande code om een nieuw wachtwoord in te stellen:",
-			"",
-			token,
+		blocks = append(blocks,
+			paragraph("Gebruik de onderstaande code om een nieuw wachtwoord in te stellen:"),
 		)
 	}
+	blocks = append(blocks,
+		code(token),
+		paragraph("De code is geldig tot "+util.DutchDateTime(reset.ExpiresAt)+" en kan één keer worden gebruikt."),
+		note("Heeft u dit niet aangevraagd? Dan kunt u deze e-mail negeren; uw wachtwoord blijft ongewijzigd."),
+	)
 
-	body := strings.Join(append(lines,
-		"",
-		"De code is geldig tot "+util.DutchDateTime(reset.ExpiresAt)+" en kan één keer worden gebruikt.",
-		"",
-		"Heeft u dit niet aangevraagd? Dan kunt u deze e-mail negeren; uw wachtwoord blijft ongewijzigd.",
-	), "\n")
-
-	return mailer.Message{
-		ToName:    recipientName(user),
-		ToAddress: user.Email,
-		Subject:   "Wachtwoord herstellen",
-		Body:      body,
-	}
+	return brandedEmail{
+		To:       user,
+		Subject:  "Wachtwoord herstellen",
+		Title:    "Wachtwoord herstellen",
+		Greeting: greeting(user, "Beste gebruiker"),
+		Blocks:   blocks,
+		Branding: branding,
+	}.message()
 }
 
 func tokenLink(origin *string, path string, token string) (string, bool) {

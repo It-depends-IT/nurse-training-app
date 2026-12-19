@@ -131,7 +131,7 @@ func (repo *CourseReminderRepository) GetCourseReminder(ctx context.Context, id 
 	var reminder models.CourseReminder
 
 	err := repo.DB.WithContext(ctx).
-		Preload("User").
+		Preload("User.Company").
 		Where("uuid = ?", id).
 		First(&reminder).Error
 

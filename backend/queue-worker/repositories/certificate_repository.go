@@ -25,7 +25,7 @@ func (repo *CertificateRepository) GetCertificate(ctx context.Context, id uuid.U
 
 	err := repo.DB.WithContext(ctx).
 		Preload("Asset").
-		Preload("User").
+		Preload("User.Company").
 		Preload("Module.Department.Company").
 		Where("uuid = ?", id).
 		First(&certificate).Error

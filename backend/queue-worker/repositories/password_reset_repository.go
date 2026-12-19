@@ -23,7 +23,7 @@ func (repo *PasswordResetRepository) GetPasswordReset(ctx context.Context, id uu
 	var reset models.PasswordReset
 
 	err := repo.DB.WithContext(ctx).
-		Preload("User").
+		Preload("User.Company").
 		Where("uuid = ?", id).
 		First(&reset).Error
 
