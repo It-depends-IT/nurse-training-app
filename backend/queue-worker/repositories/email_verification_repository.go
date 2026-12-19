@@ -23,7 +23,7 @@ func (repo *EmailVerificationRepository) GetEmailVerification(ctx context.Contex
 	var verification models.EmailVerification
 
 	err := repo.DB.WithContext(ctx).
-		Preload("User").
+		Preload("User.Company").
 		Where("uuid = ?", id).
 		First(&verification).Error
 

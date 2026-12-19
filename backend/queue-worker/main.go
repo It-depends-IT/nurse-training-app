@@ -85,20 +85,21 @@ func main() {
 
 	certificateRepo := repositories.NewCertificateRepository(db)
 	brandingRepo := repositories.NewCompanyBrandingRepository(db)
-	certificateService := services.NewCertificateService(certificateRepo, brandingRepo, files, logos, mail, logger, databaseGuard)
+	branding := services.NewBrandingLoader(brandingRepo, logos, logger, databaseGuard)
+	certificateService := services.NewCertificateService(certificateRepo, branding, files, mail, logger, databaseGuard)
 	certificateService.Cache = shared
 	certificateConsumer := consumers.NewCertificateConsumer(certificateService, logger)
 
 	passwordResetRepo := repositories.NewPasswordResetRepository(db)
-	passwordResetService := services.NewPasswordResetService(passwordResetRepo, mail, databaseGuard)
+	passwordResetService := services.NewPasswordResetService(passwordResetRepo, mail, branding, databaseGuard)
 	passwordResetConsumer := consumers.NewPasswordResetConsumer(passwordResetService, logger)
 
 	emailVerificationRepo := repositories.NewEmailVerificationRepository(db)
-	emailVerificationService := services.NewEmailVerificationService(emailVerificationRepo, mail, databaseGuard)
+	emailVerificationService := services.NewEmailVerificationService(emailVerificationRepo, mail, branding, databaseGuard)
 	emailVerificationConsumer := consumers.NewEmailVerificationConsumer(emailVerificationService, logger)
 
 	courseReminderRepo := repositories.NewCourseReminderRepository(db)
-	courseReminderService := services.NewCourseReminderService(courseReminderRepo, mail, cfg.FrontendURL, databaseGuard)
+	courseReminderService := services.NewCourseReminderService(courseReminderRepo, mail, branding, cfg.FrontendURL, databaseGuard)
 	courseReminderConsumer := consumers.NewCourseReminderConsumer(courseReminderService, logger)
 	courseReminderOutbox := services.CourseReminderOutbox{Repo: courseReminderRepo, Publisher: publisher}
 	courseReminderScheduler := services.NewCourseReminderScheduler(

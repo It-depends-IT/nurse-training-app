@@ -30,6 +30,7 @@ type CourseReminderMailer interface {
 type CourseReminderService struct {
 	Repo        *repositories.CourseReminderRepository
 	Mailer      CourseReminderMailer
+	Branding    *BrandingLoader
 	FrontendURL string
 	db          *resilience.Guard
 }
@@ -37,12 +38,14 @@ type CourseReminderService struct {
 func NewCourseReminderService(
 	repo *repositories.CourseReminderRepository,
 	mailer CourseReminderMailer,
+	branding *BrandingLoader,
 	frontendURL string,
 	db *resilience.Guard,
 ) *CourseReminderService {
 	return &CourseReminderService{
 		Repo:        repo,
 		Mailer:      mailer,
+		Branding:    branding,
 		FrontendURL: frontendURL,
 		db:          db,
 	}
@@ -88,7 +91,12 @@ func (s *CourseReminderService) SendCourseReminder(ctx context.Context, id uuid.
 		return false, ErrCourseReminderCancelled
 	}
 
-	if err := s.Mailer.Send(ctx, courseReminderEmail(*reminder.User, modules, s.FrontendURL)); err != nil {
+	branding := s.Branding.ForEmail(ctx, reminder.User.CompanyUUID)
+	message, err := courseReminderEmail(*reminder.User, modules, s.FrontendURL, branding)
+	if err != nil {
+		return false, err
+	}
+	if err := s.Mailer.Send(ctx, message); err != nil {
 		return false, err
 	}
 
@@ -127,40 +135,39 @@ func (s *CourseReminderService) unfinishedModules(ctx context.Context, user *mod
 	return modules, nil
 }
 
-func courseReminderEmail(user models.User, modules []repositories.ModuleProgress, frontendURL string) mailer.Message {
-	greeting := "Beste gebruiker"
-	if user.NameFirst != nil {
-		greeting = "Beste " + *user.NameFirst
-	}
-
-	lines := []string{
-		greeting + ",",
-		"",
-		"U heeft al even niet aan uw training gewerkt. Deze modules heeft u nog niet afgerond:",
-		"",
-	}
-	for _, module := range modules {
+func courseReminderEmail(user models.User, modules []repositories.ModuleProgress, frontendURL string, branding companyBranding) (mailer.Message, error) {
+	items := make([]emailProgressItem, len(modules))
+	for i, module := range modules {
 		title := "Naamloze module"
 		if module.Title != nil && strings.TrimSpace(*module.Title) != "" {
 			title = strings.TrimSpace(*module.Title)
 		}
-		lines = append(lines, fmt.Sprintf("- %s: %d van %d %s afgerond",
-			title, module.Completed, module.Total, plural(module.Total, "casus", "casussen")))
+		items[i] = emailProgressItem{
+			Title:     title,
+			Label:     fmt.Sprintf("%d van %d %s afgerond", module.Completed, module.Total, plural(module.Total, "casus", "casussen")),
+			Completed: module.Completed,
+			Total:     module.Total,
+		}
 	}
 
-	lines = append(lines, "")
+	blocks := []emailBlock{
+		paragraph("U heeft al even niet aan uw training gewerkt. Deze modules heeft u nog niet afgerond:"),
+		progress(items),
+	}
 	if frontendURL != "" {
-		lines = append(lines, "Ga verder waar u gebleven was:", "", frontendURL)
+		blocks = append(blocks, paragraph("Ga verder waar u gebleven was:"), button("Verder met de training", frontendURL))
 	} else {
-		lines = append(lines, "Log in om verder te gaan waar u gebleven was.")
+		blocks = append(blocks, paragraph("Log in om verder te gaan waar u gebleven was."))
 	}
 
-	return mailer.Message{
-		ToName:    recipientName(user),
-		ToAddress: user.Email,
-		Subject:   "Herinnering: uw training staat nog open",
-		Body:      strings.Join(lines, "\n"),
-	}
+	return brandedEmail{
+		To:       user,
+		Subject:  "Herinnering: uw training staat nog open",
+		Title:    "Uw training staat nog open",
+		Greeting: greeting(user, "Beste gebruiker"),
+		Blocks:   blocks,
+		Branding: branding,
+	}.message()
 }
 
 func plural(n int64, one string, many string) string {

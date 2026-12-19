@@ -1,6 +1,7 @@
 package services
 
 import (
+	"backend/queue-worker/repositories"
 	"backend/shared/models"
 	"backend/shared/resilience"
 	"backend/shared/storage"
@@ -12,7 +13,10 @@ import (
 	_ "image/gif"
 	_ "image/jpeg"
 	"image/png"
+	"log/slog"
 	"math"
+
+	"github.com/google/uuid"
 
 	"golang.org/x/image/draw"
 	_ "golang.org/x/image/webp"
@@ -39,17 +43,17 @@ func (c rgb) tint(strength float64) rgb {
 	return rgb{mix(c.r), mix(c.g), mix(c.b)}
 }
 
-type certificateBranding struct {
+type companyBranding struct {
 	Primary   rgb
 	Secondary rgb
 	Logo      []byte
 }
 
-func defaultCertificateBranding() certificateBranding {
-	return certificateBranding{Primary: defaultCertificateColor, Secondary: defaultCertificateColor}
+func defaultBranding() companyBranding {
+	return companyBranding{Primary: defaultCertificateColor, Secondary: defaultCertificateColor}
 }
 
-func (b certificateBranding) titleColor() rgb {
+func (b companyBranding) titleColor() rgb {
 	for _, color := range []rgb{b.Primary, b.Secondary} {
 		if contrastWithWhite(color) >= minTitleContrast {
 			return color
@@ -58,11 +62,30 @@ func (b certificateBranding) titleColor() rgb {
 	return darkTextColor
 }
 
-func (s *CertificateService) certificateBranding(ctx context.Context, user models.User) (certificateBranding, error) {
-	result := defaultCertificateBranding()
+// BrandingLoader loads the colors and logo a company styles its certificates and emails with.
+type BrandingLoader struct {
+	Repo   *repositories.CompanyBrandingRepository
+	Logos  LogoStorage
+	Logger *slog.Logger
+	db     *resilience.Guard
+}
 
-	branding, err := resilience.Get(ctx, s.db, func(ctx context.Context) (*models.CompanyBranding, error) {
-		return s.BrandingRepo.GetCompanyBranding(ctx, user.CompanyUUID)
+func NewBrandingLoader(
+	repo *repositories.CompanyBrandingRepository,
+	logos LogoStorage,
+	logger *slog.Logger,
+	db *resilience.Guard,
+) *BrandingLoader {
+	return &BrandingLoader{Repo: repo, Logos: logos, Logger: logger, db: db}
+}
+
+// Load returns the company's branding, or the default branding when the company has none.
+// A logo that is missing or can't be used is left out.
+func (l *BrandingLoader) Load(ctx context.Context, companyUUID uuid.UUID) (companyBranding, error) {
+	result := defaultBranding()
+
+	branding, err := resilience.Get(ctx, l.db, func(ctx context.Context) (*models.CompanyBranding, error) {
+		return l.Repo.GetCompanyBranding(ctx, companyUUID)
 	})
 	if err != nil {
 		return result, fmt.Errorf("get company branding: %w", err)
@@ -79,11 +102,11 @@ func (s *CertificateService) certificateBranding(ctx context.Context, user model
 		return result, nil
 	}
 
-	logger := s.Logger.With("company_uuid", user.CompanyUUID, "asset_uuid", asset.UUID)
+	logger := l.Logger.With("company_uuid", companyUUID, "asset_uuid", asset.UUID)
 
-	data, err := s.Logos.Get(ctx, *asset.Path)
+	data, err := l.Logos.Get(ctx, *asset.Path)
 	if errors.Is(err, storage.ErrNotFound) {
-		logger.Warn("company logo not found, leaving it out of the certificate")
+		logger.Warn("company logo not found, leaving it out")
 		return result, nil
 	}
 	if err != nil {
@@ -92,12 +115,24 @@ func (s *CertificateService) certificateBranding(ctx context.Context, user model
 
 	logo, err := convertLogo(data)
 	if err != nil {
-		logger.Warn("company logo can't be used, leaving it out of the certificate", "error", err)
+		logger.Warn("company logo can't be used, leaving it out", "error", err)
 		return result, nil
 	}
 
 	result.Logo = logo
 	return result, nil
+}
+
+// ForEmail is Load for emails: they are sent without the company's styling when
+// it can't be loaded, rather than not at all.
+func (l *BrandingLoader) ForEmail(ctx context.Context, companyUUID uuid.UUID) companyBranding {
+	branding, err := l.Load(ctx, companyUUID)
+	if err != nil {
+		l.Logger.Warn("company branding can't be loaded, sending the email without it",
+			"company_uuid", companyUUID, "error", err)
+		return defaultBranding()
+	}
+	return branding
 }
 
 // convertLogo turns logo into an 8-bit PNG
