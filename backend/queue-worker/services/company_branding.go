@@ -62,7 +62,6 @@ func (b companyBranding) titleColor() rgb {
 	return darkTextColor
 }
 
-// BrandingLoader loads the colors and logo a company styles its certificates and emails with.
 type BrandingLoader struct {
 	Repo   *repositories.CompanyBrandingRepository
 	Logos  LogoStorage
@@ -79,8 +78,6 @@ func NewBrandingLoader(
 	return &BrandingLoader{Repo: repo, Logos: logos, Logger: logger, db: db}
 }
 
-// Load returns the company's branding, or the default branding when the company has none.
-// A logo that is missing or can't be used is left out.
 func (l *BrandingLoader) Load(ctx context.Context, companyUUID uuid.UUID) (companyBranding, error) {
 	result := defaultBranding()
 
@@ -123,8 +120,6 @@ func (l *BrandingLoader) Load(ctx context.Context, companyUUID uuid.UUID) (compa
 	return result, nil
 }
 
-// ForEmail is Load for emails: they are sent without the company's styling when
-// it can't be loaded, rather than not at all.
 func (l *BrandingLoader) ForEmail(ctx context.Context, companyUUID uuid.UUID) companyBranding {
 	branding, err := l.Load(ctx, companyUUID)
 	if err != nil {
@@ -135,7 +130,6 @@ func (l *BrandingLoader) ForEmail(ctx context.Context, companyUUID uuid.UUID) co
 	return branding
 }
 
-// convertLogo turns logo into an 8-bit PNG
 func convertLogo(data []byte) ([]byte, error) {
 	config, _, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil {
