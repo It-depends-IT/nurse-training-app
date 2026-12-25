@@ -51,7 +51,7 @@ type SubmitQuestionResponse struct {
 	Progress     models.UserCaseProgress `json:"progress"`
 	NextQuestion *QuestionResponse       `json:"next_question,omitempty" doc:"The question to answer next. Absent once the case is completed."`
 	Correct      *bool                   `json:"correct,omitempty" doc:"Whether the answer that completed the case was correct. Only present when the case is completed; a wrong answer always completes it."`
-	Explanation  *string                 `json:"explanation,omitempty" doc:"Why the answer was wrong. Only present when correct is false and an option has an explanation: the first wrongly chosen option, or for a MULTIPLE_ANSWER question the first missed correct option."`
+	Explanation  *string                 `json:"explanation,omitempty" doc:"Feedback on the answer: why it was right or wrong. Also present when the case continues, which means the answer was right. For a right answer it is the explanation of the first chosen option that has one, and for a wrong answer that of the first wrongly chosen option, or for a MULTIPLE_ANSWER question the first missed correct option. Absent when none has an explanation."`
 }
 
 func questionResponse(result services.QuestionWithOptions) QuestionResponse {

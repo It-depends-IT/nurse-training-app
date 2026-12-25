@@ -23,6 +23,7 @@ func CertificateRoutes(api huma.API, db *gorm.DB, publisher services.Certificate
 		Path:        "",
 		Summary:     "List the current user's certificates",
 		Description: "Certificates are issued when the user completes every case of a module that has certificate_enabled. " +
+			"expires_at is null when the certificate doesn't expire; an expired certificate stays listed and downloadable. " +
 			"Newest first, each with its module. asset_uuid is null until the PDF has been generated.",
 	}, certificateController.GetCertificates)
 

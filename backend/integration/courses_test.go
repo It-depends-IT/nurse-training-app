@@ -3,6 +3,7 @@ package integration
 import (
 	"backend/integration/harness"
 	"bytes"
+	"fmt"
 	"image/color"
 	"net/http"
 	"sort"
@@ -278,7 +279,7 @@ func TestMultipleAnswerQuestions(t *testing.T) {
 		{[]string{"a"}, false, "b was right too"},
 		{[]string{"a", "b", "c"}, false, "c is wrong"},
 		{[]string{"c"}, false, "c is wrong"},
-		{[]string{"b", "a"}, true, ""},
+		{[]string{"b", "a"}, true, "a was right too"},
 	} {
 		courses := env.Courses(t, training.Trainee.Token)
 		courses.Post(casePath(multi)+"/start", nil).Expect(http.StatusOK)
@@ -286,6 +287,43 @@ func TestMultipleAnswerQuestions(t *testing.T) {
 		if result.Bool("correct") != tc.correct || result.Str("explanation") != tc.explanation {
 			t.Fatalf("%v: expected correct=%v explanation=%q, got %v", tc.chosen, tc.correct, tc.explanation, result)
 		}
+	}
+}
+
+func TestRightAnswersGiveFeedback(t *testing.T) {
+	t.Parallel()
+	env := harness.Get(t)
+	training := env.NewTraining(t, false)
+	built := harness.BuildCase(t, env.CMS(t, training.Admin.Token), training.Module, 1, harness.CaseSpec{
+		Start: "q1",
+		Questions: []harness.QuestionSpec{
+			{Key: "q1", Type: "MULTIPLE_CHOICE", SortType: "INDEX", Options: []harness.OptionSpec{
+				{Key: "right", Correct: true, Next: "q2", Explanation: "right because q1"},
+				{Key: "wrong", Explanation: "wrong because q1"},
+			}},
+			{Key: "q2", Type: "TRUE_FALSE", SortType: "INDEX", Options: []harness.OptionSpec{
+				{Key: "true", Correct: true, EndsCase: true, Explanation: "right because q2"},
+				{Key: "false"},
+			}},
+		},
+	})
+	run := harness.Training{Module: training.Module, Case: built}
+	courses := env.Courses(t, training.Trainee.Token)
+
+	courses.Post(casePath(run)+"/start", nil).Expect(http.StatusOK)
+	first := submit(t, courses, run, "q1", "right").Expect(http.StatusOK).Object()
+	if first.Str("explanation") != "right because q1" || first.Has("correct") || first.Obj("next_question").Str("uuid") != built.Questions["q2"] {
+		t.Fatalf("a right answer has feedback while the case continues: %v", first)
+	}
+	// Feedback on this answer must not give away the next one.
+	for _, option := range first.Obj("next_question").List("options") {
+		if option.Has("explanation") {
+			t.Fatalf("an option must not give away the answer: %v", option)
+		}
+	}
+	last := submit(t, courses, run, "q2", "true").Expect(http.StatusOK).Object()
+	if !last.Bool("correct") || last.Str("explanation") != "right because q2" {
+		t.Fatalf("the last right answer has feedback too: %v", last)
 	}
 }
 
@@ -575,6 +613,99 @@ func TestCertificates(t *testing.T) {
 		t.Fatalf("a user only sees their own certificates, got %v", got)
 	}
 	courses.Get("/certificates/" + uuid.NewString()).Expect(http.StatusNotFound)
+}
+
+func TestCertificatesExpire(t *testing.T) {
+	t.Parallel()
+	env := harness.Get(t)
+	training := env.NewTraining(t, true)
+	cms := env.CMS(t, training.Admin.Token)
+	module := H{"department_uuid": training.Company.DepartmentUUID, "title": "Expiring", "certificate_enabled": true}
+	setValidity := func(months any) *harness.Response {
+		module["certificate_validity_months"] = months
+		return cms.Put("/modules/"+training.Module, module)
+	}
+	pass := func(user *harness.User) H {
+		courses := env.Courses(t, user.Token)
+		courses.Post(casePath(training)+"/start", nil).Expect(http.StatusOK)
+		submit(t, courses, training, "q1", "right").Expect(http.StatusOK)
+		submit(t, courses, training, "q2", "true").Expect(http.StatusOK)
+		return certificateOf(t, env, user)
+	}
+	trainee := func() *harness.User {
+		return env.NewUser(t, training.Company, harness.InDepartments(training.Company.DepartmentUUID))
+	}
+
+	for _, invalid := range []any{0, -1, 1201, 1.5, "12"} {
+		setValidity(invalid).Expect(http.StatusUnprocessableEntity)
+	}
+
+	// Without a validity, certificates don't expire.
+	unlimited := trainee()
+	if certificate := pass(unlimited); !certificate.IsNull("expires_at") {
+		t.Fatalf("expected no expiry date: %v", certificate)
+	}
+
+	if updated := setValidity(12).Expect(http.StatusOK).Object(); fmt.Sprint(updated["certificate_validity_months"]) != "12" {
+		t.Fatalf("the module holds the validity: %v", updated)
+	}
+	first := trainee()
+	certificate := pass(first)
+	expectValidity(t, certificate, 12)
+	mail := env.Mail.WaitForOne(t, first.Email, certificateSubject)
+	if !strings.Contains(mail.Text, "Geldig tot") {
+		t.Fatalf("the email says until when the certificate is valid:\n%s", mail.Text)
+	}
+
+	// Who changed the validity and which date a certificate got can be traced.
+	issued := auditLog(t, cms, H{"resource": "module_certificates", "resource_id": certificate.Str("uuid"), "action": "CREATE"})
+	if issued.Str("actor_uuid") != first.UUID || issued.Obj("changes").Obj("expires_at").Str("new") == "" {
+		t.Fatalf("the entry holds who earned the certificate and when it expires: %v", issued)
+	}
+	expectChange(t, auditLogs(t, cms, H{"resource": "modules", "resource_id": training.Module, "action": "UPDATE"})[0], "certificate_validity_months", nil, float64(12))
+
+	// A new validity only counts for new certificates, also those issued by the CMS.
+	module["certificate_enabled"] = false
+	setValidity(24).Expect(http.StatusOK)
+	late := trainee()
+	courses := env.Courses(t, late.Token)
+	courses.Post(casePath(training)+"/start", nil).Expect(http.StatusOK)
+	submit(t, courses, training, "q1", "right").Expect(http.StatusOK)
+	submit(t, courses, training, "q2", "true").Expect(http.StatusOK)
+	module["certificate_enabled"], module["issue_existing_certificates"] = true, true
+	setValidity(24).Expect(http.StatusOK)
+	expectValidity(t, certificateOf(t, env, late), 24)
+	if again := certificateOf(t, env, first); again.Str("expires_at") != certificate.Str("expires_at") {
+		t.Fatalf("an issued certificate keeps its expiry date: %v, was %v", again, certificate)
+	}
+	if again := certificateOf(t, env, unlimited); !again.IsNull("expires_at") {
+		t.Fatalf("an issued certificate doesn't start to expire: %v", again)
+	}
+}
+
+func certificateOf(t *testing.T, env *harness.Env, user *harness.User) H {
+	t.Helper()
+	certificates := env.Courses(t, user.Token).Get("/certificates").Expect(http.StatusOK).Objects()
+	if len(certificates) != 1 {
+		t.Fatalf("expected one certificate, got %v", certificates)
+	}
+	return certificates[0]
+}
+
+func expectValidity(t *testing.T, certificate H, months int) {
+	t.Helper()
+	issued, err := time.Parse(time.RFC3339, certificate.Str("issued_at"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	expires, err := time.Parse(time.RFC3339, certificate.Str("expires_at"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The end of a month and daylight saving time can move it by a few days or an hour.
+	if want := issued.AddDate(0, months, 0); expires.After(want.Add(2*time.Hour)) || expires.Before(want.AddDate(0, 0, -4)) {
+		t.Fatalf("expected %d months after %s, got %s", months, issued, expires)
+	}
 }
 
 func TestNoCertificateWhenDisabled(t *testing.T) {

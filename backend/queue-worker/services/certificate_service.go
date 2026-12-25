@@ -7,6 +7,7 @@ import (
 	"backend/shared/models"
 	"backend/shared/resilience"
 	"backend/shared/storage"
+	"backend/shared/util"
 	"context"
 	"errors"
 	"fmt"
@@ -190,16 +191,21 @@ func certificateEmail(certificate models.ModuleCertificate, pdf []byte, branding
 	user := *certificate.User
 	title := moduleTitle(*certificate.Module)
 
+	blocks := []emailBlock{
+		paragraph(fmt.Sprintf("Gefeliciteerd met het afronden van de module \"%s\".", title)),
+		paragraph("Uw certificaat vindt u in de bijlage van deze e-mail. U kunt het ook terugvinden in uw account."),
+	}
+	if certificate.ExpiresAt != nil {
+		blocks = append(blocks, detail("Geldig tot", util.DutchDate(*certificate.ExpiresAt)))
+	}
+	blocks = append(blocks, detail("Certificaatnummer", certificate.UUID.String()))
+
 	message, err := brandedEmail{
 		To:       user,
 		Subject:  "Uw certificaat voor " + title,
 		Title:    "Gefeliciteerd!",
 		Greeting: greeting(user, "Beste cursist"),
-		Blocks: []emailBlock{
-			paragraph(fmt.Sprintf("Gefeliciteerd met het afronden van de module \"%s\".", title)),
-			paragraph("Uw certificaat vindt u in de bijlage van deze e-mail. U kunt het ook terugvinden in uw account."),
-			detail("Certificaatnummer", certificate.UUID.String()),
-		},
+		Blocks:   blocks,
 		Branding: branding,
 	}.message()
 	if err != nil {

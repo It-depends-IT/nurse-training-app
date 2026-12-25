@@ -12,6 +12,7 @@ type ModuleCertificate struct {
 	UserUUID   uuid.UUID  `gorm:"type:uuid;not null;uniqueIndex:idx_module_certificates_user_module" json:"user_uuid"`
 	ModuleUUID uuid.UUID  `gorm:"type:uuid;not null;uniqueIndex:idx_module_certificates_user_module" json:"module_uuid"`
 	IssuedAt   time.Time  `gorm:"type:timestamp;not null;default:now()" json:"issued_at"`
+	ExpiresAt  *time.Time `gorm:"type:timestamp" json:"expires_at" doc:"When the certificate stops being valid. Fixed when it is issued, so later changes to the module don't move it. Null when it doesn't expire."`
 	AssetUUID  *uuid.UUID `gorm:"type:uuid" json:"asset_uuid" doc:"The stored PDF. Null until the certificate has been generated."`
 	SentAt     *time.Time `gorm:"type:timestamp" json:"sent_at" doc:"When the certificate was emailed to the user"`
 	QueuedAt   *time.Time `gorm:"type:timestamp;index:idx_module_certificates_pending,where:sent_at IS NULL" json:"-"`

@@ -114,12 +114,9 @@ func (s *QuestionService) SubmitQuestion(ctx context.Context, userId uuid.UUID, 
 		return SubmitResult{}, err
 	}
 
-	result := SubmitResult{Progress: progress}
+	result := SubmitResult{Progress: progress, Explanation: answer.Explanation}
 	if endsCase {
 		result.Correct = &answer.Correct
-	}
-	if !answer.Correct {
-		result.Explanation = answer.Explanation
 	}
 	if progress.CurrentQuestionUUID != nil {
 		next, err := s.getQuestionWithOptions(caseId, *progress.CurrentQuestionUUID)
@@ -153,7 +150,7 @@ func evaluateAnswer(question models.Question, options []models.Option, optionIds
 	}
 
 	var first *models.Option
-	var wrongExplanation, missedExplanation *string
+	var correctExplanation, wrongExplanation, missedExplanation *string
 	correct := true
 	found := 0
 	for i := range options {
@@ -170,7 +167,9 @@ func evaluateAnswer(question models.Question, options []models.Option, optionIds
 		if first == nil {
 			first = option
 		}
-		if !option.IsCorrect {
+		if option.IsCorrect {
+			correctExplanation = firstNonNil(correctExplanation, option.Explanation)
+		} else {
 			correct = false
 			wrongExplanation = firstNonNil(wrongExplanation, option.Explanation)
 		}
@@ -183,6 +182,7 @@ func evaluateAnswer(question models.Question, options []models.Option, optionIds
 		Correct:          correct,
 		EndsCase:         first.EndsCase,
 		NextQuestionUUID: first.NextQuestionUUID,
+		Explanation:      correctExplanation,
 	}
 	if !correct {
 		result.Explanation = firstNonNil(wrongExplanation, missedExplanation)

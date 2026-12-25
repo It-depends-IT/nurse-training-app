@@ -13,12 +13,13 @@ type GetModulesParams struct {
 }
 
 type ModuleDto struct {
-	DepartmentUUID     uuid.UUID           `json:"department_uuid"`
-	Title              *string             `json:"title,omitempty" nullable:"true" maxLength:"255"`
-	Description        *string             `json:"description,omitempty" nullable:"true"`
-	EstimatedStudyTime *int32              `json:"estimated_study_time,omitempty" nullable:"true" minimum:"0"`
-	CertificateEnabled bool                `json:"certificate_enabled,omitempty" default:"false" doc:"Email users a certificate once they complete every case of the module"`
-	Status             enums.ContentStatus `json:"status,omitempty" enum:"PUBLISHED,CONCEPT" doc:"Defaults to CONCEPT when creating, and to the current status when updating. Deleting archives."`
+	DepartmentUUID            uuid.UUID           `json:"department_uuid"`
+	Title                     *string             `json:"title,omitempty" nullable:"true" maxLength:"255"`
+	Description               *string             `json:"description,omitempty" nullable:"true"`
+	EstimatedStudyTime        *int32              `json:"estimated_study_time,omitempty" nullable:"true" minimum:"0"`
+	CertificateEnabled        bool                `json:"certificate_enabled,omitempty" default:"false" doc:"Email users a certificate once they complete every case of the module"`
+	CertificateValidityMonths *int32              `json:"certificate_validity_months,omitempty" nullable:"true" minimum:"1" maximum:"1200" doc:"How many months a certificate is valid after it was issued. Leave it out when certificates don't expire. Only affects certificates issued from now on."`
+	Status                    enums.ContentStatus `json:"status,omitempty" enum:"PUBLISHED,CONCEPT" doc:"Defaults to CONCEPT when creating, and to the current status when updating. Deleting archives."`
 }
 
 type ModuleUpdateDto struct {
@@ -28,12 +29,13 @@ type ModuleUpdateDto struct {
 
 func (in ModuleDto) ToModel(id uuid.UUID) models.Module {
 	return models.Module{
-		UUID:               id,
-		DepartmentUUID:     in.DepartmentUUID,
-		Title:              in.Title,
-		Description:        in.Description,
-		EstimatedStudyTime: in.EstimatedStudyTime,
-		CertificateEnabled: in.CertificateEnabled,
-		Status:             in.Status,
+		UUID:                      id,
+		DepartmentUUID:            in.DepartmentUUID,
+		Title:                     in.Title,
+		Description:               in.Description,
+		EstimatedStudyTime:        in.EstimatedStudyTime,
+		CertificateEnabled:        in.CertificateEnabled,
+		CertificateValidityMonths: in.CertificateValidityMonths,
+		Status:                    in.Status,
 	}
 }

@@ -135,9 +135,14 @@ func (p certificatePage) drawFooter(certificate models.ModuleCertificate) {
 		p.text(x, footerTop+10.5, width, value, text)
 	}
 
-	field(contentLeft, 46, 1, "Uitgereikt op", util.DutchDate(certificate.IssuedAt))
+	field(contentLeft, 40, 1, "Uitgereikt op", util.DutchDate(certificate.IssuedAt))
+	issuerLeft := 46.0
+	if certificate.ExpiresAt != nil {
+		field(contentLeft+issuerLeft, 40, 1, "Geldig tot", util.DutchDate(*certificate.ExpiresAt))
+		issuerLeft += 46
+	}
 	if issuer := issuerName(*certificate.Module); issuer != "" {
-		field(contentLeft+52, 82, 2, "Uitgereikt door", issuer)
+		field(contentLeft+issuerLeft, 134-issuerLeft, 2, "Uitgereikt door", issuer)
 	}
 	field(contentLeft+140, 89, 1, "Certificaatnummer", certificate.UUID.String())
 }

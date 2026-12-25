@@ -56,10 +56,9 @@ func (s *CertificateService) issue(ctx context.Context, userId uuid.UUID, module
 	certificate := models.ModuleCertificate{
 		UUID:       uuid.New(),
 		UserUUID:   userId,
-		ModuleUUID: moduleId,
-		IssuedAt:   time.Now().UTC(),
 		ModuleUUID: module.UUID,
 		IssuedAt:   issuedAt,
+		ExpiresAt:  module.CertificateExpiresAt(issuedAt),
 	}
 
 	created, err := s.Repo.CreateCertificate(ctx, &certificate)
