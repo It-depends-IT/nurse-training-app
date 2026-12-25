@@ -525,7 +525,7 @@ Work that shouldn't block a request, such as sending email, goes through RabbitM
   A message that is delivered 5 times is dead-lettered to `<queue>.dead`.
 
 - Files are stored in S3 through `backend/shared/storage` and recorded as an `Asset`, whose `path` is the object key. Object keys and asset paths are internal and are never returned to clients (`Path` has `json:"-"`); serve files through an endpoint that checks ownership.
-- Uploaded assets (logos, option images) are on the public CDN. A service that returns them calls `storage.Links.Register(db)` at startup, and every asset it loads, also as a preloaded relation, gets its CDN link in `url`. Generated assets, like certificates, are in the private bucket and get no `url`.
+- Uploaded assets (logos, question and option images) are on the public CDN. A service that returns them calls `storage.Links.Register(db)` at startup, and every asset it loads, also as a preloaded relation, gets its CDN link in `url`. Generated assets, like certificates, are in the private bucket and get no `url`.
 
 ### Module certificates
 

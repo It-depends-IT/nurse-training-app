@@ -159,12 +159,13 @@ func (repo *CaseRepository) GetCaseContent(db *gorm.DB, id uuid.UUID) (CaseConte
 
 // UpdateCaseCompleteWithTx Atomic update
 func (repo *CaseRepository) UpdateCaseCompleteWithTx(tx *gorm.DB, permissions rbac.Permissions, caseModel *models.Case, content CaseContent) error {
-	images := make([]reference, 0, len(content.Options))
+	images := make([]reference, 0, len(content.Questions)+len(content.Options))
 	questionIds := make([]uuid.UUID, 0, len(content.Questions))
 	optionIds := make([]uuid.UUID, 0, len(content.Options))
 	termIds := make([]uuid.UUID, 0, len(content.Terms))
 	for i := range content.Questions {
 		questionIds = append(questionIds, content.Questions[i].UUID)
+		images = append(images, ref(assetUUIDs, content.Questions[i].ImageUUID))
 	}
 	for i := range content.Options {
 		optionIds = append(optionIds, content.Options[i].UUID)

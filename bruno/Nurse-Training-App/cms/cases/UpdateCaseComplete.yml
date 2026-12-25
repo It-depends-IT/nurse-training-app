@@ -27,6 +27,7 @@ http:
           {
             "uuid": "00000000-0000-0000-0000-000000000001",
             "description": "First question",
+            "image_uuid": null,
             "type": "TRUE_FALSE",
             "option_sort_type": "INDEX",
             "options": [
@@ -47,6 +48,7 @@ http:
           {
             "uuid": "00000000-0000-0000-0000-000000000002",
             "description": "Last question",
+            "image_uuid": null,
             "type": "MULTIPLE_CHOICE",
             "option_sort_type": "RANDOM",
             "options": [

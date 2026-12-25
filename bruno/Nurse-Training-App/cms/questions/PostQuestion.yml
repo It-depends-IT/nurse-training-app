@@ -12,6 +12,7 @@ http:
       {
         "case_uuid": "00000000-0000-0000-0000-000000000000",
         "description": "Question description",
+        "image_uuid": null,
         "type": "multiple_choice",
         "option_sort_type": "alphabetical"
       }

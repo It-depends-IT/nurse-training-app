@@ -13,6 +13,7 @@ http:
         "uuid": "00000000-0000-0000-0000-000000000000",
         "case_uuid": "00000000-0000-0000-0000-000000000000",
         "description": "Complete question description",
+        "image_uuid": null,
         "type": "TRUE_FALSE",
         "option_sort_type": "INDEX",
         "options": [

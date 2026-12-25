@@ -28,7 +28,10 @@ func (repo *QuestionRepository) scoped(db *gorm.DB, permissions rbac.Permissions
 }
 
 func (repo *QuestionRepository) checkReferences(db *gorm.DB, permissions rbac.Permissions, question *models.Question) error {
-	return checkInCompany(db, permissions, ref(caseUUIDs, &question.CaseUUID))
+	return checkInCompany(db, permissions,
+		ref(caseUUIDs, &question.CaseUUID),
+		ref(assetUUIDs, question.ImageUUID),
+	)
 }
 
 func (repo *QuestionRepository) checkOptionReferences(db *gorm.DB, permissions rbac.Permissions, options []models.Option) error {
@@ -56,7 +59,10 @@ func (repo *QuestionRepository) NextQuestionsInCase(db *gorm.DB, caseId uuid.UUI
 }
 
 func (repo *QuestionRepository) embedded(permissions rbac.Permissions) *gorm.DB {
-	return withRelations(repo.scoped(repo.DB, permissions), permissions, related("Case", caseUUIDs, enums.PermissionResourceCases))
+	return withRelations(repo.scoped(repo.DB, permissions), permissions,
+		related("Case", caseUUIDs, enums.PermissionResourceCases),
+		related("Image", assetUUIDs, enums.PermissionResourceAssets),
+	)
 }
 
 func (repo *QuestionRepository) GetQuestions(permissions rbac.Permissions, params *dto.GetQuestionsParams) ([]models.Question, error) {

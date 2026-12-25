@@ -35,13 +35,14 @@ type SubmitQuestionInput struct {
 type OptionResponse struct {
 	UUID  uuid.UUID     `json:"uuid"`
 	Text  *string       `json:"text"`
-	Image *models.Asset `json:"image,omitempty" doc:"Image of the option, used by IMAGE questions. Absent when the option has no image."`
+	Image *models.Asset `json:"image,omitempty" doc:"Image of the option. Absent when the option has no image."`
 }
 
 type QuestionResponse struct {
 	UUID        uuid.UUID          `json:"uuid"`
 	CaseUUID    uuid.UUID          `json:"case_uuid"`
 	Description *string            `json:"description"`
+	Image       *models.Asset      `json:"image,omitempty" doc:"Image shown with the question. Any question type can have one. Absent when the question has no image."`
 	Type        enums.QuestionType `json:"type"`
 	Options     []OptionResponse   `json:"options" doc:"In display order: by sort_index, or shuffled when the question's option_sort_type is RANDOM"`
 }
@@ -67,6 +68,7 @@ func questionResponse(result services.QuestionWithOptions) QuestionResponse {
 		UUID:        result.Question.UUID,
 		CaseUUID:    result.Question.CaseUUID,
 		Description: result.Question.Description,
+		Image:       result.Question.Image,
 		Type:        result.Question.Type,
 		Options:     options,
 	}
