@@ -445,7 +445,7 @@ func TestQuestionImages(t *testing.T) {
 	if after := cms.Get("/questions/" + questionId).Expect(http.StatusOK).Object(); !after.IsNull("image_uuid") {
 		t.Fatalf("a deleted image is cleared from the question: %v", after)
 	}
-	
+
 	second := uploadAsset(t, cms, http.MethodPost, "/assets", training.Company.UUID, "", "second.png", "image/png", pngImage(t, color.White)).
 		Expect(http.StatusCreated).Object().Str("uuid")
 	cms.Put("/questions/"+training.Case.Questions["q2"], H{"case_uuid": training.Case.UUID, "type": "TRUE_FALSE", "option_sort_type": "INDEX", "image_uuid": second}).
