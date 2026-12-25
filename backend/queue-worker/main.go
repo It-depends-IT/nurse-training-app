@@ -96,6 +96,9 @@ func main() {
 	certificateService.Cache = shared
 	certificateConsumer := consumers.NewCertificateConsumer(certificateService, logger)
 
+	userCaseProgressRepo := repositories.NewUserCaseProgressRepository(db)
+	certificateExpirer := services.NewCertificateExpirer(userCaseProgressRepo, shared, databaseGuard, logger)
+
 	passwordResetRepo := repositories.NewPasswordResetRepository(db)
 	passwordResetService := services.NewPasswordResetService(passwordResetRepo, mail, branding, databaseGuard)
 	passwordResetConsumer := consumers.NewPasswordResetConsumer(passwordResetService, logger)
@@ -124,6 +127,7 @@ func main() {
 	workers.Go(func() { reconciler.Run(ctx) })
 	workers.Go(func() { courseReminderScheduler.Run(ctx) })
 	workers.Go(func() { auditLogPruner.Run(ctx) })
+	workers.Go(func() { certificateExpirer.Run(ctx) })
 	workers.Go(func() {
 		queue.Consume(ctx, cfg.RabbitMQURL, queue.CertificateQueue, certificateConsumer.HandleCertificate, logger)
 	})

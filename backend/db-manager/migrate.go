@@ -18,13 +18,15 @@ var obsoleteTables = []string{
 }
 
 // Gorm does not change or drop existing indexes either. These are replaced by
-// indexes that ignore soft-deleted rows, so their values can be used again.
+// indexes that ignore soft-deleted rows or renewed certificates, so their values can
+// be used again.
 var obsoleteIndexes = []struct {
 	model any
 	name  string
 }{
 	{&models.User{}, "idx_users_email"},
 	{&models.CompanyBranding{}, "idx_company_brandings_company_uuid"},
+	{&models.ModuleCertificate{}, "idx_module_certificates_user_module"},
 }
 
 // migrate runs the migration in nine phases:

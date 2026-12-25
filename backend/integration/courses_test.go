@@ -683,6 +683,152 @@ func TestCertificatesExpire(t *testing.T) {
 	}
 }
 
+// expireCertificates makes the certificates of a module expire yesterday, a month after
+// they were earned.
+func expireCertificates(t *testing.T, env *harness.Env, module string) {
+	t.Helper()
+	env.Exec(t, `UPDATE user_case_progress SET completed_at = completed_at - interval '1 month', started_at = started_at - interval '1 month'
+		WHERE status = 'COMPLETED' AND case_uuid IN (SELECT uuid FROM cases WHERE module_uuid = $1)`, module)
+	env.Exec(t, `UPDATE module_certificates SET issued_at = issued_at - interval '1 month', expires_at = now() AT TIME ZONE 'UTC' - interval '1 day'
+		WHERE module_uuid = $1`, module)
+}
+
+func pass(t *testing.T, env *harness.Env, user *harness.User, module string, built harness.BuiltCase, action string) {
+	t.Helper()
+	run, courses := harness.Training{Module: module, Case: built}, env.Courses(t, user.Token)
+	courses.Post(casePath(run)+"/"+action, nil).Expect(http.StatusOK)
+	submit(t, courses, run, "q1", "right").Expect(http.StatusOK)
+	submit(t, courses, run, "q2", "true").Expect(http.StatusOK)
+}
+
+func TestExpiredCertificatesMustBeEarnedAgain(t *testing.T) {
+	env := harness.Get(t)
+	if env.ComposeProject == "" || len(env.ComposeFiles) == 0 {
+		t.Skip("set NTA_IT_COMPOSE_PROJECT and NTA_IT_COMPOSE_FILES (run.sh does) to restart queue-worker")
+	}
+	training := env.NewTraining(t, true)
+	cms := env.CMS(t, training.Admin.Token)
+	second := harness.BuildCase(t, cms, training.Module, 1, harness.StandardCase())
+	courses := env.Courses(t, training.Trainee.Token)
+	status := func(user *harness.User, built harness.BuiltCase) string {
+		return env.Courses(t, user.Token).Get("/modules/" + training.Module + "/cases/" + built.UUID).Expect(http.StatusOK).Object().Obj("progress").Str("status")
+	}
+	cms.Put("/modules/"+training.Module, H{
+		"department_uuid": training.Company.DepartmentUUID, "title": "Yearly", "certificate_enabled": true, "certificate_validity_months": 12,
+	}).Expect(http.StatusOK)
+
+	// Someone who left the department can't do the module again, so their progress stays.
+	gone := env.NewUser(t, training.Company, harness.InDepartments(training.Company.DepartmentUUID))
+	for _, user := range []*harness.User{training.Trainee, gone} {
+		pass(t, env, user, training.Module, training.Case, "start")
+		pass(t, env, user, training.Module, second, "start")
+	}
+	old := certificateOf(t, env, training.Trainee)
+	env.Mail.WaitForOne(t, training.Trainee.Email, certificateSubject)
+	cms.Delete("/user-departments/" + gone.UUID + "/" + training.Company.DepartmentUUID).Expect(http.StatusNoContent)
+
+	// While the certificate is valid, nothing is reset.
+	compose(t, env, "restart", "queue-worker")
+	time.Sleep(3 * time.Second)
+	if got := status(training.Trainee, second); got != "COMPLETED" {
+		t.Fatalf("a valid certificate leaves the progress alone, got %s", got)
+	}
+
+	expireCertificates(t, env, training.Module)
+	// The worker resets every minute, and when it starts.
+	compose(t, env, "restart", "queue-worker")
+	harness.Eventually(t, 30*time.Second, "the cases to be reset", func() error {
+		for _, built := range []harness.BuiltCase{training.Case, second} {
+			if got := status(training.Trainee, built); got != "NOT_STARTED" {
+				return fmt.Errorf("the case is %s", got)
+			}
+		}
+		return nil
+	})
+	if n := env.Count(t, "SELECT count(*) FROM user_case_progress WHERE user_uuid = $1 AND status = 'COMPLETED'", gone.UUID); n != 2 {
+		t.Fatalf("someone who can't redo the module keeps their progress, got %d completed cases", n)
+	}
+	reset := auditLogs(t, cms, H{"resource": "user_case_progress", "resource_id": training.Trainee.UUID + "/" + second.UUID})[0]
+	if reset.Str("service") != "queue-worker" || reset.Str("operation") != "ExpireCertificates" || !reset.IsNull("actor_uuid") {
+		t.Fatalf("the reset can be traced to the expiry: %v", reset)
+	}
+	expectChange(t, reset, "status", "COMPLETED", "NOT_STARTED")
+
+	// Every case has to be done again, not just one.
+	pass(t, env, training.Trainee, training.Module, training.Case, "start")
+	if got := certificateOf(t, env, training.Trainee); got.Str("uuid") != old.Str("uuid") || !got.IsNull("renewed_at") {
+		t.Fatalf("no new certificate before every case is done again: %v", got)
+	}
+	pass(t, env, training.Trainee, training.Module, second, "start")
+
+	certificates := courses.Get("/certificates").Expect(http.StatusOK).Objects()
+	if len(certificates) != 2 || certificates[1].Str("uuid") != old.Str("uuid") || certificates[1].IsNull("renewed_at") || !certificates[0].IsNull("renewed_at") {
+		t.Fatalf("the new certificate comes first and the expired one is kept: %v", certificates)
+	}
+	expectValidity(t, certificates[0], 12)
+	env.Mail.ExpectCount(t, training.Trainee.Email, certificateSubject, 2, 3*time.Second)
+	courses.Get("/certificates/" + old.Str("uuid") + "/download").Expect(http.StatusOK)
+
+	// The new certificate protects the new progress.
+	compose(t, env, "restart", "queue-worker")
+	time.Sleep(3 * time.Second)
+	if got := status(training.Trainee, second); got != "COMPLETED" {
+		t.Fatalf("renewed progress stays completed, got %s", got)
+	}
+}
+
+// Without certificates the worker leaves the module alone, so this shows that cms and
+// courses themselves only count cases that were passed after the expiry date.
+func TestExpiredCertificatesAreRenewedOnce(t *testing.T) {
+	t.Parallel()
+	env := harness.Get(t)
+	training := env.NewTraining(t, true)
+	cms := env.CMS(t, training.Admin.Token)
+	second := harness.BuildCase(t, cms, training.Module, 1, harness.StandardCase())
+	module := func(enabled, issue bool) H {
+		return H{"department_uuid": training.Company.DepartmentUUID, "title": "Renewed", "certificate_enabled": enabled,
+			"certificate_validity_months": 1, "issue_existing_certificates": issue}
+	}
+	put := func(body H) *harness.Response { return cms.Put("/modules/"+training.Module, body) }
+
+	put(module(true, false)).Expect(http.StatusOK)
+	partly := env.NewUser(t, training.Company, harness.InDepartments(training.Company.DepartmentUUID))
+	for _, user := range []*harness.User{training.Trainee, partly} {
+		pass(t, env, user, training.Module, training.Case, "start")
+		pass(t, env, user, training.Module, second, "start")
+		certificateOf(t, env, user)
+	}
+	put(module(false, false)).Expect(http.StatusOK)
+	expireCertificates(t, env, training.Module)
+
+	pass(t, env, training.Trainee, training.Module, training.Case, "reset")
+	pass(t, env, training.Trainee, training.Module, second, "reset")
+	pass(t, env, partly, training.Module, second, "reset")
+
+	var wg sync.WaitGroup
+	statuses := make([]int, 5)
+	for i := range statuses {
+		wg.Go(func() { statuses[i] = put(module(true, true)).StatusCode })
+	}
+	wg.Wait()
+	for _, status := range statuses {
+		if status != http.StatusOK {
+			t.Fatalf("unexpected statuses %v", statuses)
+		}
+	}
+	if got := env.Courses(t, training.Trainee.Token).Get("/certificates").Expect(http.StatusOK).Objects(); len(got) != 2 {
+		t.Fatalf("doing every case again renews the certificate once, got %v", got)
+	}
+
+	// Passing a case again isn't enough while the other one dates from before the expiry.
+	pass(t, env, partly, training.Module, second, "reset")
+	certificateOf(t, env, partly)
+	pass(t, env, partly, training.Module, training.Case, "reset")
+	if got := env.Courses(t, partly.Token).Get("/certificates").Expect(http.StatusOK).Objects(); len(got) != 2 {
+		t.Fatalf("doing the last case again renews the certificate, got %v", got)
+	}
+}
+
 func certificateOf(t *testing.T, env *harness.Env, user *harness.User) H {
 	t.Helper()
 	certificates := env.Courses(t, user.Token).Get("/certificates").Expect(http.StatusOK).Objects()

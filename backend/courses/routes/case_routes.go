@@ -55,7 +55,7 @@ func CaseRoutes(api huma.API, db *gorm.DB) {
 		Description: "Puts the current user back on the start question of the case, so they can do it again. " +
 			"Works on a completed or failed case, and restarts a case in progress from the beginning. " +
 			"The progress no longer counts as completed until the case is passed again, " +
-			"but a certificate already issued for the module is kept.",
+			"but a certificate already issued for the module is kept. While that is still valid, passing the case again doesn't issue a new one.",
 		Errors: []int{http.StatusNotFound, http.StatusConflict},
 	}, caseController.ResetCase)
 }
