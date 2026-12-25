@@ -5,6 +5,7 @@ import (
 	"backend/shared/models"
 	"backend/shared/models/enums"
 	"backend/shared/rbac"
+	"context"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -51,8 +52,8 @@ func (repo *ModuleRepository) GetModule(permissions rbac.Permissions, id uuid.UU
 	return module, err
 }
 
-func (repo *ModuleRepository) CreateModule(permissions rbac.Permissions, module *models.Module) error {
-	return repo.CreateModuleWithTx(repo.DB, permissions, module)
+func (repo *ModuleRepository) CreateModule(ctx context.Context, permissions rbac.Permissions, module *models.Module) error {
+	return repo.CreateModuleWithTx(repo.DB.WithContext(ctx), permissions, module)
 }
 
 func (repo *ModuleRepository) CreateModuleWithTx(tx *gorm.DB, permissions rbac.Permissions, module *models.Module) error {
@@ -63,14 +64,14 @@ func (repo *ModuleRepository) CreateModuleWithTx(tx *gorm.DB, permissions rbac.P
 	return tx.Create(module).Error
 }
 
-func (repo *ModuleRepository) UpdateModule(permissions rbac.Permissions, module *models.Module) error {
+func (repo *ModuleRepository) UpdateModule(ctx context.Context, permissions rbac.Permissions, module *models.Module) error {
 	if err := repo.checkReferences(repo.DB, permissions, module); err != nil {
 		return err
 	}
 
-	return updateContent(repo.scoped(repo.DB, permissions), module, module.Status)
+	return updateContent(repo.scoped(repo.DB.WithContext(ctx), permissions), module, module.Status)
 }
 
-func (repo *ModuleRepository) DeleteModule(permissions rbac.Permissions, id uuid.UUID) error {
-	return deleteWhere(repo.scoped(repo.DB, permissions), &models.Module{}, "uuid = ?", id)
+func (repo *ModuleRepository) DeleteModule(ctx context.Context, permissions rbac.Permissions, id uuid.UUID) error {
+	return deleteWhere(repo.scoped(repo.DB.WithContext(ctx), permissions), &models.Module{}, "uuid = ?", id)
 }

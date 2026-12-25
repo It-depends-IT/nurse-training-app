@@ -5,6 +5,7 @@ import (
 	"backend/shared/models"
 	"backend/shared/models/enums"
 	"backend/shared/rbac"
+	"context"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -83,22 +84,22 @@ func (repo *OptionRepository) NextQuestionInCase(option *models.Option) (bool, e
 	return count > 0, err
 }
 
-func (repo *OptionRepository) CreateOption(permissions rbac.Permissions, option *models.Option) error {
+func (repo *OptionRepository) CreateOption(ctx context.Context, permissions rbac.Permissions, option *models.Option) error {
 	if err := repo.checkReferences(permissions, option); err != nil {
 		return err
 	}
 
-	return repo.DB.Create(option).Error
+	return repo.DB.WithContext(ctx).Create(option).Error
 }
 
-func (repo *OptionRepository) UpdateOption(permissions rbac.Permissions, option *models.Option) error {
+func (repo *OptionRepository) UpdateOption(ctx context.Context, permissions rbac.Permissions, option *models.Option) error {
 	if err := repo.checkReferences(permissions, option); err != nil {
 		return err
 	}
 
-	return updateAll(repo.scoped(permissions), option)
+	return updateAll(repo.scoped(permissions).WithContext(ctx), option)
 }
 
-func (repo *OptionRepository) DeleteOption(permissions rbac.Permissions, id uuid.UUID) error {
-	return deleteWhere(repo.scoped(permissions), &models.Option{}, "uuid = ?", id)
+func (repo *OptionRepository) DeleteOption(ctx context.Context, permissions rbac.Permissions, id uuid.UUID) error {
+	return deleteWhere(repo.scoped(permissions).WithContext(ctx), &models.Option{}, "uuid = ?", id)
 }

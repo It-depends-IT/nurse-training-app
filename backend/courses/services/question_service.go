@@ -4,6 +4,7 @@ import (
 	"backend/courses/repositories"
 	"backend/shared/models"
 	"backend/shared/models/enums"
+	"context"
 	"errors"
 	"log/slog"
 	"math/rand/v2"
@@ -58,7 +59,7 @@ func (s *QuestionService) GetCurrentQuestion(userId uuid.UUID, moduleId uuid.UUI
 	return s.getQuestionWithOptions(caseId, *progress.CurrentQuestionUUID)
 }
 
-func (s *QuestionService) SubmitQuestion(userId uuid.UUID, moduleId uuid.UUID, caseId uuid.UUID, questionId uuid.UUID, optionIds []uuid.UUID) (SubmitResult, error) {
+func (s *QuestionService) SubmitQuestion(ctx context.Context, userId uuid.UUID, moduleId uuid.UUID, caseId uuid.UUID, questionId uuid.UUID, optionIds []uuid.UUID) (SubmitResult, error) {
 	progress, err := s.getProgressInCase(userId, moduleId, caseId)
 	if err != nil {
 		return SubmitResult{}, err
@@ -87,11 +88,11 @@ func (s *QuestionService) SubmitQuestion(userId uuid.UUID, moduleId uuid.UUID, c
 	passed := endsCase && answer.Correct
 	switch {
 	case !answer.Correct:
-		err = s.ProgressRepo.FailUserCaseProgress(userId, caseId, questionId, time.Now())
+		err = s.ProgressRepo.FailUserCaseProgress(ctx, userId, caseId, questionId, time.Now())
 	case endsCase:
-		err = s.ProgressRepo.CompleteUserCaseProgress(userId, caseId, questionId, time.Now())
+		err = s.ProgressRepo.CompleteUserCaseProgress(ctx, userId, caseId, questionId, time.Now())
 	default:
-		err = s.ProgressRepo.MoveUserCaseProgress(userId, caseId, questionId, *answer.NextQuestionUUID)
+		err = s.ProgressRepo.MoveUserCaseProgress(ctx, userId, caseId, questionId, *answer.NextQuestionUUID)
 	}
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		// Another request answered this question first.
@@ -102,7 +103,7 @@ func (s *QuestionService) SubmitQuestion(userId uuid.UUID, moduleId uuid.UUID, c
 	}
 
 	if passed {
-		if err := s.Certificates.IssueIfModuleCompleted(userId, moduleId); err != nil {
+		if err := s.Certificates.IssueIfModuleCompleted(context.WithoutCancel(ctx), userId, moduleId); err != nil {
 			s.Logger.Error("failed to issue module certificate",
 				"error", err, "user_uuid", userId, "module_uuid", moduleId)
 		}

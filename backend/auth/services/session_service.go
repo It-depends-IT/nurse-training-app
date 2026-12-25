@@ -27,7 +27,7 @@ func (s *SessionService) GetSessions(userId uuid.UUID) ([]models.Token, error) {
 }
 
 func (s *SessionService) DeleteSession(ctx context.Context, userId uuid.UUID, id uuid.UUID) error {
-	if err := s.Repo.RevokeSession(userId, id, time.Now().UTC()); err != nil {
+	if err := s.Repo.RevokeSession(ctx, userId, id, time.Now().UTC()); err != nil {
 		return err
 	}
 	s.Tokens.ForgetSession(ctx, id)

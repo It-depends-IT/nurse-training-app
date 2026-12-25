@@ -16,7 +16,8 @@ import (
 func PasskeyRoutes(api huma.API, db *gorm.DB, tokens *authtoken.Manager, webAuthn *webauthn.WebAuthn, brandings *services.BrandingService) {
 	passkeyRepo := repositories.NewPasskeyRepository(db)
 	userRepo := repositories.NewUserRepository(db)
-	passkeyService := services.NewPasskeyService(passkeyRepo, userRepo, brandings, tokens, webAuthn)
+	auditLogRepo := repositories.NewAuditLogRepository(db)
+	passkeyService := services.NewPasskeyService(passkeyRepo, userRepo, auditLogRepo, brandings, tokens, webAuthn)
 	passkeyController := controllers.NewPasskeyController(passkeyService)
 
 	public := huma.NewGroup(api)

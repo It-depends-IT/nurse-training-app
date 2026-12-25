@@ -3,9 +3,11 @@ package repositories
 import (
 	"backend/shared/models"
 	"backend/shared/models/enums"
+	"context"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type RoleRepository struct {
@@ -41,12 +43,12 @@ func (repo *RoleRepository) GetRole(companyId uuid.UUID, id uuid.UUID) (models.R
 	return role, err
 }
 
-func (repo *RoleRepository) CreateRole(role *models.Role) error {
-	return repo.DB.Create(role).Error
+func (repo *RoleRepository) CreateRole(ctx context.Context, role *models.Role) error {
+	return repo.DB.WithContext(ctx).Create(role).Error
 }
 
-func (repo *RoleRepository) UpdateRole(role *models.Role) error {
-	return repo.DB.Transaction(func(tx *gorm.DB) error {
+func (repo *RoleRepository) UpdateRole(ctx context.Context, role *models.Role) error {
+	return repo.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		res := tx.Model(&models.Role{}).
 			Where("uuid = ?", role.UUID).
 			Where("company_uuid = ?", role.CompanyUUID).
@@ -63,19 +65,30 @@ func (repo *RoleRepository) UpdateRole(role *models.Role) error {
 			return gorm.ErrRecordNotFound
 		}
 
-		if err := tx.Where("role_uuid = ?", role.UUID).Delete(&models.RolePermission{}).Error; err != nil {
+		removed := tx.Where("role_uuid = ?", role.UUID)
+		if len(role.Permissions) > 0 {
+			resources := make([]enums.PermissionResource, len(role.Permissions))
+			for i, permission := range role.Permissions {
+				resources[i] = permission.Resource
+			}
+			removed = removed.Where("resource NOT IN ?", resources)
+		}
+		if err := removed.Delete(&models.RolePermission{}).Error; err != nil {
 			return err
 		}
 		if len(role.Permissions) == 0 {
 			return nil
 		}
 
-		return tx.Create(&role.Permissions).Error
+		return tx.Clauses(clause.OnConflict{
+			Columns:   []clause.Column{{Name: "role_uuid"}, {Name: "resource"}},
+			DoUpdates: clause.AssignmentColumns([]string{"access"}),
+		}).Create(&role.Permissions).Error
 	})
 }
 
-func (repo *RoleRepository) DeleteRole(companyId uuid.UUID, id uuid.UUID) error {
-	res := repo.DB.Where("uuid = ?", id).
+func (repo *RoleRepository) DeleteRole(ctx context.Context, companyId uuid.UUID, id uuid.UUID) error {
+	res := repo.DB.WithContext(ctx).Where("uuid = ?", id).
 		Where("company_uuid = ?", companyId).
 		Where("type = ?", enums.RoleTypeCustom).
 		Delete(&models.Role{})

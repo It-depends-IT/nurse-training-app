@@ -3,6 +3,7 @@ package repositories
 import (
 	"backend/shared/models"
 	"backend/shared/rbac"
+	"context"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -42,14 +43,14 @@ func (repo *CourseReminderSettingRepository) GetCourseReminderSetting(permission
 	return setting, err
 }
 
-func (repo *CourseReminderSettingRepository) CreateCourseReminderSetting(setting *models.CourseReminderSetting) error {
-	return repo.DB.Create(setting).Error
+func (repo *CourseReminderSettingRepository) CreateCourseReminderSetting(ctx context.Context, setting *models.CourseReminderSetting) error {
+	return repo.DB.WithContext(ctx).Create(setting).Error
 }
 
-func (repo *CourseReminderSettingRepository) UpdateCourseReminderSetting(permissions rbac.Permissions, setting *models.CourseReminderSetting) error {
-	return updateAll(repo.scoped(permissions), setting)
+func (repo *CourseReminderSettingRepository) UpdateCourseReminderSetting(ctx context.Context, permissions rbac.Permissions, setting *models.CourseReminderSetting) error {
+	return updateAll(repo.scoped(permissions).WithContext(ctx), setting)
 }
 
-func (repo *CourseReminderSettingRepository) DeleteCourseReminderSetting(permissions rbac.Permissions, id uuid.UUID) error {
-	return deleteWhere(repo.scoped(permissions), &models.CourseReminderSetting{}, "uuid = ?", id)
+func (repo *CourseReminderSettingRepository) DeleteCourseReminderSetting(ctx context.Context, permissions rbac.Permissions, id uuid.UUID) error {
+	return deleteWhere(repo.scoped(permissions).WithContext(ctx), &models.CourseReminderSetting{}, "uuid = ?", id)
 }

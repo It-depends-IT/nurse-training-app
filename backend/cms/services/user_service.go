@@ -5,6 +5,7 @@ import (
 	"backend/cms/repositories"
 	"backend/shared/models"
 	"backend/shared/rbac"
+	"context"
 	"errors"
 	"time"
 
@@ -34,7 +35,7 @@ func (s *UserService) GetUser(permissions rbac.Permissions, id uuid.UUID) (model
 	return s.Repo.GetUser(permissions, id)
 }
 
-func (s *UserService) CreateUser(permissions rbac.Permissions, user *models.User) (models.User, error) {
+func (s *UserService) CreateUser(ctx context.Context, permissions rbac.Permissions, user *models.User) (models.User, error) {
 	if err := s.checkEmail(user); err != nil {
 		return models.User{}, err
 	}
@@ -43,14 +44,14 @@ func (s *UserService) CreateUser(permissions rbac.Permissions, user *models.User
 	now := time.Now().UTC()
 	user.EmailVerifiedAt = &now
 
-	if err := s.Repo.CreateUser(permissions, user); err != nil {
+	if err := s.Repo.CreateUser(ctx, permissions, user); err != nil {
 		return models.User{}, err
 	}
 
 	return s.Repo.GetUser(permissions, user.UUID)
 }
 
-func (s *UserService) UpdateUser(permissions rbac.Permissions, user *models.User) (models.User, error) {
+func (s *UserService) UpdateUser(ctx context.Context, permissions rbac.Permissions, user *models.User) (models.User, error) {
 	existing, err := s.Repo.GetUser(permissions, user.UUID)
 	if err != nil {
 		return models.User{}, err
@@ -62,15 +63,15 @@ func (s *UserService) UpdateUser(permissions rbac.Permissions, user *models.User
 		return models.User{}, err
 	}
 
-	if err := s.Repo.UpdateUser(permissions, user); err != nil {
+	if err := s.Repo.UpdateUser(ctx, permissions, user); err != nil {
 		return models.User{}, err
 	}
 
 	return s.Repo.GetUser(permissions, user.UUID)
 }
 
-func (s *UserService) DeleteUser(permissions rbac.Permissions, id uuid.UUID) error {
-	return s.Repo.DeleteUser(permissions, id)
+func (s *UserService) DeleteUser(ctx context.Context, permissions rbac.Permissions, id uuid.UUID) error {
+	return s.Repo.DeleteUser(ctx, permissions, id)
 }
 
 func (s *UserService) checkEmail(user *models.User) error {

@@ -3,6 +3,7 @@ package repositories
 import (
 	"backend/shared/models"
 	"backend/shared/rbac"
+	"context"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -30,12 +31,12 @@ func (repo *UserRoleRepository) GetUserRoles(userId uuid.UUID) ([]models.Role, e
 	return roles, err
 }
 
-func (repo *UserRoleRepository) CreateUserRole(userRole *models.UserRole) error {
-	return repo.DB.Create(userRole).Error
+func (repo *UserRoleRepository) CreateUserRole(ctx context.Context, userRole *models.UserRole) error {
+	return repo.DB.WithContext(ctx).Create(userRole).Error
 }
 
-func (repo *UserRoleRepository) DeleteUserRole(userId uuid.UUID, roleId uuid.UUID) error {
-	res := repo.DB.Where("user_uuid = ?", userId).Where("role_uuid = ?", roleId).Delete(&models.UserRole{})
+func (repo *UserRoleRepository) DeleteUserRole(ctx context.Context, userId uuid.UUID, roleId uuid.UUID) error {
+	res := repo.DB.WithContext(ctx).Where("user_uuid = ?", userId).Where("role_uuid = ?", roleId).Delete(&models.UserRole{})
 	if res.Error != nil {
 		return res.Error
 	}

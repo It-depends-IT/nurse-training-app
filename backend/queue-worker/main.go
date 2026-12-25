@@ -5,6 +5,7 @@ import (
 	"backend/queue-worker/mailer"
 	"backend/queue-worker/repositories"
 	"backend/queue-worker/services"
+	"backend/shared/audit"
 	"backend/shared/cache"
 	"backend/shared/config"
 	"backend/shared/database"
@@ -48,6 +49,11 @@ func main() {
 	}
 	defer database.Close(db)
 	logger.Info("database connection established")
+
+	if err := audit.Register(db, serviceName); err != nil {
+		logger.Error("failed to register audit logs", "error", err)
+		os.Exit(1)
+	}
 
 	shared, err := cache.New(cfg.ValkeyURL, logger)
 	if err != nil {
@@ -105,6 +111,9 @@ func main() {
 	courseReminderScheduler := services.NewCourseReminderScheduler(
 		courseReminderRepo, courseReminderOutbox, cfg.CourseReminderCheckInterval, databaseGuard, logger)
 
+	auditLogRepo := repositories.NewAuditLogRepository(db)
+	auditLogPruner := services.NewAuditLogPruner(auditLogRepo, cfg.AuditLogRetentionMonths, databaseGuard, logger)
+
 	reconciler := services.NewReconciler(logger)
 	services.Watch(reconciler, queue.CertificateQueue, services.CertificateOutbox{Repo: certificateRepo, Publisher: publisher})
 	services.Watch(reconciler, queue.PasswordResetQueue, services.PasswordResetOutbox{Repo: passwordResetRepo, Publisher: publisher})
@@ -114,6 +123,7 @@ func main() {
 	var workers sync.WaitGroup
 	workers.Go(func() { reconciler.Run(ctx) })
 	workers.Go(func() { courseReminderScheduler.Run(ctx) })
+	workers.Go(func() { auditLogPruner.Run(ctx) })
 	workers.Go(func() {
 		queue.Consume(ctx, cfg.RabbitMQURL, queue.CertificateQueue, certificateConsumer.HandleCertificate, logger)
 	})

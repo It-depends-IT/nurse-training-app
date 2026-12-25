@@ -1,6 +1,7 @@
 package main
 
 import (
+	"backend/shared/audit"
 	"backend/shared/cache"
 	"backend/shared/config"
 	"backend/shared/database"
@@ -36,6 +37,12 @@ func main() {
 	}
 	defer database.Close(db)
 	logger.Info("database connection established")
+
+	if err := audit.Register(db, serviceName); err != nil {
+		logger.Error("failed to register audit logs", "error", err)
+		database.Close(db)
+		os.Exit(1)
+	}
 
 	if err := migrate(db.WithContext(ctx), enums.All(), models.All(), logger); err != nil {
 		logger.Error("migration failed", "error", err)

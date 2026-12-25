@@ -104,7 +104,7 @@ func (ctrl *QuestionController) SubmitQuestion(ctx context.Context, in *SubmitQu
 		return nil, err
 	}
 
-	result, err := ctrl.Service.SubmitQuestion(userId, in.ModuleID, in.CaseID, in.QuestionID, in.Body.chosenOptions())
+	result, err := ctrl.Service.SubmitQuestion(ctx, userId, in.ModuleID, in.CaseID, in.QuestionID, in.Body.chosenOptions())
 	if err != nil {
 		return nil, apiError(err, "case")
 	}

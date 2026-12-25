@@ -5,6 +5,7 @@ import (
 	"backend/shared/models"
 	"backend/shared/models/enums"
 	"backend/shared/rbac"
+	"context"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -51,22 +52,22 @@ func (repo *TermRepository) GetTerm(permissions rbac.Permissions, id uuid.UUID) 
 	return term, err
 }
 
-func (repo *TermRepository) CreateTerm(permissions rbac.Permissions, term *models.Term) error {
+func (repo *TermRepository) CreateTerm(ctx context.Context, permissions rbac.Permissions, term *models.Term) error {
 	if err := repo.checkReferences(permissions, term); err != nil {
 		return err
 	}
 
-	return repo.DB.Create(term).Error
+	return repo.DB.WithContext(ctx).Create(term).Error
 }
 
-func (repo *TermRepository) UpdateTerm(permissions rbac.Permissions, term *models.Term) error {
+func (repo *TermRepository) UpdateTerm(ctx context.Context, permissions rbac.Permissions, term *models.Term) error {
 	if err := repo.checkReferences(permissions, term); err != nil {
 		return err
 	}
 
-	return updateAll(repo.scoped(permissions), term)
+	return updateAll(repo.scoped(permissions).WithContext(ctx), term)
 }
 
-func (repo *TermRepository) DeleteTerm(permissions rbac.Permissions, id uuid.UUID) error {
-	return deleteWhere(repo.scoped(permissions), &models.Term{}, "uuid = ?", id)
+func (repo *TermRepository) DeleteTerm(ctx context.Context, permissions rbac.Permissions, id uuid.UUID) error {
+	return deleteWhere(repo.scoped(permissions).WithContext(ctx), &models.Term{}, "uuid = ?", id)
 }

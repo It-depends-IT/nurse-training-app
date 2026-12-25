@@ -125,7 +125,7 @@ func (s *AssetService) CreateAsset(ctx context.Context, permissions rbac.Permiss
 		Size:        &size,
 		CompanyUUID: &in.CompanyUUID,
 	}
-	if err := s.Repo.CreateAsset(&asset); err != nil {
+	if err := s.Repo.CreateAsset(ctx, &asset); err != nil {
 		s.removeFile(ctx, key)
 		return models.Asset{}, err
 	}
@@ -160,7 +160,7 @@ func (s *AssetService) ReplaceAsset(ctx context.Context, permissions rbac.Permis
 	asset.Path = &key
 	asset.Mimetype = &mimetype
 	asset.Size = &size
-	if err := s.Repo.UpdateAssetFile(permissions, &asset); err != nil {
+	if err := s.Repo.UpdateAssetFile(ctx, permissions, &asset); err != nil {
 		s.removeFile(ctx, key)
 		return models.Asset{}, err
 	}
@@ -178,7 +178,7 @@ func (s *AssetService) DeleteAsset(ctx context.Context, permissions rbac.Permiss
 		return err
 	}
 
-	if err := s.Repo.DeleteAsset(permissions, id); err != nil {
+	if err := s.Repo.DeleteAsset(ctx, permissions, id); err != nil {
 		return err
 	}
 

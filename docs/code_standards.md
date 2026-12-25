@@ -10,6 +10,7 @@ Each service is its own Go module inside the `backend/` workspace (`backend/go.w
 backend/
 ├── go.work                 # Workspace including every service + shared
 ├── shared/                 # Code shared between services
+│   ├── audit/              # Passes who is behind a change to the audit triggers
 │   ├── authtoken/          # JWT issuing, verification and revocation
 │   ├── config/             # Environment configuration loading
 │   ├── database/           # DB connection / teardown
@@ -322,6 +323,18 @@ Modules, cases and theories have a `status` (`enums.ContentStatus`):
 
 `courses` must only return `PUBLISHED` content, and content in a module that isn't published is hidden too. Cases that aren't published don't count towards completing a module. CMS lists leave out archived rows unless `?status=ARCHIVED` asks for them (`filterStatus`); every other CMS endpoint treats them as not found. Apply `filterStatus` before the company scope (`inCompany`): the parents of an archived row can be deleted too, so the scope has to include deleted rows as well. Updates use `updateContent`, which keeps the stored status when the client leaves it out.
 
+### Audit logs
+
+`audit_logs` records who changed what, see [ADR-014](./ADR/ADR-014.md). Triggers write the entries, so a resource needs no logging code of its own:
+
+- `db-manager` adds the trigger to every table in `models.All()`. Exclude a table, or a column that changes without meaning, in `db-manager/audit.go`, with the reason.
+- Repository methods that write take a `ctx` first and use `repo.DB.WithContext(ctx)`. That is how the entry gets its actor, IP address and operation; without it they are null. `httpapi.TrackClient` and `httpapi.RequireAuth` fill the context. In a flow without a session, call `audit.WithActor` once the user has proven who they are.
+- A side effect that must still happen after the client disconnects (issuing a certificate) gets `context.WithoutCancel(ctx)`, which keeps the actor.
+- Columns with `json:"-"` are logged as `[REDACTED]`, except timestamps. Give every secret column that tag.
+- The company of an entry is found through `company_uuid`, `user_uuid`, `role_uuid`, `department_uuid`, `module_uuid`, `case_uuid` or `question_uuid` (`audit_company_uuid` in `db-manager/audit.sql`). Extend it for a table that has none of them, or only general admins see its entries.
+- Record events that don't change a row with `audit.Record`. Never put passwords, tokens or codes in it. Groups that check permissions use `httpapi.AuditDenials` after `httpapi.RequireAuth`.
+- Never add a way to change or delete entries. The only exception is `AuditLogRepository.PruneAuditLogs` in `queue-worker`, which deletes entries older than `AUDIT_LOG_RETENTION_MONTHS` (at least 1; empty keeps them forever). A trigger rejects everything else, also deleting entries younger than a month while pruning.
+
 ### Enums
 
 Enums are Postgres enum types defined in `backend/shared/models/enums`, one file per enum:
@@ -529,8 +542,8 @@ Work that shouldn't block a request, such as sending email, goes through RabbitM
 
 ### Module certificates
 
-1. A module has `certificate_enabled` (CMS: `PUT /modules/{id}`). Enabling it only affects users who complete the module from then on, unless the request sets `issue_existing_certificates`: then `cms` also issues certificates (steps 2–3) to users who already completed it.
-2. A case is `COMPLETED` when it was passed and `FAILED` when a wrong answer ended it; a failed case is retried by starting it again. When a user completes the last case of such a module, `courses` creates a `module_certificates` row (at most one per user and module), publishes a `CertificateMessage` to the `certificates` queue and sets `queued_at`. If publishing fails, the certificate reconciler in `queue-worker` queues it later (see [resilience.md](./resilience.md)).
+1. A module has `certificate_enabled` (CMS: `PUT /modules/{id}`). Enabling it only affects users who complete the module from then on, unless the request sets `issue_existing_certificates`: then `cms` also issues certificates (steps 2–3) to users who already completed it. With `certificate_validity_months` (1–1200) its certificates expire that many months after they were issued; without it they don't. `expires_at` is fixed when the certificate is issued, so changing the module only affects later certificates. An expired certificate stays available, and passing the module again doesn't issue a new one.
+2. Every answer, right or wrong, returns the `explanation` of the chosen option as feedback. A case is `COMPLETED` when it was passed and `FAILED` when a wrong answer ended it; a failed case is retried by starting it again. When a user completes the last case of such a module, `courses` creates a `module_certificates` row (at most one per user and module), publishes a `CertificateMessage` to the `certificates` queue and sets `queued_at`. If publishing fails, the certificate reconciler in `queue-worker` queues it later (see [resilience.md](./resilience.md)).
 3. `queue-worker` renders the PDF (in Dutch) with the colors and logo of the user's company (`company_brandings`), stores it in S3, links it as the certificate's asset, emails it to the user and sets `sent_at`. The logo is read from the CDN bucket; without branding the default blue is used. The PDF is generated once, so later branding changes don't affect existing certificates.
 4. Users list their certificates through `GET /api/courses/certificates` and download the PDF through `GET /api/courses/certificates/{certificateId}/download`, which responds `409` while the PDF is still being generated.
 
@@ -627,8 +640,9 @@ NTA_IT_REUSE=1 backend/integration/run.sh      # ...and test against it again
 5. Create `routes/<resource>_routes.go` wiring the layers, protecting the group with `httpapi.RequirePermission` and registering the operations with `OperationID`, `Summary` and `Errors`.
 6. Call `routes.<Resource>Routes(...)` in `newRouter` in `main.go`.
 7. Add Bruno requests for every new endpoint.
-8. Add integration tests in `backend/integration` that cover what [Writing integration tests](#writing-integration-tests) lists, and add the resource to `cmsResources` in `cms_rbac_test.go` when it is a CMS collection.
-9. Run `gofmt`, `go mod tidy` in each changed module, and make sure the service builds (`go build -o /dev/null ./...`, so no binary is written into the module directory).
+8. Check that changes show up in `GET /api/cms/audit-logs` with the right company, actor and without secrets (see [Audit logs](#audit-logs)).
+9. Add integration tests in `backend/integration` that cover what [Writing integration tests](#writing-integration-tests) lists, and add the resource to `cmsResources` in `cms_rbac_test.go` when it is a CMS collection.
+10. Run `gofmt`, `go mod tidy` in each changed module, and make sure the service builds (`go build -o /dev/null ./...`, so no binary is written into the module directory).
 
 ## Checklist: adding a new service
 

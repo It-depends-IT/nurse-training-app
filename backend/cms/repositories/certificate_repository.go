@@ -3,6 +3,7 @@ package repositories
 import (
 	"backend/shared/models"
 	"backend/shared/models/enums"
+	"context"
 	"time"
 
 	"github.com/google/uuid"
@@ -56,8 +57,8 @@ func (repo *CertificateRepository) GetUncertifiedCompletedUserIDs(moduleId uuid.
 	return userIds, err
 }
 
-func (repo *CertificateRepository) CreateCertificate(certificate *models.ModuleCertificate) (bool, error) {
-	res := repo.DB.Omit(clause.Associations).Clauses(clause.OnConflict{
+func (repo *CertificateRepository) CreateCertificate(ctx context.Context, certificate *models.ModuleCertificate) (bool, error) {
+	res := repo.DB.WithContext(ctx).Omit(clause.Associations).Clauses(clause.OnConflict{
 		Columns:   []clause.Column{{Name: "user_uuid"}, {Name: "module_uuid"}},
 		DoNothing: true,
 	}).Create(certificate)
@@ -65,6 +66,6 @@ func (repo *CertificateRepository) CreateCertificate(certificate *models.ModuleC
 	return res.RowsAffected == 1, res.Error
 }
 
-func (repo *CertificateRepository) MarkCertificateQueued(id uuid.UUID, queuedAt time.Time) error {
-	return repo.DB.Model(&models.ModuleCertificate{}).Where("uuid = ?", id).Update("queued_at", queuedAt).Error
+func (repo *CertificateRepository) MarkCertificateQueued(ctx context.Context, id uuid.UUID, queuedAt time.Time) error {
+	return repo.DB.WithContext(ctx).Model(&models.ModuleCertificate{}).Where("uuid = ?", id).Update("queued_at", queuedAt).Error
 }
