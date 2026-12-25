@@ -93,6 +93,7 @@ type CompleteCaseDto struct {
 type CaseQuestionDto struct {
 	UUID           uuid.UUID            `json:"uuid" required:"false" doc:"When updating, a UUID that is not a question of this case yet creates a question. It is only used to refer to the question within the request: the question gets another UUID."`
 	Description    *string              `json:"description" required:"false" nullable:"true"`
+	ImageUUID      *uuid.UUID           `json:"image_uuid" required:"false" nullable:"true" doc:"Image shown with the question: an asset uploaded with POST /assets. Any question type can have one."`
 	Type           enums.QuestionType   `json:"type"`
 	OptionSortType enums.OptionSortType `json:"option_sort_type"`
 	Options        []CaseOptionDto      `json:"options" nullable:"false"`
@@ -135,6 +136,7 @@ func (in CaseQuestionDto) ToModel(id uuid.UUID, caseID uuid.UUID) models.Questio
 		UUID:           id,
 		CaseUUID:       caseID,
 		Description:    in.Description,
+		ImageUUID:      in.ImageUUID,
 		Type:           in.Type,
 		OptionSortType: in.OptionSortType,
 	}
@@ -200,6 +202,7 @@ func CompleteCaseFromModel(caseModel models.Case, questions []models.Question, o
 		complete.Questions = append(complete.Questions, CaseQuestionDto{
 			UUID:           question.UUID,
 			Description:    question.Description,
+			ImageUUID:      question.ImageUUID,
 			Type:           question.Type,
 			OptionSortType: question.OptionSortType,
 			Options:        questionOptions,

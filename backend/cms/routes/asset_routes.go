@@ -83,7 +83,7 @@ func AssetRoutes(api huma.API, db *gorm.DB, storage services.AssetStorage, logge
 		Method:        http.MethodDelete,
 		Path:          "/{id}",
 		Summary:       "Delete an asset",
-		Description:   "A company branding that uses the asset as its logo is left without a logo.",
+		Description:   "Whatever uses the asset, like a company branding, question or option, is left without an image.",
 		DefaultStatus: http.StatusNoContent,
 		Errors:        []int{http.StatusNotFound},
 	}, assetController.DeleteAsset)

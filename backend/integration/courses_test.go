@@ -362,6 +362,100 @@ func TestOptionImagesInCourses(t *testing.T) {
 	}
 }
 
+func TestQuestionImages(t *testing.T) {
+	t.Parallel()
+	env := harness.Get(t)
+	training := env.NewTraining(t, false)
+	cms := env.CMS(t, training.Admin.Token)
+	image := uploadAsset(t, cms, http.MethodPost, "/assets", training.Company.UUID, "", "ecg.png", "image/png", pngImage(t, color.White)).
+		Expect(http.StatusCreated).Object().Str("uuid")
+	theirs := uploadAsset(t, env.AdminCMS(t), http.MethodPost, "/assets", env.NewCompany(t).UUID, "", "x.png", "image/png", pngImage(t, color.Black)).
+		Expect(http.StatusCreated).Object().Str("uuid")
+
+	questionId := training.Case.Questions["q1"]
+	question := func(image any) H {
+		return H{"case_uuid": training.Case.UUID, "description": "q1", "type": "MULTIPLE_CHOICE", "option_sort_type": "INDEX", "image_uuid": image}
+	}
+	complete := func(image any) H {
+		body := question(image)
+		body["uuid"] = uuid.Nil.String()
+		body["options"] = []H{}
+		return body
+	}
+	casePutPath := "/cases/" + training.Case.UUID + "/complete"
+	caseBody := func(image any) H {
+		body := completeBody(cms.Get(casePutPath).Expect(http.StatusOK).Object())
+		harness.Find(harness.Object(body).List("questions"), "uuid", questionId)["image_uuid"] = image
+		return body
+	}
+
+	created := harness.Create(t, cms, "/questions", question(image))
+	if created.Str("image_uuid") != image || created.Obj("image").Str("uuid") != image {
+		t.Fatalf("a created question has its image: %v", created)
+	}
+	extra := harness.Create(t, cms, "/questions/complete", complete(image)).Str("uuid")
+	if got := cms.Get("/questions/" + extra + "/complete").Expect(http.StatusOK).Object(); got.Str("image_uuid") != image {
+		t.Fatalf("a complete question has its image: %v", got)
+	}
+	if got := cms.Put("/questions/"+extra+"/complete", complete(nil)).Expect(http.StatusOK).Object(); got.Str("image_uuid") != "" {
+		t.Fatalf("an image can be removed: %v", got)
+	}
+	bulk := cms.Post("/questions/complete/bulk", []H{complete(image)}).Expect(http.StatusCreated).Objects()
+	if got := cms.Get("/questions/" + bulk[0].Str("uuid")).Expect(http.StatusOK).Object(); got.Str("image_uuid") != image {
+		t.Fatalf("a question created in bulk has its image: %v", got)
+	}
+	updated := cms.Put(casePutPath, caseBody(image)).Expect(http.StatusOK).Object()
+	if got := harness.Find(updated.List("questions"), "uuid", questionId); got.Str("image_uuid") != image {
+		t.Fatalf("a question of a complete case has its image: %v", got)
+	}
+
+	cms.Post("/questions", question(theirs)).Expect(http.StatusUnprocessableEntity)
+	cms.Put("/questions/"+questionId, question(theirs)).Expect(http.StatusUnprocessableEntity)
+	cms.Post("/questions/complete", complete(theirs)).Expect(http.StatusUnprocessableEntity)
+	cms.Put("/questions/"+extra+"/complete", complete(theirs)).Expect(http.StatusUnprocessableEntity)
+	cms.Post("/questions/complete/bulk", []H{complete(theirs)}).Expect(http.StatusUnprocessableEntity)
+	cms.Put(casePutPath, caseBody(theirs)).Expect(http.StatusUnprocessableEntity)
+
+	reader := env.NewUser(t, training.Company, harness.WithPermissions(map[string]string{"QUESTIONS": "READ"}))
+	if got := env.CMS(t, reader.Token).Get("/questions/" + questionId).Expect(http.StatusOK).Object(); got.Has("image") {
+		t.Fatalf("a user without asset access gets no embedded image: %v", got)
+	}
+
+	courses := env.Courses(t, training.Trainee.Token)
+	courses.Post(casePath(training)+"/start", nil).Expect(http.StatusOK)
+	current := func() harness.Object {
+		return courses.Get(casePath(training) + "/questions/current").Expect(http.StatusOK).Object()
+	}
+	got := current().Obj("image")
+	if got.Str("uuid") != image || got.Has("path") {
+		t.Fatalf("the question has its image, without the object key: %v", got)
+	}
+	if status, _, _ := fetch(t, env, got.Str("url")); status != http.StatusOK {
+		t.Fatalf("the trainee can load the question image from %q, got %d", got.Str("url"), status)
+	}
+
+	uploadAsset(t, cms, http.MethodPut, "/assets/"+image, training.Company.UUID, "", "new.png", "image/png", pngImage(t, color.Black)).Expect(http.StatusOK)
+	if replaced := current().Obj("image").Str("url"); replaced == got.Str("url") {
+		t.Fatalf("a replaced image has a new link, got %q again", replaced)
+	}
+	cms.Delete("/assets/" + image).Expect(http.StatusNoContent)
+	if after := current(); after.Has("image") {
+		t.Fatalf("a deleted image is gone from the question: %v", after)
+	}
+	if after := cms.Get("/questions/" + questionId).Expect(http.StatusOK).Object(); !after.IsNull("image_uuid") {
+		t.Fatalf("a deleted image is cleared from the question: %v", after)
+	}
+
+	second := uploadAsset(t, cms, http.MethodPost, "/assets", training.Company.UUID, "", "second.png", "image/png", pngImage(t, color.White)).
+		Expect(http.StatusCreated).Object().Str("uuid")
+	cms.Put("/questions/"+training.Case.Questions["q2"], H{"case_uuid": training.Case.UUID, "type": "TRUE_FALSE", "option_sort_type": "INDEX", "image_uuid": second}).
+		Expect(http.StatusOK)
+	next := submit(t, courses, training, "q1", "right").Expect(http.StatusOK).Object().Obj("next_question")
+	if next.Obj("image").Str("uuid") != second {
+		t.Fatalf("the next question has its image: %v", next)
+	}
+}
+
 func TestTermsAreSortedAlphabetically(t *testing.T) {
 	t.Parallel()
 	env := harness.Get(t)

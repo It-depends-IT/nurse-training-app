@@ -20,7 +20,7 @@ func NewQuestionRepository(db *gorm.DB) *QuestionRepository {
 func (repo *QuestionRepository) GetQuestion(caseId uuid.UUID, id uuid.UUID) (models.Question, error) {
 	var question models.Question
 
-	err := repo.DB.Where("case_uuid = ?", caseId).Where("uuid = ?", id).First(&question).Error
+	err := repo.DB.Preload("Image").Where("case_uuid = ?", caseId).Where("uuid = ?", id).First(&question).Error
 
 	return question, err
 }
