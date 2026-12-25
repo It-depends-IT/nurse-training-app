@@ -1,0 +1,38 @@
+.page {
+  min-width: 40px;
+  height: 36px;
+  padding-inline: 16px;
+  border-radius: var(--radius-m);
+  border: 1.5px solid var(--color-border-strong);
+  background: var(--color-surface-card);
+  color: var(--color-brand-primary);
+  font-size: 0.875rem;
+
+  &[aria-current='step'] {
+    background: var(--color-brand-primary);
+    border-color: var(--color-brand-primary);
+    color: var(--color-text-inverse);
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--color-text-primary);
+    outline-offset: 2px;
+  }
+}
+
+.gap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 40px;
+  height: 36px;
+  border-radius: var(--radius-m);
+  border: 1.5px solid var(--color-border-strong);
+  background: var(--color-surface-card);
+  color: var(--color-brand-primary);
+}
