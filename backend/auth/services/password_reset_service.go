@@ -2,6 +2,7 @@ package services
 
 import (
 	"backend/auth/repositories"
+	"backend/shared/audit"
 	"backend/shared/cache"
 	"backend/shared/models"
 	"backend/shared/models/enums"
@@ -131,6 +132,10 @@ func (s *PasswordResetService) ResetPassword(ctx context.Context, token, newPass
 	}
 	if err != nil {
 		return err
+	}
+
+	if reset.User != nil {
+		ctx = audit.WithActor(ctx, *reset.User)
 	}
 
 	hash, err := util.HashPassword(newPassword)

@@ -6,13 +6,14 @@ import (
 	"backend/auth/services"
 	"backend/shared/authtoken"
 	"backend/shared/httpapi"
+	"log/slog"
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
 	"gorm.io/gorm"
 )
 
-func UserRoleRoutes(api huma.API, db *gorm.DB, tokens *authtoken.Manager) {
+func UserRoleRoutes(api huma.API, db *gorm.DB, tokens *authtoken.Manager, logger *slog.Logger) {
 	userRoleRepo := repositories.NewUserRoleRepository(db)
 	userRepo := repositories.NewUserRepository(db)
 	roleRepo := repositories.NewRoleRepository(db)
@@ -23,6 +24,7 @@ func UserRoleRoutes(api huma.API, db *gorm.DB, tokens *authtoken.Manager) {
 	userRoles.UseSimpleModifier(huma.OperationTags("Roles"))
 	httpapi.RequireAuth(userRoles, tokens)
 	httpapi.LoadPermissions(userRoles, tokens)
+	httpapi.AuditDenials(userRoles, db, logger)
 
 	huma.Register(userRoles, huma.Operation{
 		OperationID: "GetUserRoles",

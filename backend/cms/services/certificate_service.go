@@ -30,8 +30,8 @@ func NewCertificateService(repo *repositories.CertificateRepository, publisher C
 	}
 }
 
-func (s *CertificateService) IssueToCompletedUsers(moduleId uuid.UUID) (int, error) {
-	userIds, err := s.Repo.GetUncertifiedCompletedUserIDs(moduleId)
+func (s *CertificateService) IssueToCompletedUsers(ctx context.Context, module models.Module) (int, error) {
+	userIds, err := s.Repo.GetUncertifiedCompletedUserIDs(module.UUID)
 	if err != nil {
 		return 0, fmt.Errorf("get completed users: %w", err)
 	}
@@ -39,7 +39,7 @@ func (s *CertificateService) IssueToCompletedUsers(moduleId uuid.UUID) (int, err
 	issued := 0
 	var errs []error
 	for _, userId := range userIds {
-		created, err := s.issue(userId, moduleId)
+		created, err := s.issue(ctx, userId, module)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("user %s: %w", userId, err))
 		}
@@ -51,15 +51,17 @@ func (s *CertificateService) IssueToCompletedUsers(moduleId uuid.UUID) (int, err
 	return issued, errors.Join(errs...)
 }
 
-func (s *CertificateService) issue(userId uuid.UUID, moduleId uuid.UUID) (bool, error) {
+func (s *CertificateService) issue(ctx context.Context, userId uuid.UUID, module models.Module) (bool, error) {
+	issuedAt := time.Now().UTC()
 	certificate := models.ModuleCertificate{
 		UUID:       uuid.New(),
 		UserUUID:   userId,
-		ModuleUUID: moduleId,
-		IssuedAt:   time.Now().UTC(),
+		ModuleUUID: module.UUID,
+		IssuedAt:   issuedAt,
+		ExpiresAt:  module.CertificateExpiresAt(issuedAt),
 	}
 
-	created, err := s.Repo.CreateCertificate(&certificate)
+	created, err := s.Repo.CreateCertificate(ctx, &certificate)
 	if err != nil {
 		return false, fmt.Errorf("create certificate: %w", err)
 	}
@@ -68,19 +70,19 @@ func (s *CertificateService) issue(userId uuid.UUID, moduleId uuid.UUID) (bool, 
 		return false, nil
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), publishTimeout)
+	publishCtx, cancel := context.WithTimeout(ctx, publishTimeout)
 	defer cancel()
 
-	err = s.Publisher.PublishCertificate(ctx, queue.CertificateMessage{
+	err = s.Publisher.PublishCertificate(publishCtx, queue.CertificateMessage{
 		CertificateUUID: certificate.UUID,
 		UserUUID:        userId,
-		ModuleUUID:      moduleId,
+		ModuleUUID:      module.UUID,
 	})
 	if err != nil {
 		return true, fmt.Errorf("queue certificate %s, deferred to the reconciler: %w", certificate.UUID, err)
 	}
 
-	if err := s.Repo.MarkCertificateQueued(certificate.UUID, time.Now().UTC()); err != nil {
+	if err := s.Repo.MarkCertificateQueued(ctx, certificate.UUID, time.Now().UTC()); err != nil {
 		return true, fmt.Errorf("mark certificate %s as queued: %w", certificate.UUID, err)
 	}
 

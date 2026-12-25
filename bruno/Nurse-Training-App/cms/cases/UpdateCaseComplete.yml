@@ -34,6 +34,7 @@ http:
               {
                 "next_question_uuid": "00000000-0000-0000-0000-000000000002",
                 "is_correct": true,
+                "explanation": "Why it is right",
                 "text": "Goed",
                 "sort_index": 0
               },

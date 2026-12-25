@@ -2,6 +2,7 @@ package services
 
 import (
 	"backend/auth/repositories"
+	"backend/shared/audit"
 	"backend/shared/authtoken"
 	"backend/shared/models"
 	"backend/shared/models/enums"
@@ -9,6 +10,7 @@ import (
 	"backend/shared/util"
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -57,6 +59,7 @@ type AuthService struct {
 	Users         *repositories.UserRepository
 	Brandings     *BrandingService
 	Passkeys      *repositories.PasskeyRepository
+	AuditLogs     *repositories.AuditLogRepository
 	Tokens        *authtoken.Manager
 	Verifications *EmailVerificationService
 }
@@ -65,6 +68,7 @@ func NewAuthService(
 	users *repositories.UserRepository,
 	brandings *BrandingService,
 	passkeys *repositories.PasskeyRepository,
+	auditLogs *repositories.AuditLogRepository,
 	tokens *authtoken.Manager,
 	verifications *EmailVerificationService,
 ) *AuthService {
@@ -72,6 +76,7 @@ func NewAuthService(
 		Users:         users,
 		Brandings:     brandings,
 		Passkeys:      passkeys,
+		AuditLogs:     auditLogs,
 		Tokens:        tokens,
 		Verifications: verifications,
 	}
@@ -106,20 +111,25 @@ func (s *AuthService) Register(ctx context.Context, in RegisterInput) (models.Us
 	return s.Users.GetUser(user.UUID)
 }
 
-func (s *AuthService) Login(email, pass string, client authtoken.Client) (LoginResult, error) {
-	user, err := s.Users.GetUserByEmail(normalizeEmail(email))
-	if errors.Is(err, gorm.ErrRecordNotFound) || (err == nil && user.PasswordHash == nil) {
-		return LoginResult{}, ErrInvalidCredentials
+func (s *AuthService) Login(ctx context.Context, email, pass string, client authtoken.Client) (LoginResult, error) {
+	email = normalizeEmail(email)
+
+	user, err := s.Users.GetUserByEmail(email)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return LoginResult{}, loginFailed(ctx, s.AuditLogs, nil, email, ErrInvalidCredentials)
 	}
 	if err != nil {
 		return LoginResult{}, err
 	}
+	if user.PasswordHash == nil {
+		return LoginResult{}, loginFailed(ctx, s.AuditLogs, &user, email, ErrInvalidCredentials)
+	}
 
 	if ok, err := util.VerifyPassword(pass, *user.PasswordHash); err != nil || !ok {
-		return LoginResult{}, ErrInvalidCredentials
+		return LoginResult{}, loginFailed(ctx, s.AuditLogs, &user, email, ErrInvalidCredentials)
 	}
 	if err := checkCanLogIn(user); err != nil {
-		return LoginResult{}, err
+		return LoginResult{}, loginFailed(ctx, s.AuditLogs, &user, email, err)
 	}
 
 	if user.TOTPEnabled {
@@ -130,10 +140,10 @@ func (s *AuthService) Login(email, pass string, client authtoken.Client) (LoginR
 		return LoginResult{TwoFactorRequired: true, ChallengeToken: challenge}, nil
 	}
 
-	return s.issueToken(user, client)
+	return s.issueToken(ctx, user, client)
 }
 
-func (s *AuthService) LoginTwoFactor(challenge, code string, client authtoken.Client) (LoginResult, error) {
+func (s *AuthService) LoginTwoFactor(ctx context.Context, challenge, code string, client authtoken.Client) (LoginResult, error) {
 	claims, err := s.Tokens.VerifyTwoFactorChallenge(challenge)
 	if errors.Is(err, authtoken.ErrInvalidToken) || errors.Is(err, authtoken.ErrRevokedToken) {
 		return LoginResult{}, ErrInvalidChallenge
@@ -155,7 +165,7 @@ func (s *AuthService) LoginTwoFactor(challenge, code string, client authtoken.Cl
 	}
 
 	if err := checkCanLogIn(user); err != nil {
-		return LoginResult{}, err
+		return LoginResult{}, loginFailed(ctx, s.AuditLogs, &user, user.Email, err)
 	}
 	// 2FA may have been disabled since the challenge was issued.
 	if !user.TOTPEnabled {
@@ -166,10 +176,17 @@ func (s *AuthService) LoginTwoFactor(challenge, code string, client authtoken.Cl
 		return LoginResult{}, ErrInvalidChallenge
 	}
 	if !totp.Validate(code, *user.TOTPSecret) {
-		return LoginResult{}, ErrInvalidTOTP
+		return LoginResult{}, loginFailed(ctx, s.AuditLogs, &user, user.Email, ErrInvalidTOTP)
 	}
 
-	return s.issueToken(user, client)
+	return s.issueToken(ctx, user, client)
+}
+
+func loginFailed(ctx context.Context, auditLogs *repositories.AuditLogRepository, user *models.User, email string, reason error) error {
+	if err := auditLogs.CreateLoginFailure(ctx, user, email, reason.Error()); err != nil {
+		return fmt.Errorf("record failed login: %w", err)
+	}
+	return reason
 }
 
 func checkCanLogIn(user models.User) error {
@@ -182,7 +199,7 @@ func checkCanLogIn(user models.User) error {
 	return nil
 }
 
-func (s *AuthService) issueToken(user models.User, client authtoken.Client) (LoginResult, error) {
+func (s *AuthService) issueToken(ctx context.Context, user models.User, client authtoken.Client) (LoginResult, error) {
 	permissions, err := s.Tokens.Permissions(context.Background(), user)
 	if err != nil {
 		return LoginResult{}, err
@@ -193,7 +210,7 @@ func (s *AuthService) issueToken(user models.User, client authtoken.Client) (Log
 		return LoginResult{}, err
 	}
 
-	token, claims, err := s.Tokens.Issue(user.UUID, enums.LoginMethodPassword, client)
+	token, claims, err := s.Tokens.Issue(audit.WithActor(ctx, user), user.UUID, enums.LoginMethodPassword, client)
 	if err != nil {
 		return LoginResult{}, err
 	}
@@ -214,7 +231,7 @@ func (s *AuthService) Logout(ctx context.Context, auth authtoken.Auth) error {
 	return err
 }
 
-func (s *AuthService) SetupTOTP(user models.User) (TOTPSetup, error) {
+func (s *AuthService) SetupTOTP(ctx context.Context, user models.User) (TOTPSetup, error) {
 	if user.TOTPEnabled {
 		return TOTPSetup{}, ErrTOTPEnabled
 	}
@@ -228,14 +245,14 @@ func (s *AuthService) SetupTOTP(user models.User) (TOTPSetup, error) {
 	}
 
 	secret := key.Secret()
-	if err := s.Users.UpdateTOTP(user.UUID, &secret, false); err != nil {
+	if err := s.Users.UpdateTOTP(ctx, user.UUID, &secret, false); err != nil {
 		return TOTPSetup{}, err
 	}
 
 	return TOTPSetup{Secret: secret, URL: key.URL()}, nil
 }
 
-func (s *AuthService) EnableTOTP(user models.User, code string) error {
+func (s *AuthService) EnableTOTP(ctx context.Context, user models.User, code string) error {
 	user, err := s.Users.GetUserWithSecrets(user.UUID)
 	if err != nil {
 		return err
@@ -250,10 +267,10 @@ func (s *AuthService) EnableTOTP(user models.User, code string) error {
 		return ErrInvalidTOTP
 	}
 
-	return s.Users.UpdateTOTP(user.UUID, user.TOTPSecret, true)
+	return s.Users.UpdateTOTP(ctx, user.UUID, user.TOTPSecret, true)
 }
 
-func (s *AuthService) DisableTOTP(user models.User, code string) error {
+func (s *AuthService) DisableTOTP(ctx context.Context, user models.User, code string) error {
 	user, err := s.Users.GetUserWithSecrets(user.UUID)
 	if err != nil {
 		return err
@@ -274,7 +291,7 @@ func (s *AuthService) DisableTOTP(user models.User, code string) error {
 		return ErrTOTPHasPasskeys
 	}
 
-	return s.Users.UpdateTOTP(user.UUID, nil, false)
+	return s.Users.UpdateTOTP(ctx, user.UUID, nil, false)
 }
 
 func normalizeEmail(email string) string {

@@ -5,6 +5,7 @@ import (
 	"backend/cms/repositories"
 	"backend/shared/models"
 	"backend/shared/rbac"
+	"context"
 
 	"github.com/google/uuid"
 )
@@ -27,22 +28,22 @@ func (s *TheoryService) GetTheory(permissions rbac.Permissions, id uuid.UUID) (m
 	return s.Repo.GetTheory(permissions, id)
 }
 
-func (s *TheoryService) CreateTheory(permissions rbac.Permissions, theory *models.Theory) (models.Theory, error) {
-	if err := s.Repo.CreateTheory(permissions, theory); err != nil {
+func (s *TheoryService) CreateTheory(ctx context.Context, permissions rbac.Permissions, theory *models.Theory) (models.Theory, error) {
+	if err := s.Repo.CreateTheory(ctx, permissions, theory); err != nil {
 		return models.Theory{}, err
 	}
 
 	return s.Repo.GetTheory(permissions, theory.UUID)
 }
 
-func (s *TheoryService) UpdateTheory(permissions rbac.Permissions, theory *models.Theory) (models.Theory, error) {
-	if err := s.Repo.UpdateTheory(permissions, theory); err != nil {
+func (s *TheoryService) UpdateTheory(ctx context.Context, permissions rbac.Permissions, theory *models.Theory) (models.Theory, error) {
+	if err := s.Repo.UpdateTheory(ctx, permissions, theory); err != nil {
 		return models.Theory{}, err
 	}
 
 	return s.Repo.GetTheory(permissions, theory.UUID)
 }
 
-func (s *TheoryService) DeleteTheory(permissions rbac.Permissions, id uuid.UUID) error {
-	return s.Repo.DeleteTheory(permissions, id)
+func (s *TheoryService) DeleteTheory(ctx context.Context, permissions rbac.Permissions, id uuid.UUID) error {
+	return s.Repo.DeleteTheory(ctx, permissions, id)
 }

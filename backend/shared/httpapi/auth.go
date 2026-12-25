@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"backend/shared/audit"
 	"backend/shared/authtoken"
 	"backend/shared/cache"
 	"context"
@@ -79,7 +80,8 @@ func AuthMiddleware(api huma.API, tokens *authtoken.Manager) func(huma.Context, 
 		switch {
 		case err == nil:
 			cache.Changed(ctx.Context(), cache.User(auth.User.UUID))
-			passGate(huma.WithValue(ctx, authKey{}, auth), next)
+			attributed := huma.WithContext(ctx, audit.WithActor(ctx.Context(), auth.User))
+			passGate(huma.WithValue(attributed, authKey{}, auth), next)
 		case errors.Is(err, authtoken.ErrInvalidToken),
 			errors.Is(err, authtoken.ErrRevokedToken),
 			errors.Is(err, authtoken.ErrInactiveUser),

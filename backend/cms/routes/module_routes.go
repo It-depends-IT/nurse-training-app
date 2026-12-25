@@ -54,7 +54,8 @@ func ModuleRoutes(api huma.API, db *gorm.DB, publisher services.CertificatePubli
 		Path:        "/{id}",
 		Summary:     "Replace a module",
 		Description: "Enabling certificates only affects users who complete the module from now on, " +
-			"unless issue_existing_certificates is true: then users who already completed it are issued one as well.",
+			"unless issue_existing_certificates is true: then users who already completed it are issued one as well. " +
+			"Changing certificate_validity_months doesn't change the expiry date of certificates that were already issued.",
 		Errors: []int{http.StatusNotFound, http.StatusConflict},
 	}, moduleController.UpdateModule)
 

@@ -2,6 +2,7 @@ package repositories
 
 import (
 	"backend/shared/models"
+	"context"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -47,14 +48,14 @@ func (repo *CompanyRepository) DomainTaken(company *models.Company) (bool, error
 	return count > 0, err
 }
 
-func (repo *CompanyRepository) CreateCompany(company *models.Company) error {
-	return repo.DB.Create(company).Error
+func (repo *CompanyRepository) CreateCompany(ctx context.Context, company *models.Company) error {
+	return repo.DB.WithContext(ctx).Create(company).Error
 }
 
-func (repo *CompanyRepository) UpdateCompany(company *models.Company) error {
-	return updateAll(repo.DB, company)
+func (repo *CompanyRepository) UpdateCompany(ctx context.Context, company *models.Company) error {
+	return updateAll(repo.DB.WithContext(ctx), company)
 }
 
-func (repo *CompanyRepository) DeleteCompany(id uuid.UUID) error {
-	return deleteWhere(repo.DB, &models.Company{}, "uuid = ?", id)
+func (repo *CompanyRepository) DeleteCompany(ctx context.Context, id uuid.UUID) error {
+	return deleteWhere(repo.DB.WithContext(ctx), &models.Company{}, "uuid = ?", id)
 }

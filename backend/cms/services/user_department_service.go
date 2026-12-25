@@ -5,6 +5,7 @@ import (
 	"backend/cms/repositories"
 	"backend/shared/models"
 	"backend/shared/rbac"
+	"context"
 
 	"github.com/google/uuid"
 )
@@ -27,7 +28,7 @@ func (s *UserDepartmentService) GetUserDepartmentByID(permissions rbac.Permissio
 	return s.Repo.GetUserDepartmentByID(permissions, userID, departmentID)
 }
 
-func (s *UserDepartmentService) CreateUserDepartment(permissions rbac.Permissions, department *models.UserDepartment) (models.UserDepartment, error) {
+func (s *UserDepartmentService) CreateUserDepartment(ctx context.Context, permissions rbac.Permissions, department *models.UserDepartment) (models.UserDepartment, error) {
 	if err := s.Repo.CheckReferences(permissions, department); err != nil {
 		return models.UserDepartment{}, err
 	}
@@ -38,13 +39,13 @@ func (s *UserDepartmentService) CreateUserDepartment(permissions rbac.Permission
 	if !sameCompany {
 		return models.UserDepartment{}, ErrDepartmentNotInUserCompany
 	}
-	if err := s.Repo.CreateUserDepartment(permissions, department); err != nil {
+	if err := s.Repo.CreateUserDepartment(ctx, permissions, department); err != nil {
 		return models.UserDepartment{}, err
 	}
 
 	return s.Repo.GetUserDepartmentByID(permissions, department.UserUUID, department.DepartmentUUID)
 }
 
-func (s *UserDepartmentService) DeleteUserDepartment(permissions rbac.Permissions, userID, departmentID uuid.UUID) error {
-	return s.Repo.DeleteUserDepartment(permissions, userID, departmentID)
+func (s *UserDepartmentService) DeleteUserDepartment(ctx context.Context, permissions rbac.Permissions, userID, departmentID uuid.UUID) error {
+	return s.Repo.DeleteUserDepartment(ctx, permissions, userID, departmentID)
 }

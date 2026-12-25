@@ -5,6 +5,7 @@ import (
 	"backend/shared/models"
 	"backend/shared/models/enums"
 	"backend/shared/rbac"
+	"context"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -68,14 +69,14 @@ func (repo *UserDepartmentRepository) InSameCompany(department *models.UserDepar
 	return count > 0, err
 }
 
-func (repo *UserDepartmentRepository) CreateUserDepartment(permissions rbac.Permissions, department *models.UserDepartment) error {
+func (repo *UserDepartmentRepository) CreateUserDepartment(ctx context.Context, permissions rbac.Permissions, department *models.UserDepartment) error {
 	if err := repo.CheckReferences(permissions, department); err != nil {
 		return err
 	}
 
-	return createLink(repo.DB, department)
+	return createLink(repo.DB.WithContext(ctx), department)
 }
 
-func (repo *UserDepartmentRepository) DeleteUserDepartment(permissions rbac.Permissions, userID, departmentID uuid.UUID) error {
-	return deleteWhere(repo.scoped(permissions), &models.UserDepartment{}, "user_uuid = ? AND department_uuid = ?", userID, departmentID)
+func (repo *UserDepartmentRepository) DeleteUserDepartment(ctx context.Context, permissions rbac.Permissions, userID, departmentID uuid.UUID) error {
+	return deleteWhere(repo.scoped(permissions).WithContext(ctx), &models.UserDepartment{}, "user_uuid = ? AND department_uuid = ?", userID, departmentID)
 }

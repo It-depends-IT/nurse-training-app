@@ -40,7 +40,7 @@ func (ctrl *CourseReminderSettingController) GetCourseReminderSetting(ctx contex
 func (ctrl *CourseReminderSettingController) PostCourseReminderSetting(ctx context.Context, in *BodyInput[dto.CourseReminderSettingDto]) (*Output[models.CourseReminderSetting], error) {
 	setting := in.Body.ToModel(uuid.Nil)
 
-	created, err := ctrl.Service.CreateCourseReminderSetting(permissions(ctx), &setting)
+	created, err := ctrl.Service.CreateCourseReminderSetting(ctx, permissions(ctx), &setting)
 	if err != nil {
 		return nil, dbError(err, "course reminder setting")
 	}
@@ -51,7 +51,7 @@ func (ctrl *CourseReminderSettingController) PostCourseReminderSetting(ctx conte
 func (ctrl *CourseReminderSettingController) UpdateCourseReminderSetting(ctx context.Context, in *IDBodyInput[dto.CourseReminderSettingDto]) (*Output[models.CourseReminderSetting], error) {
 	setting := in.Body.ToModel(in.ID)
 
-	updated, err := ctrl.Service.UpdateCourseReminderSetting(permissions(ctx), &setting)
+	updated, err := ctrl.Service.UpdateCourseReminderSetting(ctx, permissions(ctx), &setting)
 	if err != nil {
 		return nil, dbError(err, "course reminder setting")
 	}
@@ -60,7 +60,7 @@ func (ctrl *CourseReminderSettingController) UpdateCourseReminderSetting(ctx con
 }
 
 func (ctrl *CourseReminderSettingController) DeleteCourseReminderSetting(ctx context.Context, in *IDInput) (*struct{}, error) {
-	if err := ctrl.Service.DeleteCourseReminderSetting(permissions(ctx), in.ID); err != nil {
+	if err := ctrl.Service.DeleteCourseReminderSetting(ctx, permissions(ctx), in.ID); err != nil {
 		return nil, dbError(err, "course reminder setting")
 	}
 

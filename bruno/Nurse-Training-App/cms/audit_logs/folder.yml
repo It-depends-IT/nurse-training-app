@@ -1,0 +1,7 @@
+info:
+  name: audit_logs
+  type: folder
+  seq: 1
+
+request:
+  auth: inherit

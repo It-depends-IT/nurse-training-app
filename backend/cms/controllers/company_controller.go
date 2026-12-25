@@ -40,7 +40,7 @@ func (ctrl *CompanyController) GetCompany(ctx context.Context, in *IDInput) (*Ou
 func (ctrl *CompanyController) PostCompany(ctx context.Context, in *BodyInput[dto.CompanyDto]) (*Output[models.Company], error) {
 	company := in.Body.ToModel(uuid.Nil)
 
-	if err := ctrl.Service.CreateCompany(&company); err != nil {
+	if err := ctrl.Service.CreateCompany(ctx, &company); err != nil {
 		return nil, dbError(err, "company")
 	}
 
@@ -50,7 +50,7 @@ func (ctrl *CompanyController) PostCompany(ctx context.Context, in *BodyInput[dt
 func (ctrl *CompanyController) UpdateCompany(ctx context.Context, in *IDBodyInput[dto.CompanyDto]) (*Output[models.Company], error) {
 	company := in.Body.ToModel(in.ID)
 
-	updatedCompany, err := ctrl.Service.UpdateCompany(&company)
+	updatedCompany, err := ctrl.Service.UpdateCompany(ctx, &company)
 	if err != nil {
 		return nil, dbError(err, "company")
 	}
@@ -59,7 +59,7 @@ func (ctrl *CompanyController) UpdateCompany(ctx context.Context, in *IDBodyInpu
 }
 
 func (ctrl *CompanyController) DeleteCompany(ctx context.Context, in *IDInput) (*struct{}, error) {
-	if err := ctrl.Service.DeleteCompany(in.ID); err != nil {
+	if err := ctrl.Service.DeleteCompany(ctx, in.ID); err != nil {
 		return nil, dbError(err, "company")
 	}
 

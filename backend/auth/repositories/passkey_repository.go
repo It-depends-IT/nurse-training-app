@@ -2,6 +2,7 @@ package repositories
 
 import (
 	"backend/shared/models"
+	"context"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -33,12 +34,12 @@ func (repo *PasskeyRepository) CountPasskeys(userId uuid.UUID) (int64, error) {
 	return count, err
 }
 
-func (repo *PasskeyRepository) CreatePasskey(passkey *models.Passkey) error {
-	return repo.DB.Create(passkey).Error
+func (repo *PasskeyRepository) CreatePasskey(ctx context.Context, passkey *models.Passkey) error {
+	return repo.DB.WithContext(ctx).Create(passkey).Error
 }
 
-func (repo *PasskeyRepository) UpdatePasskeyCredential(userId uuid.UUID, credentialId []byte, credential []byte) error {
-	res := repo.DB.Model(&models.Passkey{}).
+func (repo *PasskeyRepository) UpdatePasskeyCredential(ctx context.Context, userId uuid.UUID, credentialId []byte, credential []byte) error {
+	res := repo.DB.WithContext(ctx).Model(&models.Passkey{}).
 		Where("user_uuid = ?", userId).
 		Where("credential_id = ?", credentialId).
 		Updates(map[string]any{
@@ -54,8 +55,8 @@ func (repo *PasskeyRepository) UpdatePasskeyCredential(userId uuid.UUID, credent
 	return nil
 }
 
-func (repo *PasskeyRepository) DeletePasskey(userId uuid.UUID, id uuid.UUID) error {
-	res := repo.DB.Where("user_uuid = ?", userId).Where("uuid = ?", id).Delete(&models.Passkey{})
+func (repo *PasskeyRepository) DeletePasskey(ctx context.Context, userId uuid.UUID, id uuid.UUID) error {
+	res := repo.DB.WithContext(ctx).Where("user_uuid = ?", userId).Where("uuid = ?", id).Delete(&models.Passkey{})
 	if res.Error != nil {
 		return res.Error
 	}

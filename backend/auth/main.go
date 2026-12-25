@@ -4,6 +4,7 @@ import (
 	"backend/auth/repositories"
 	"backend/auth/routes"
 	"backend/auth/services"
+	"backend/shared/audit"
 	"backend/shared/authtoken"
 	"backend/shared/cache"
 	"backend/shared/config"
@@ -62,6 +63,11 @@ func main() {
 	}
 	defer database.Close(db)
 	logger.Info("database connection established")
+
+	if err := audit.Register(db, serviceName); err != nil {
+		logger.Error("failed to register audit logs", "error", err)
+		os.Exit(1)
+	}
 
 	shared, err := cache.New(cfg.ValkeyURL, logger)
 	if err != nil {
@@ -156,8 +162,8 @@ func newRouter(
 	routes.AuthRoutes(auth, db, tokens, verifier, publisher, webAuthn.Config.RPOrigins, brandings, logger)
 	routes.PasskeyRoutes(human, db, tokens, webAuthn, brandings)
 	routes.SessionRoutes(auth, db, tokens)
-	routes.RoleRoutes(auth, db, tokens)
-	routes.UserRoleRoutes(auth, db, tokens)
+	routes.RoleRoutes(auth, db, tokens, logger)
+	routes.UserRoleRoutes(auth, db, tokens, logger)
 	routes.PasswordResetRoutes(human, db, publisher, webAuthn.Config.RPOrigins, logger)
 	routes.EmailVerificationRoutes(human, db, publisher, webAuthn.Config.RPOrigins, logger)
 

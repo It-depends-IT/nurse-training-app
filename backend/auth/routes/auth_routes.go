@@ -26,8 +26,9 @@ func AuthRoutes(
 ) {
 	userRepo := repositories.NewUserRepository(db)
 	passkeyRepo := repositories.NewPasskeyRepository(db)
+	auditLogRepo := repositories.NewAuditLogRepository(db)
 	emailVerificationService := newEmailVerificationService(db, publisher, allowedOrigins, logger)
-	authService := services.NewAuthService(userRepo, brandings, passkeyRepo, tokens, emailVerificationService)
+	authService := services.NewAuthService(userRepo, brandings, passkeyRepo, auditLogRepo, tokens, emailVerificationService)
 	authController := controllers.NewAuthController(authService)
 
 	public := huma.NewGroup(api)

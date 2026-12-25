@@ -85,7 +85,7 @@ func NewManager(db *gorm.DB, secret string) (*Manager, error) {
 	}, nil
 }
 
-func (m *Manager) Issue(userID uuid.UUID, method enums.LoginMethod, client Client) (string, Claims, error) {
+func (m *Manager) Issue(ctx context.Context, userID uuid.UUID, method enums.LoginMethod, client Client) (string, Claims, error) {
 	token, claims, err := m.sign(userID.String(), purposeAccess, nil, m.TTL)
 	if err != nil {
 		return "", Claims{}, err
@@ -96,7 +96,8 @@ func (m *Manager) Issue(userID uuid.UUID, method enums.LoginMethod, client Clien
 		return "", Claims{}, err
 	}
 
-	if err := m.DB.Where("expires_at <= ?", time.Now().UTC()).Delete(&models.Token{}).Error; err != nil {
+	db := m.DB.WithContext(ctx)
+	if err := db.Where("expires_at <= ?", time.Now().UTC()).Delete(&models.Token{}).Error; err != nil {
 		return "", Claims{}, err
 	}
 
@@ -109,7 +110,7 @@ func (m *Manager) Issue(userID uuid.UUID, method enums.LoginMethod, client Clien
 		CreatedAt:   claims.IssuedAt.Time.UTC(),
 		ExpiresAt:   claims.ExpiresAt.Time.UTC(),
 	}
-	if err := m.DB.Omit(clause.Associations).Create(&record).Error; err != nil {
+	if err := db.Omit(clause.Associations).Create(&record).Error; err != nil {
 		return "", Claims{}, err
 	}
 
@@ -315,7 +316,7 @@ func (m *Manager) Revoke(ctx context.Context, claims Claims) error {
 		return ErrInvalidToken
 	}
 
-	res := m.DB.Model(&models.Token{}).
+	res := m.DB.WithContext(ctx).Model(&models.Token{}).
 		Where("uuid = ?", jti).
 		Where("revoked_at IS NULL").
 		Update("revoked_at", time.Now().UTC())

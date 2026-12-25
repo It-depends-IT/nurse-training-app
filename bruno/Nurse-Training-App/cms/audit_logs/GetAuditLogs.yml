@@ -1,0 +1,47 @@
+info:
+  name: Get Audit Logs
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: "{{cms_base_url}}/audit-logs"
+  auth: inherit
+  params:
+    - name: company_uuid
+      value:
+      type: query
+    - name: actor_uuid
+      value:
+      type: query
+    - name: request_uuid
+      value:
+      type: query
+    - name: action
+      value:
+      type: query
+    - name: resource
+      value:
+      type: query
+    - name: resource_id
+      value:
+      type: query
+    - name: from
+      value:
+      type: query
+    - name: to
+      value:
+      type: query
+    - name: before
+      value:
+      type: query
+    - name: limit
+      value:
+      type: query
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

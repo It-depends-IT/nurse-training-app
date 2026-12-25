@@ -64,6 +64,14 @@ Plus the standard `go_*` and `process_*` metrics. Every label value comes from a
 code, never from user input. Counters are created at 0 on startup, so the first bypass of an
 outage shows up in `rate()` and `increase()`.
 
+## Audit logs
+
+Every change to the data, login, failed login and refused request is recorded in `audit_logs`: who, when,
+from where, and the old and new values. Read them with `GET /api/cms/audit-logs` (permission `AUDIT_LOGS`).
+The database rejects changing or deleting entries. Set `AUDIT_LOG_RETENTION_MONTHS` (whole months, at least 1)
+on `queue-worker` to prune older entries; by default they are kept forever.
+See [ADR-014](docs/ADR/ADR-014.md).
+
 ## Integration tests
 
 `backend/integration/run.sh` builds the production images (in a pull request, CI tests the

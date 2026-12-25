@@ -5,6 +5,7 @@ import (
 	"backend/cms/repositories"
 	"backend/shared/models"
 	"backend/shared/rbac"
+	"context"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -32,39 +33,39 @@ func (s *CaseService) GetCase(permissions rbac.Permissions, id uuid.UUID) (model
 	return s.Repo.GetCase(permissions, id)
 }
 
-func (s *CaseService) CreateCase(permissions rbac.Permissions, caseModel *models.Case) (models.Case, error) {
+func (s *CaseService) CreateCase(ctx context.Context, permissions rbac.Permissions, caseModel *models.Case) (models.Case, error) {
 	if err := s.checkStartQuestion(caseModel); err != nil {
 		return models.Case{}, err
 	}
-	if err := s.Repo.CreateCase(permissions, caseModel); err != nil {
+	if err := s.Repo.CreateCase(ctx, permissions, caseModel); err != nil {
 		return models.Case{}, err
 	}
 
 	return s.Repo.GetCase(permissions, caseModel.UUID)
 }
 
-func (s *CaseService) UpdateCase(permissions rbac.Permissions, caseModel *models.Case) (models.Case, error) {
+func (s *CaseService) UpdateCase(ctx context.Context, permissions rbac.Permissions, caseModel *models.Case) (models.Case, error) {
 	if _, err := s.Repo.GetCase(permissions, caseModel.UUID); err != nil {
 		return models.Case{}, err
 	}
 	if err := s.checkStartQuestion(caseModel); err != nil {
 		return models.Case{}, err
 	}
-	if err := s.Repo.UpdateCase(permissions, caseModel); err != nil {
+	if err := s.Repo.UpdateCase(ctx, permissions, caseModel); err != nil {
 		return models.Case{}, err
 	}
 
 	return s.Repo.GetCase(permissions, caseModel.UUID)
 }
 
-func (s *CaseService) DeleteCase(permissions rbac.Permissions, id uuid.UUID) error {
-	return s.Repo.DeleteCase(permissions, id)
+func (s *CaseService) DeleteCase(ctx context.Context, permissions rbac.Permissions, id uuid.UUID) error {
+	return s.Repo.DeleteCase(ctx, permissions, id)
 }
 
-func (s *CaseService) CreateCompleteCase(permissions rbac.Permissions, in dto.CaseDto) (models.Case, error) {
+func (s *CaseService) CreateCompleteCase(ctx context.Context, permissions rbac.Permissions, in dto.CaseDto) (models.Case, error) {
 	var caseID uuid.UUID
 
-	err := s.Repo.DB.Transaction(func(tx *gorm.DB) error {
+	err := s.Repo.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var module *models.Module
 		caseID = uuid.New()
 
@@ -147,8 +148,8 @@ func (s *CaseService) GetCaseComplete(permissions rbac.Permissions, id uuid.UUID
 	return dto.CompleteCaseFromModel(caseModel, content.Questions, content.Options, content.Terms), nil
 }
 
-func (s *CaseService) UpdateCaseComplete(permissions rbac.Permissions, id uuid.UUID, in dto.CompleteCaseDto) (dto.CompleteCaseDto, error) {
-	err := s.Repo.DB.Transaction(func(tx *gorm.DB) error {
+func (s *CaseService) UpdateCaseComplete(ctx context.Context, permissions rbac.Permissions, id uuid.UUID, in dto.CompleteCaseDto) (dto.CompleteCaseDto, error) {
+	err := s.Repo.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := s.Repo.LockCase(tx, permissions, id); err != nil {
 			return err
 		}

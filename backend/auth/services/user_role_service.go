@@ -5,6 +5,7 @@ import (
 	"backend/shared/models"
 	"backend/shared/models/enums"
 	"backend/shared/rbac"
+	"context"
 	"errors"
 
 	"github.com/google/uuid"
@@ -42,7 +43,7 @@ func (s *UserRoleService) GetUserRoles(permissions rbac.Permissions, companyId u
 	return s.UserRoles.GetUserRoles(userId)
 }
 
-func (s *UserRoleService) CreateUserRole(permissions rbac.Permissions, companyId uuid.UUID, userRole *models.UserRole) error {
+func (s *UserRoleService) CreateUserRole(ctx context.Context, permissions rbac.Permissions, companyId uuid.UUID, userRole *models.UserRole) error {
 	if !permissions.Can(companyId, enums.PermissionResourceRoles, enums.PermissionAccessWrite) {
 		return ErrForbidden
 	}
@@ -61,10 +62,10 @@ func (s *UserRoleService) CreateUserRole(permissions rbac.Permissions, companyId
 		return ErrPermissionEscalation
 	}
 
-	return s.UserRoles.CreateUserRole(userRole)
+	return s.UserRoles.CreateUserRole(ctx, userRole)
 }
 
-func (s *UserRoleService) DeleteUserRole(permissions rbac.Permissions, companyId uuid.UUID, userId uuid.UUID, roleId uuid.UUID) error {
+func (s *UserRoleService) DeleteUserRole(ctx context.Context, permissions rbac.Permissions, companyId uuid.UUID, userId uuid.UUID, roleId uuid.UUID) error {
 	if !permissions.Can(companyId, enums.PermissionResourceRoles, enums.PermissionAccessWrite) {
 		return ErrForbidden
 	}
@@ -84,7 +85,7 @@ func (s *UserRoleService) DeleteUserRole(permissions rbac.Permissions, companyId
 		return ErrPermissionEscalation
 	}
 
-	return s.UserRoles.DeleteUserRole(userId, roleId)
+	return s.UserRoles.DeleteUserRole(ctx, userId, roleId)
 }
 
 func (s *UserRoleService) checkCompanyUser(companyId uuid.UUID, userId uuid.UUID) error {

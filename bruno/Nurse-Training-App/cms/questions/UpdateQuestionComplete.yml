@@ -27,7 +27,7 @@ http:
             "next_question_uuid": null,
             "ends_case": true,
             "is_correct": true,
-            "explanation": null,
+            "explanation": "Why it is right",
             "text": "Goed",
             "image_uuid": null,
             "sort_index": 0

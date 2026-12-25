@@ -40,7 +40,7 @@ func (ctrl *ModuleController) GetModule(ctx context.Context, in *IDInput) (*Outp
 func (ctrl *ModuleController) PostModule(ctx context.Context, in *BodyInput[dto.ModuleDto]) (*Output[models.Module], error) {
 	module := in.Body.ToModel(uuid.Nil)
 
-	createdModule, err := ctrl.Service.CreateModule(permissions(ctx), &module)
+	createdModule, err := ctrl.Service.CreateModule(ctx, permissions(ctx), &module)
 	if err != nil {
 		return nil, dbError(err, "module")
 	}
@@ -51,7 +51,7 @@ func (ctrl *ModuleController) PostModule(ctx context.Context, in *BodyInput[dto.
 func (ctrl *ModuleController) UpdateModule(ctx context.Context, in *IDBodyInput[dto.ModuleUpdateDto]) (*Output[models.Module], error) {
 	module := in.Body.ToModel(in.ID)
 
-	updatedModule, err := ctrl.Service.UpdateModule(permissions(ctx), &module, in.Body.IssueExistingCertificates)
+	updatedModule, err := ctrl.Service.UpdateModule(ctx, permissions(ctx), &module, in.Body.IssueExistingCertificates)
 	if err != nil {
 		return nil, dbError(err, "module")
 	}
@@ -60,7 +60,7 @@ func (ctrl *ModuleController) UpdateModule(ctx context.Context, in *IDBodyInput[
 }
 
 func (ctrl *ModuleController) DeleteModule(ctx context.Context, in *IDInput) (*struct{}, error) {
-	if err := ctrl.Service.DeleteModule(permissions(ctx), in.ID); err != nil {
+	if err := ctrl.Service.DeleteModule(ctx, permissions(ctx), in.ID); err != nil {
 		return nil, dbError(err, "module")
 	}
 

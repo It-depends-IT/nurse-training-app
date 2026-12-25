@@ -376,8 +376,8 @@ func TestMe(t *testing.T) {
 	env := harness.Get(t)
 	company := env.NewCompany(t)
 
-	// Every CMS resource, and the roles managed by auth.
-	resources := len(cmsResources) + 1
+	// Every CMS resource, the read-only audit logs, and the roles managed by auth.
+	resources := len(cmsResources) + 2
 
 	admin := env.AdminAuth(t).Get("/me").Expect(http.StatusOK).Object()
 	if !admin.Bool("general_admin") || len(admin.List("permissions")) != resources {

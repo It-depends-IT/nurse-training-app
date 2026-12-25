@@ -5,6 +5,7 @@ import (
 	"backend/shared/models"
 	"backend/shared/models/enums"
 	"backend/shared/rbac"
+	"context"
 	"slices"
 	"time"
 
@@ -84,8 +85,8 @@ func (repo *QuestionRepository) GetQuestion(permissions rbac.Permissions, id uui
 	return question, err
 }
 
-func (repo *QuestionRepository) CreateQuestion(permissions rbac.Permissions, question *models.Question) error {
-	return repo.CreateQuestionWithTx(repo.DB, permissions, question)
+func (repo *QuestionRepository) CreateQuestion(ctx context.Context, permissions rbac.Permissions, question *models.Question) error {
+	return repo.CreateQuestionWithTx(repo.DB.WithContext(ctx), permissions, question)
 }
 
 func (repo *QuestionRepository) CreateQuestionWithTx(tx *gorm.DB, permissions rbac.Permissions, question *models.Question) error {
@@ -96,20 +97,20 @@ func (repo *QuestionRepository) CreateQuestionWithTx(tx *gorm.DB, permissions rb
 	return tx.Create(question).Error
 }
 
-func (repo *QuestionRepository) UpdateQuestion(permissions rbac.Permissions, question *models.Question) error {
+func (repo *QuestionRepository) UpdateQuestion(ctx context.Context, permissions rbac.Permissions, question *models.Question) error {
 	if err := repo.checkReferences(repo.DB, permissions, question); err != nil {
 		return err
 	}
 
-	return updateAll(repo.scoped(repo.DB, permissions), question)
+	return updateAll(repo.scoped(repo.DB.WithContext(ctx), permissions), question)
 }
 
-func (repo *QuestionRepository) DeleteQuestion(permissions rbac.Permissions, id uuid.UUID) error {
-	return deleteWhere(repo.scoped(repo.DB, permissions), &models.Question{}, "uuid = ?", id)
+func (repo *QuestionRepository) DeleteQuestion(ctx context.Context, permissions rbac.Permissions, id uuid.UUID) error {
+	return deleteWhere(repo.scoped(repo.DB.WithContext(ctx), permissions), &models.Question{}, "uuid = ?", id)
 }
 
-func (repo *QuestionRepository) UpdateQuestionComplete(permissions rbac.Permissions, question *models.Question, options []models.Option) error {
-	return repo.DB.Transaction(func(tx *gorm.DB) error {
+func (repo *QuestionRepository) UpdateQuestionComplete(ctx context.Context, permissions rbac.Permissions, question *models.Question, options []models.Option) error {
+	return repo.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var existingQuestion models.Question
 		err := repo.scoped(tx, permissions).
 			Clauses(clause.Locking{Strength: "UPDATE"}).
@@ -178,8 +179,8 @@ func (repo *QuestionRepository) CreateQuestionCompleteWithTx(tx *gorm.DB, permis
 	return nil
 }
 
-func (repo *QuestionRepository) CreateQuestionComplete(permissions rbac.Permissions, question *models.Question, options []models.Option) error {
-	return repo.DB.Transaction(func(tx *gorm.DB) error {
+func (repo *QuestionRepository) CreateQuestionComplete(ctx context.Context, permissions rbac.Permissions, question *models.Question, options []models.Option) error {
+	return repo.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		return repo.CreateQuestionCompleteWithTx(tx, permissions, question, options)
 	})
 }
