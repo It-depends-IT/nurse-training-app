@@ -1,6 +1,7 @@
 package config
 
 import (
+	"backend/shared/audit"
 	"fmt"
 	"net/url"
 	"os"
@@ -33,6 +34,8 @@ type Config struct {
 	FrontendURL string
 
 	CourseReminderCheckInterval time.Duration
+
+	AuditLogRetentionMonths int
 }
 
 type S3Config struct {
@@ -111,6 +114,7 @@ func Load() (Config, error) {
 	cdnUsePathStyle := env.get("CDN_S3_USE_PATH_STYLE")
 	cdnSetPublicPolicy := env.get("CDN_S3_SET_PUBLIC_POLICY")
 	reminderCheckInterval := env.get("COURSE_REMINDER_CHECK_INTERVAL")
+	auditLogRetention := env.get("AUDIT_LOG_RETENTION_MONTHS")
 	if env.err != nil {
 		return cfg, env.err
 	}
@@ -207,6 +211,15 @@ func Load() (Config, error) {
 			return cfg, fmt.Errorf("COURSE_REMINDER_CHECK_INTERVAL must be a positive duration, like 5m, got %q", raw)
 		}
 		cfg.CourseReminderCheckInterval = interval
+	}
+
+	if raw := auditLogRetention; raw != "" {
+		months, err := strconv.Atoi(raw)
+		if err != nil || months < audit.MinRetentionMonths || months > audit.MaxRetentionMonths {
+			return cfg, fmt.Errorf("AUDIT_LOG_RETENTION_MONTHS must be a whole number of months from %d to %d, or empty to keep audit logs forever, got %q",
+				audit.MinRetentionMonths, audit.MaxRetentionMonths, raw)
+		}
+		cfg.AuditLogRetentionMonths = months
 	}
 
 	return cfg, nil

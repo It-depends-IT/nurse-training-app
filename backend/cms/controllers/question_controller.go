@@ -42,7 +42,7 @@ func (ctrl *QuestionController) GetQuestion(ctx context.Context, in *IDInput) (*
 func (ctrl *QuestionController) PostQuestion(ctx context.Context, in *BodyInput[dto.QuestionDto]) (*Output[models.Question], error) {
 	question := in.Body.ToModel(uuid.Nil)
 
-	createdQuestion, err := ctrl.Service.CreateQuestion(permissions(ctx), &question)
+	createdQuestion, err := ctrl.Service.CreateQuestion(ctx, permissions(ctx), &question)
 	if err != nil {
 		return nil, dbError(err, "question")
 	}
@@ -53,7 +53,7 @@ func (ctrl *QuestionController) PostQuestion(ctx context.Context, in *BodyInput[
 func (ctrl *QuestionController) UpdateQuestion(ctx context.Context, in *IDBodyInput[dto.QuestionDto]) (*Output[models.Question], error) {
 	question := in.Body.ToModel(in.ID)
 
-	updatedQuestion, err := ctrl.Service.UpdateQuestion(permissions(ctx), &question)
+	updatedQuestion, err := ctrl.Service.UpdateQuestion(ctx, permissions(ctx), &question)
 	if err != nil {
 		return nil, dbError(err, "question")
 	}
@@ -62,7 +62,7 @@ func (ctrl *QuestionController) UpdateQuestion(ctx context.Context, in *IDBodyIn
 }
 
 func (ctrl *QuestionController) DeleteQuestion(ctx context.Context, in *IDInput) (*struct{}, error) {
-	if err := ctrl.Service.DeleteQuestion(permissions(ctx), in.ID); err != nil {
+	if err := ctrl.Service.DeleteQuestion(ctx, permissions(ctx), in.ID); err != nil {
 		return nil, dbError(err, "question")
 	}
 
@@ -89,7 +89,7 @@ func (ctrl *QuestionController) PostQuestionCompleteBulk(ctx context.Context, in
 		return nil, huma.Error403Forbidden("insufficient permissions to create options")
 	}
 
-	complete, err := ctrl.Service.CreateQuestionCompleteBulk(perms, in.Body)
+	complete, err := ctrl.Service.CreateQuestionCompleteBulk(ctx, perms, in.Body)
 	if err != nil {
 		return nil, dbError(err, "question")
 	}
@@ -103,7 +103,7 @@ func (ctrl *QuestionController) UpdateQuestionComplete(ctx context.Context, in *
 		return nil, huma.Error403Forbidden("insufficient permissions to update options")
 	}
 
-	updatedComplete, err := ctrl.Service.UpdateQuestionComplete(perms, in.ID, &in.Body)
+	updatedComplete, err := ctrl.Service.UpdateQuestionComplete(ctx, perms, in.ID, &in.Body)
 	if err != nil {
 		return nil, dbError(err, "question")
 	}
@@ -117,7 +117,7 @@ func (ctrl *QuestionController) PostQuestionComplete(ctx context.Context, in *Bo
 		return nil, huma.Error403Forbidden("insufficient permissions to create options")
 	}
 
-	complete, err := ctrl.Service.CreateQuestionComplete(perms, in.Body)
+	complete, err := ctrl.Service.CreateQuestionComplete(ctx, perms, in.Body)
 	if err != nil {
 		return nil, dbError(err, "question")
 	}

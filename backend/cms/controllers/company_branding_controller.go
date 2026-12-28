@@ -40,7 +40,7 @@ func (ctrl *CompanyBrandingController) GetCompanyBranding(ctx context.Context, i
 func (ctrl *CompanyBrandingController) PostCompanyBranding(ctx context.Context, in *BodyInput[dto.CompanyBrandingDto]) (*Output[models.CompanyBranding], error) {
 	branding := in.Body.ToModel(uuid.Nil)
 
-	created, err := ctrl.Service.CreateCompanyBranding(permissions(ctx), &branding)
+	created, err := ctrl.Service.CreateCompanyBranding(ctx, permissions(ctx), &branding)
 	if err != nil {
 		return nil, dbError(err, "company branding")
 	}
@@ -51,7 +51,7 @@ func (ctrl *CompanyBrandingController) PostCompanyBranding(ctx context.Context, 
 func (ctrl *CompanyBrandingController) UpdateCompanyBranding(ctx context.Context, in *IDBodyInput[dto.CompanyBrandingDto]) (*Output[models.CompanyBranding], error) {
 	branding := in.Body.ToModel(in.ID)
 
-	updated, err := ctrl.Service.UpdateCompanyBranding(permissions(ctx), &branding)
+	updated, err := ctrl.Service.UpdateCompanyBranding(ctx, permissions(ctx), &branding)
 	if err != nil {
 		return nil, dbError(err, "company branding")
 	}
@@ -60,7 +60,7 @@ func (ctrl *CompanyBrandingController) UpdateCompanyBranding(ctx context.Context
 }
 
 func (ctrl *CompanyBrandingController) DeleteCompanyBranding(ctx context.Context, in *IDInput) (*struct{}, error) {
-	if err := ctrl.Service.DeleteCompanyBranding(permissions(ctx), in.ID); err != nil {
+	if err := ctrl.Service.DeleteCompanyBranding(ctx, permissions(ctx), in.ID); err != nil {
 		return nil, dbError(err, "company branding")
 	}
 

@@ -104,7 +104,7 @@ type CaseOptionDto struct {
 	NextQuestionUUID *uuid.UUID `json:"next_question_uuid" required:"false" nullable:"true" doc:"One of the questions of the case. Ignored for incorrect options."`
 	EndsCase         bool       `json:"ends_case" required:"false" doc:"Choosing this correct option completes the case. Incorrect options always end the case."`
 	IsCorrect        bool       `json:"is_correct"`
-	Explanation      *string    `json:"explanation" required:"false" nullable:"true" doc:"Shown to the user when they choose this incorrect option"`
+	Explanation      *string    `json:"explanation" required:"false" nullable:"true" doc:"Feedback shown to the user when they choose this option: why it is right or wrong"`
 	Text             *string    `json:"text" required:"false" nullable:"true"`
 	ImageUUID        *uuid.UUID `json:"image_uuid" required:"false" nullable:"true"`
 	SortIndex        int32      `json:"sort_index"`

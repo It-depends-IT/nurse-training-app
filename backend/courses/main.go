@@ -2,6 +2,7 @@ package main
 
 import (
 	"backend/courses/routes"
+	"backend/shared/audit"
 	"backend/shared/authtoken"
 	"backend/shared/cache"
 	"backend/shared/config"
@@ -54,6 +55,11 @@ func main() {
 	}
 	defer database.Close(db)
 	logger.Info("database connection established")
+
+	if err := audit.Register(db, serviceName); err != nil {
+		logger.Error("failed to register audit logs", "error", err)
+		os.Exit(1)
+	}
 
 	shared, err := cache.New(cfg.ValkeyURL, logger)
 	if err != nil {
@@ -124,6 +130,7 @@ func newRouter(
 
 	api := humagin.New(r, httpapi.Config("Courses API", "0.1.0", "Course content API for trainees", "/api/courses"))
 	courses := huma.NewGroup(api, "/api/courses")
+	httpapi.TrackClient(courses)
 	httpapi.InvalidateOnWrite(courses, shared, func(huma.Context) []string {
 		return []string{cache.Activity}
 	})

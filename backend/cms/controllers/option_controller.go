@@ -40,7 +40,7 @@ func (ctrl *OptionController) GetOption(ctx context.Context, in *IDInput) (*Outp
 func (ctrl *OptionController) PostOption(ctx context.Context, in *BodyInput[dto.OptionDto]) (*Output[models.Option], error) {
 	option := in.Body.ToModel(uuid.Nil)
 
-	createdOption, err := ctrl.Service.CreateOption(permissions(ctx), &option)
+	createdOption, err := ctrl.Service.CreateOption(ctx, permissions(ctx), &option)
 	if err != nil {
 		return nil, dbError(err, "option")
 	}
@@ -51,7 +51,7 @@ func (ctrl *OptionController) PostOption(ctx context.Context, in *BodyInput[dto.
 func (ctrl *OptionController) UpdateOption(ctx context.Context, in *IDBodyInput[dto.OptionDto]) (*Output[models.Option], error) {
 	option := in.Body.ToModel(in.ID)
 
-	updatedOption, err := ctrl.Service.UpdateOption(permissions(ctx), &option)
+	updatedOption, err := ctrl.Service.UpdateOption(ctx, permissions(ctx), &option)
 	if err != nil {
 		return nil, dbError(err, "option")
 	}
@@ -60,7 +60,7 @@ func (ctrl *OptionController) UpdateOption(ctx context.Context, in *IDBodyInput[
 }
 
 func (ctrl *OptionController) DeleteOption(ctx context.Context, in *IDInput) (*struct{}, error) {
-	if err := ctrl.Service.DeleteOption(permissions(ctx), in.ID); err != nil {
+	if err := ctrl.Service.DeleteOption(ctx, permissions(ctx), in.ID); err != nil {
 		return nil, dbError(err, "option")
 	}
 

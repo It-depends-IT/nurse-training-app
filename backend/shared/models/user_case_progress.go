@@ -11,7 +11,7 @@ import (
 type UserCaseProgress struct {
 	UserUUID            uuid.UUID        `gorm:"type:uuid;primaryKey" json:"user_uuid"`
 	CaseUUID            uuid.UUID        `gorm:"type:uuid;primaryKey" json:"case_uuid"`
-	Status              enums.CaseStatus `gorm:"type:case_status;not null;default:'NOT_STARTED'" json:"status" doc:"COMPLETED when the case was passed: reset it to do it again. FAILED when a wrong answer ended it: the case has to be retried by starting or resetting it."`
+	Status              enums.CaseStatus `gorm:"type:case_status;not null;default:'NOT_STARTED'" json:"status" doc:"COMPLETED when the case was passed: reset it to do it again. It goes back to NOT_STARTED when the certificate it earned expires. FAILED when a wrong answer ended it: the case has to be retried by starting or resetting it."`
 	StartedAt           *time.Time       `gorm:"type:timestamp" json:"started_at"`
 	Deadline            *time.Time       `gorm:"type:timestamp" json:"deadline"`
 	CurrentQuestionUUID *uuid.UUID       `gorm:"type:uuid" json:"current_question_uuid"`

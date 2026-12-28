@@ -40,7 +40,7 @@ func (ctrl *UserController) GetUser(ctx context.Context, in *IDInput) (*Output[m
 func (ctrl *UserController) PostUser(ctx context.Context, in *BodyInput[dto.UserDto]) (*Output[models.User], error) {
 	user := in.Body.ToModel(uuid.Nil)
 
-	createdUser, err := ctrl.Service.CreateUser(permissions(ctx), &user)
+	createdUser, err := ctrl.Service.CreateUser(ctx, permissions(ctx), &user)
 	if err != nil {
 		return nil, dbError(err, "user")
 	}
@@ -51,7 +51,7 @@ func (ctrl *UserController) PostUser(ctx context.Context, in *BodyInput[dto.User
 func (ctrl *UserController) UpdateUser(ctx context.Context, in *IDBodyInput[dto.UserDto]) (*Output[models.User], error) {
 	user := in.Body.ToModel(in.ID)
 
-	updatedUser, err := ctrl.Service.UpdateUser(permissions(ctx), &user)
+	updatedUser, err := ctrl.Service.UpdateUser(ctx, permissions(ctx), &user)
 	if err != nil {
 		return nil, dbError(err, "user")
 	}
@@ -60,7 +60,7 @@ func (ctrl *UserController) UpdateUser(ctx context.Context, in *IDBodyInput[dto.
 }
 
 func (ctrl *UserController) DeleteUser(ctx context.Context, in *IDInput) (*struct{}, error) {
-	if err := ctrl.Service.DeleteUser(permissions(ctx), in.ID); err != nil {
+	if err := ctrl.Service.DeleteUser(ctx, permissions(ctx), in.ID); err != nil {
 		return nil, dbError(err, "user")
 	}
 

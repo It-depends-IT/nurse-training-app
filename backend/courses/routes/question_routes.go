@@ -46,8 +46,9 @@ func QuestionRoutes(
 			"for a MULTIPLE_ANSWER question. A MULTIPLE_ANSWER question is only answered correctly when exactly its correct " +
 			"options are chosen; the first chosen option, by sort_index, decides what comes next. " +
 			"A wrong answer fails the case immediately, " +
-			"with an explanation of why it is wrong; start the case again to retry it. " +
+			"and the case has to be started again to retry it. " +
 			"A correct answer leads to the next question or completes the case. " +
+			"Either way, explanation holds the feedback on the answer when the chosen option has any. " +
 			"Responds with 409 when the question is not the current one, and with 422 when an option does not belong " +
 			"to the question or the number of options does not fit the question type.",
 		Errors: []int{http.StatusNotFound, http.StatusConflict, http.StatusUnprocessableEntity},

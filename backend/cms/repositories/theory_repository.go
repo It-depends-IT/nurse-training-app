@@ -5,6 +5,7 @@ import (
 	"backend/shared/models"
 	"backend/shared/models/enums"
 	"backend/shared/rbac"
+	"context"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -51,22 +52,22 @@ func (repo *TheoryRepository) GetTheory(permissions rbac.Permissions, id uuid.UU
 	return theory, err
 }
 
-func (repo *TheoryRepository) CreateTheory(permissions rbac.Permissions, theory *models.Theory) error {
+func (repo *TheoryRepository) CreateTheory(ctx context.Context, permissions rbac.Permissions, theory *models.Theory) error {
 	if err := repo.checkReferences(permissions, theory); err != nil {
 		return err
 	}
 
-	return repo.DB.Create(theory).Error
+	return repo.DB.WithContext(ctx).Create(theory).Error
 }
 
-func (repo *TheoryRepository) UpdateTheory(permissions rbac.Permissions, theory *models.Theory) error {
+func (repo *TheoryRepository) UpdateTheory(ctx context.Context, permissions rbac.Permissions, theory *models.Theory) error {
 	if err := repo.checkReferences(permissions, theory); err != nil {
 		return err
 	}
 
-	return updateContent(repo.scoped(repo.DB, permissions), theory, theory.Status)
+	return updateContent(repo.scoped(repo.DB.WithContext(ctx), permissions), theory, theory.Status)
 }
 
-func (repo *TheoryRepository) DeleteTheory(permissions rbac.Permissions, id uuid.UUID) error {
-	return deleteWhere(repo.scoped(repo.DB, permissions), &models.Theory{}, "uuid = ?", id)
+func (repo *TheoryRepository) DeleteTheory(ctx context.Context, permissions rbac.Permissions, id uuid.UUID) error {
+	return deleteWhere(repo.scoped(repo.DB.WithContext(ctx), permissions), &models.Theory{}, "uuid = ?", id)
 }

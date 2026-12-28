@@ -4,6 +4,7 @@ import (
 	"backend/cms/repositories"
 	"backend/shared/models"
 	"backend/shared/rbac"
+	"context"
 
 	"github.com/google/uuid"
 )
@@ -26,18 +27,18 @@ func (s *CompanyBrandingService) GetCompanyBranding(permissions rbac.Permissions
 	return s.Repo.GetCompanyBranding(permissions, id)
 }
 
-func (s *CompanyBrandingService) CreateCompanyBranding(permissions rbac.Permissions, branding *models.CompanyBranding) (models.CompanyBranding, error) {
+func (s *CompanyBrandingService) CreateCompanyBranding(ctx context.Context, permissions rbac.Permissions, branding *models.CompanyBranding) (models.CompanyBranding, error) {
 	if err := s.checkReferences(permissions, branding); err != nil {
 		return models.CompanyBranding{}, err
 	}
-	if err := s.Repo.CreateCompanyBranding(branding); err != nil {
+	if err := s.Repo.CreateCompanyBranding(ctx, branding); err != nil {
 		return models.CompanyBranding{}, err
 	}
 
 	return s.Repo.GetCompanyBranding(permissions, branding.UUID)
 }
 
-func (s *CompanyBrandingService) UpdateCompanyBranding(permissions rbac.Permissions, branding *models.CompanyBranding) (models.CompanyBranding, error) {
+func (s *CompanyBrandingService) UpdateCompanyBranding(ctx context.Context, permissions rbac.Permissions, branding *models.CompanyBranding) (models.CompanyBranding, error) {
 	existing, err := s.Repo.GetCompanyBranding(permissions, branding.UUID)
 	if err != nil {
 		return models.CompanyBranding{}, err
@@ -48,15 +49,15 @@ func (s *CompanyBrandingService) UpdateCompanyBranding(permissions rbac.Permissi
 	if err := s.checkReferences(permissions, branding); err != nil {
 		return models.CompanyBranding{}, err
 	}
-	if err := s.Repo.UpdateCompanyBranding(permissions, branding); err != nil {
+	if err := s.Repo.UpdateCompanyBranding(ctx, permissions, branding); err != nil {
 		return models.CompanyBranding{}, err
 	}
 
 	return s.Repo.GetCompanyBranding(permissions, branding.UUID)
 }
 
-func (s *CompanyBrandingService) DeleteCompanyBranding(permissions rbac.Permissions, id uuid.UUID) error {
-	return s.Repo.DeleteCompanyBranding(permissions, id)
+func (s *CompanyBrandingService) DeleteCompanyBranding(ctx context.Context, permissions rbac.Permissions, id uuid.UUID) error {
+	return s.Repo.DeleteCompanyBranding(ctx, permissions, id)
 }
 
 func (s *CompanyBrandingService) checkReferences(permissions rbac.Permissions, branding *models.CompanyBranding) error {

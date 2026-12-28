@@ -74,7 +74,7 @@ func (ctrl *CaseController) StartCase(ctx context.Context, in *CaseIDInput) (*Ou
 		return nil, err
 	}
 
-	progress, err := ctrl.Service.StartCase(userId, in.ModuleID, in.CaseID)
+	progress, err := ctrl.Service.StartCase(ctx, userId, in.ModuleID, in.CaseID)
 	if err != nil {
 		return nil, apiError(err, "case")
 	}
@@ -88,7 +88,7 @@ func (ctrl *CaseController) ResetCase(ctx context.Context, in *CaseIDInput) (*Ou
 		return nil, err
 	}
 
-	progress, err := ctrl.Service.ResetCase(userId, in.ModuleID, in.CaseID)
+	progress, err := ctrl.Service.ResetCase(ctx, userId, in.ModuleID, in.CaseID)
 	if err != nil {
 		return nil, apiError(err, "case")
 	}

@@ -4,6 +4,7 @@ import (
 	"backend/cms/repositories"
 	"backend/shared/models"
 	"backend/shared/rbac"
+	"context"
 
 	"github.com/google/uuid"
 )
@@ -26,18 +27,18 @@ func (s *CourseReminderSettingService) GetCourseReminderSetting(permissions rbac
 	return s.Repo.GetCourseReminderSetting(permissions, id)
 }
 
-func (s *CourseReminderSettingService) CreateCourseReminderSetting(permissions rbac.Permissions, setting *models.CourseReminderSetting) (models.CourseReminderSetting, error) {
+func (s *CourseReminderSettingService) CreateCourseReminderSetting(ctx context.Context, permissions rbac.Permissions, setting *models.CourseReminderSetting) (models.CourseReminderSetting, error) {
 	if err := s.Repo.CheckReferences(permissions, setting); err != nil {
 		return models.CourseReminderSetting{}, err
 	}
-	if err := s.Repo.CreateCourseReminderSetting(setting); err != nil {
+	if err := s.Repo.CreateCourseReminderSetting(ctx, setting); err != nil {
 		return models.CourseReminderSetting{}, err
 	}
 
 	return s.Repo.GetCourseReminderSetting(permissions, setting.UUID)
 }
 
-func (s *CourseReminderSettingService) UpdateCourseReminderSetting(permissions rbac.Permissions, setting *models.CourseReminderSetting) (models.CourseReminderSetting, error) {
+func (s *CourseReminderSettingService) UpdateCourseReminderSetting(ctx context.Context, permissions rbac.Permissions, setting *models.CourseReminderSetting) (models.CourseReminderSetting, error) {
 	existing, err := s.Repo.GetCourseReminderSetting(permissions, setting.UUID)
 	if err != nil {
 		return models.CourseReminderSetting{}, err
@@ -45,13 +46,13 @@ func (s *CourseReminderSettingService) UpdateCourseReminderSetting(permissions r
 	if existing.CompanyUUID != setting.CompanyUUID {
 		return models.CourseReminderSetting{}, ErrReminderSettingCompanyChange
 	}
-	if err := s.Repo.UpdateCourseReminderSetting(permissions, setting); err != nil {
+	if err := s.Repo.UpdateCourseReminderSetting(ctx, permissions, setting); err != nil {
 		return models.CourseReminderSetting{}, err
 	}
 
 	return s.Repo.GetCourseReminderSetting(permissions, setting.UUID)
 }
 
-func (s *CourseReminderSettingService) DeleteCourseReminderSetting(permissions rbac.Permissions, id uuid.UUID) error {
-	return s.Repo.DeleteCourseReminderSetting(permissions, id)
+func (s *CourseReminderSettingService) DeleteCourseReminderSetting(ctx context.Context, permissions rbac.Permissions, id uuid.UUID) error {
+	return s.Repo.DeleteCourseReminderSetting(ctx, permissions, id)
 }

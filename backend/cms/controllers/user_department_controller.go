@@ -41,7 +41,7 @@ func (ctrl *UserDepartmentController) GetUserDepartmentByID(ctx context.Context,
 func (ctrl *UserDepartmentController) PostUserDepartment(ctx context.Context, in *BodyInput[dto.UserDepartmentInput]) (*Output[models.UserDepartment], error) {
 	department := in.Body.ToModel(uuid.New())
 
-	createdDepartment, err := ctrl.Service.CreateUserDepartment(permissions(ctx), &department)
+	createdDepartment, err := ctrl.Service.CreateUserDepartment(ctx, permissions(ctx), &department)
 	if err != nil {
 		return nil, dbError(err, "user department")
 	}
@@ -51,7 +51,7 @@ func (ctrl *UserDepartmentController) PostUserDepartment(ctx context.Context, in
 }
 
 func (ctrl *UserDepartmentController) DeleteUserDepartment(ctx context.Context, in *dto.UserDepartmentKey) (*struct{}, error) {
-	if err := ctrl.Service.DeleteUserDepartment(permissions(ctx), in.UserID, in.DepartmentID); err != nil {
+	if err := ctrl.Service.DeleteUserDepartment(ctx, permissions(ctx), in.UserID, in.DepartmentID); err != nil {
 		return nil, dbError(err, "user department")
 	}
 

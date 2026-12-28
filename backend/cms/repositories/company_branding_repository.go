@@ -3,6 +3,7 @@ package repositories
 import (
 	"backend/shared/models"
 	"backend/shared/rbac"
+	"context"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -56,14 +57,14 @@ func (repo *CompanyBrandingRepository) GetCompanyBranding(permissions rbac.Permi
 	return branding, err
 }
 
-func (repo *CompanyBrandingRepository) CreateCompanyBranding(branding *models.CompanyBranding) error {
-	return repo.DB.Create(branding).Error
+func (repo *CompanyBrandingRepository) CreateCompanyBranding(ctx context.Context, branding *models.CompanyBranding) error {
+	return repo.DB.WithContext(ctx).Create(branding).Error
 }
 
-func (repo *CompanyBrandingRepository) UpdateCompanyBranding(permissions rbac.Permissions, branding *models.CompanyBranding) error {
-	return updateAll(repo.scoped(permissions), branding)
+func (repo *CompanyBrandingRepository) UpdateCompanyBranding(ctx context.Context, permissions rbac.Permissions, branding *models.CompanyBranding) error {
+	return updateAll(repo.scoped(permissions).WithContext(ctx), branding)
 }
 
-func (repo *CompanyBrandingRepository) DeleteCompanyBranding(permissions rbac.Permissions, id uuid.UUID) error {
-	return deleteWhere(repo.scoped(permissions), &models.CompanyBranding{}, "uuid = ?", id)
+func (repo *CompanyBrandingRepository) DeleteCompanyBranding(ctx context.Context, permissions rbac.Permissions, id uuid.UUID) error {
+	return deleteWhere(repo.scoped(permissions).WithContext(ctx), &models.CompanyBranding{}, "uuid = ?", id)
 }

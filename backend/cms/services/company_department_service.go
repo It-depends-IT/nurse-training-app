@@ -5,6 +5,7 @@ import (
 	"backend/cms/repositories"
 	"backend/shared/models"
 	"backend/shared/rbac"
+	"context"
 
 	"github.com/google/uuid"
 )
@@ -27,22 +28,22 @@ func (s *CompanyDepartmentService) GetCompanyDepartment(permissions rbac.Permiss
 	return s.Repo.GetCompanyDepartment(permissions, id)
 }
 
-func (s *CompanyDepartmentService) CreateCompanyDepartment(permissions rbac.Permissions, department *models.CompanyDepartment) (models.CompanyDepartment, error) {
-	if err := s.Repo.CreateCompanyDepartment(permissions, department); err != nil {
+func (s *CompanyDepartmentService) CreateCompanyDepartment(ctx context.Context, permissions rbac.Permissions, department *models.CompanyDepartment) (models.CompanyDepartment, error) {
+	if err := s.Repo.CreateCompanyDepartment(ctx, permissions, department); err != nil {
 		return models.CompanyDepartment{}, err
 	}
 
 	return s.Repo.GetCompanyDepartment(permissions, department.UUID)
 }
 
-func (s *CompanyDepartmentService) UpdateCompanyDepartment(permissions rbac.Permissions, department *models.CompanyDepartment) (models.CompanyDepartment, error) {
-	if err := s.Repo.UpdateCompanyDepartment(permissions, department); err != nil {
+func (s *CompanyDepartmentService) UpdateCompanyDepartment(ctx context.Context, permissions rbac.Permissions, department *models.CompanyDepartment) (models.CompanyDepartment, error) {
+	if err := s.Repo.UpdateCompanyDepartment(ctx, permissions, department); err != nil {
 		return models.CompanyDepartment{}, err
 	}
 
 	return s.Repo.GetCompanyDepartment(permissions, department.UUID)
 }
 
-func (s *CompanyDepartmentService) DeleteCompanyDepartment(permissions rbac.Permissions, id uuid.UUID) error {
-	return s.Repo.DeleteCompanyDepartment(permissions, id)
+func (s *CompanyDepartmentService) DeleteCompanyDepartment(ctx context.Context, permissions rbac.Permissions, id uuid.UUID) error {
+	return s.Repo.DeleteCompanyDepartment(ctx, permissions, id)
 }

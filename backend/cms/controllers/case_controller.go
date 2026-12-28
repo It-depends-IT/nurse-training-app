@@ -69,7 +69,7 @@ func (ctrl *CaseController) GetCase(ctx context.Context, in *IDInput) (*Output[m
 func (ctrl *CaseController) PostCase(ctx context.Context, in *BodyInput[dto.CaseDto]) (*Output[models.Case], error) {
 	caseModel := in.Body.ToModel(uuid.New())
 
-	createdCase, err := ctrl.Service.CreateCase(permissions(ctx), &caseModel)
+	createdCase, err := ctrl.Service.CreateCase(ctx, permissions(ctx), &caseModel)
 	if err != nil {
 		return nil, dbError(err, "case")
 	}
@@ -80,7 +80,7 @@ func (ctrl *CaseController) PostCase(ctx context.Context, in *BodyInput[dto.Case
 func (ctrl *CaseController) UpdateCase(ctx context.Context, in *IDBodyInput[dto.CaseDto]) (*Output[models.Case], error) {
 	caseModel := in.Body.ToModel(in.ID)
 
-	updatedCase, err := ctrl.Service.UpdateCase(permissions(ctx), &caseModel)
+	updatedCase, err := ctrl.Service.UpdateCase(ctx, permissions(ctx), &caseModel)
 	if err != nil {
 		return nil, dbError(err, "case")
 	}
@@ -89,7 +89,7 @@ func (ctrl *CaseController) UpdateCase(ctx context.Context, in *IDBodyInput[dto.
 }
 
 func (ctrl *CaseController) DeleteCase(ctx context.Context, in *IDInput) (*struct{}, error) {
-	if err := ctrl.Service.DeleteCase(permissions(ctx), in.ID); err != nil {
+	if err := ctrl.Service.DeleteCase(ctx, permissions(ctx), in.ID); err != nil {
 		return nil, dbError(err, "case")
 	}
 
@@ -105,7 +105,7 @@ func (ctrl *CaseController) PostCompleteCase(ctx context.Context, in *BodyInput[
 		return nil, huma.Error403Forbidden("insufficient permissions to create questions")
 	}
 
-	caseModel, err := ctrl.Service.CreateCompleteCase(perms, in.Body)
+	caseModel, err := ctrl.Service.CreateCompleteCase(ctx, perms, in.Body)
 	if err != nil {
 		return nil, dbError(err, "case")
 	}
@@ -133,7 +133,7 @@ func (ctrl *CaseController) UpdateCaseComplete(ctx context.Context, in *IDBodyIn
 		return nil, huma.Error403Forbidden("insufficient permissions to update questions, options and terms")
 	}
 
-	updatedComplete, err := ctrl.Service.UpdateCaseComplete(perms, in.ID, in.Body)
+	updatedComplete, err := ctrl.Service.UpdateCaseComplete(ctx, perms, in.ID, in.Body)
 	if err != nil {
 		return nil, dbError(err, "case")
 	}

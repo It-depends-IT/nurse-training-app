@@ -5,6 +5,7 @@ import (
 	"backend/cms/repositories"
 	"backend/shared/models"
 	"backend/shared/rbac"
+	"context"
 
 	"github.com/google/uuid"
 )
@@ -27,30 +28,30 @@ func (s *UserCaseProgressService) GetUserCaseProgressByID(permissions rbac.Permi
 	return s.Repo.GetUserCaseProgressByID(permissions, userID, caseID)
 }
 
-func (s *UserCaseProgressService) CreateUserCaseProgress(permissions rbac.Permissions, progress *models.UserCaseProgress) (models.UserCaseProgress, error) {
+func (s *UserCaseProgressService) CreateUserCaseProgress(ctx context.Context, permissions rbac.Permissions, progress *models.UserCaseProgress) (models.UserCaseProgress, error) {
 	if err := s.checkQuestion(progress); err != nil {
 		return models.UserCaseProgress{}, err
 	}
-	if err := s.Repo.CreateUserCaseProgress(permissions, progress); err != nil {
+	if err := s.Repo.CreateUserCaseProgress(ctx, permissions, progress); err != nil {
 		return models.UserCaseProgress{}, err
 	}
 
 	return s.Repo.GetUserCaseProgressByID(permissions, progress.UserUUID, progress.CaseUUID)
 }
 
-func (s *UserCaseProgressService) UpdateUserCaseProgress(permissions rbac.Permissions, progress *models.UserCaseProgress) (models.UserCaseProgress, error) {
+func (s *UserCaseProgressService) UpdateUserCaseProgress(ctx context.Context, permissions rbac.Permissions, progress *models.UserCaseProgress) (models.UserCaseProgress, error) {
 	if err := s.checkQuestion(progress); err != nil {
 		return models.UserCaseProgress{}, err
 	}
-	if err := s.Repo.UpdateUserCaseProgress(permissions, progress); err != nil {
+	if err := s.Repo.UpdateUserCaseProgress(ctx, permissions, progress); err != nil {
 		return models.UserCaseProgress{}, err
 	}
 
 	return s.Repo.GetUserCaseProgressByID(permissions, progress.UserUUID, progress.CaseUUID)
 }
 
-func (s *UserCaseProgressService) DeleteUserCaseProgress(permissions rbac.Permissions, userID, caseID uuid.UUID) error {
-	return s.Repo.DeleteUserCaseProgress(permissions, userID, caseID)
+func (s *UserCaseProgressService) DeleteUserCaseProgress(ctx context.Context, permissions rbac.Permissions, userID, caseID uuid.UUID) error {
+	return s.Repo.DeleteUserCaseProgress(ctx, permissions, userID, caseID)
 }
 
 func (s *UserCaseProgressService) checkQuestion(progress *models.UserCaseProgress) error {

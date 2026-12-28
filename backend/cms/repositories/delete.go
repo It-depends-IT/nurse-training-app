@@ -100,13 +100,13 @@ func deleteCascading(matching *gorm.DB, model any, deleted *[]deletedRows) (int6
 	}
 
 	for batch := range slices.Chunk(ids, deleteBatchSize) {
+		rows := db.Model(model).Where("uuid IN ?", batch)
 		if hasContentStatus(table) {
-			err := db.Model(model).Where("uuid IN ?", batch).Update("status", enums.ContentStatusArchived).Error
-			if err != nil {
-				return 0, err
-			}
+			err = rows.Updates(map[string]any{"status": enums.ContentStatusArchived, "deleted_at": db.NowFunc()}).Error
+		} else {
+			err = rows.Delete(model).Error
 		}
-		if err := db.Where("uuid IN ?", batch).Delete(model).Error; err != nil {
+		if err != nil {
 			return 0, err
 		}
 		*deleted = append(*deleted, deletedRows{table: table, ids: batch})

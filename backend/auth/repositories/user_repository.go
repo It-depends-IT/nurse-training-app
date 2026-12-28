@@ -55,8 +55,8 @@ func (repo *UserRepository) CreateUser(ctx context.Context, user *models.User, v
 	})
 }
 
-func (repo *UserRepository) UpdateTOTP(id uuid.UUID, secret *string, enabled bool) error {
-	res := repo.DB.Model(&models.User{}).Where("uuid = ?", id).Updates(map[string]any{
+func (repo *UserRepository) UpdateTOTP(ctx context.Context, id uuid.UUID, secret *string, enabled bool) error {
+	res := repo.DB.WithContext(ctx).Model(&models.User{}).Where("uuid = ?", id).Updates(map[string]any{
 		"totp_secret":  secret,
 		"totp_enabled": enabled,
 	})

@@ -38,7 +38,9 @@ func (repo *PasswordResetRepository) CreatePasswordReset(ctx context.Context, re
 func (repo *PasswordResetRepository) GetValidPasswordReset(ctx context.Context, tokenHash string, now time.Time) (models.PasswordReset, error) {
 	var reset models.PasswordReset
 
-	err := repo.DB.WithContext(ctx).Where("token_hash = ?", tokenHash).
+	err := repo.DB.WithContext(ctx).
+		Preload("User").
+		Where("token_hash = ?", tokenHash).
 		Where("used_at IS NULL").
 		Where("expires_at > ?", now).
 		First(&reset).Error

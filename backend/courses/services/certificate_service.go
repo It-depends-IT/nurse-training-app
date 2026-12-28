@@ -87,7 +87,7 @@ func (s *CertificateService) GetCertificateFile(ctx context.Context, userId uuid
 	return file, nil
 }
 
-func (s *CertificateService) IssueIfModuleCompleted(userId uuid.UUID, moduleId uuid.UUID) error {
+func (s *CertificateService) IssueIfModuleCompleted(ctx context.Context, userId uuid.UUID, moduleId uuid.UUID) error {
 	module, err := s.ModuleRepo.GetModule(userId, moduleId)
 	if err != nil {
 		return fmt.Errorf("get module: %w", err)
@@ -106,14 +106,16 @@ func (s *CertificateService) IssueIfModuleCompleted(userId uuid.UUID, moduleId u
 		return nil
 	}
 
+	issuedAt := time.Now().UTC()
 	certificate := models.ModuleCertificate{
 		UUID:       uuid.New(),
 		UserUUID:   userId,
 		ModuleUUID: moduleId,
-		IssuedAt:   time.Now().UTC(),
+		IssuedAt:   issuedAt,
+		ExpiresAt:  module.CertificateExpiresAt(issuedAt),
 	}
 
-	created, err := s.Repo.CreateCertificate(&certificate)
+	created, err := s.Repo.CreateCertificate(ctx, &certificate)
 	if err != nil {
 		return fmt.Errorf("create certificate: %w", err)
 	}
@@ -122,10 +124,10 @@ func (s *CertificateService) IssueIfModuleCompleted(userId uuid.UUID, moduleId u
 		return nil
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), publishTimeout)
+	publishCtx, cancel := context.WithTimeout(ctx, publishTimeout)
 	defer cancel()
 
-	err = s.Publisher.PublishCertificate(ctx, queue.CertificateMessage{
+	err = s.Publisher.PublishCertificate(publishCtx, queue.CertificateMessage{
 		CertificateUUID: certificate.UUID,
 		UserUUID:        userId,
 		ModuleUUID:      moduleId,
@@ -134,7 +136,7 @@ func (s *CertificateService) IssueIfModuleCompleted(userId uuid.UUID, moduleId u
 		return fmt.Errorf("queue certificate %s, deferred to the reconciler: %w", certificate.UUID, err)
 	}
 
-	if err := s.Repo.MarkCertificateQueued(certificate.UUID, time.Now().UTC()); err != nil {
+	if err := s.Repo.MarkCertificateQueued(ctx, certificate.UUID, time.Now().UTC()); err != nil {
 		return fmt.Errorf("mark certificate %s as queued: %w", certificate.UUID, err)
 	}
 

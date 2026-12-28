@@ -3,6 +3,7 @@ package repositories
 import (
 	"backend/shared/models"
 	"backend/shared/rbac"
+	"context"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -43,12 +44,12 @@ func (repo *AssetRepository) GetAsset(permissions rbac.Permissions, id uuid.UUID
 	return asset, err
 }
 
-func (repo *AssetRepository) CreateAsset(asset *models.Asset) error {
-	return repo.DB.Omit(clause.Associations).Create(asset).Error
+func (repo *AssetRepository) CreateAsset(ctx context.Context, asset *models.Asset) error {
+	return repo.DB.WithContext(ctx).Omit(clause.Associations).Create(asset).Error
 }
 
-func (repo *AssetRepository) UpdateAssetFile(permissions rbac.Permissions, asset *models.Asset) error {
-	res := repo.scoped(permissions).Model(&models.Asset{}).Where("uuid = ?", asset.UUID).Updates(map[string]any{
+func (repo *AssetRepository) UpdateAssetFile(ctx context.Context, permissions rbac.Permissions, asset *models.Asset) error {
+	res := repo.scoped(permissions).WithContext(ctx).Model(&models.Asset{}).Where("uuid = ?", asset.UUID).Updates(map[string]any{
 		"collection": asset.Collection,
 		"filename":   asset.Filename,
 		"path":       asset.Path,
@@ -64,6 +65,6 @@ func (repo *AssetRepository) UpdateAssetFile(permissions rbac.Permissions, asset
 	return nil
 }
 
-func (repo *AssetRepository) DeleteAsset(permissions rbac.Permissions, id uuid.UUID) error {
-	return deleteWhere(repo.scoped(permissions), &models.Asset{}, "uuid = ?", id)
+func (repo *AssetRepository) DeleteAsset(ctx context.Context, permissions rbac.Permissions, id uuid.UUID) error {
+	return deleteWhere(repo.scoped(permissions).WithContext(ctx), &models.Asset{}, "uuid = ?", id)
 }

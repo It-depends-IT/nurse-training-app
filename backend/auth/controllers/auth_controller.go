@@ -37,7 +37,7 @@ func (ctrl *AuthController) Register(ctx context.Context, in *dto.RegisterInput)
 }
 
 func (ctrl *AuthController) Login(ctx context.Context, in *dto.BodyInput[dto.LoginRequest]) (*dto.LoginOutput, error) {
-	result, err := ctrl.Service.Login(in.Body.Email, in.Body.Password, currentClient(ctx))
+	result, err := ctrl.Service.Login(ctx, in.Body.Email, in.Body.Password, currentClient(ctx))
 	if err != nil {
 		return nil, authError(err)
 	}
@@ -50,7 +50,7 @@ func (ctrl *AuthController) Login(ctx context.Context, in *dto.BodyInput[dto.Log
 }
 
 func (ctrl *AuthController) LoginTwoFactor(ctx context.Context, in *dto.BodyInput[dto.LoginTwoFactorRequest]) (*dto.LoginOutput, error) {
-	result, err := ctrl.Service.LoginTwoFactor(in.Body.ChallengeToken, in.Body.Code, currentClient(ctx))
+	result, err := ctrl.Service.LoginTwoFactor(ctx, in.Body.ChallengeToken, in.Body.Code, currentClient(ctx))
 	if err != nil {
 		return nil, authError(err)
 	}
@@ -91,7 +91,7 @@ func (ctrl *AuthController) Me(ctx context.Context, _ *struct{}) (*dto.Output[dt
 }
 
 func (ctrl *AuthController) SetupTOTP(ctx context.Context, _ *struct{}) (*dto.Output[dto.TOTPSetupResponse], error) {
-	setup, err := ctrl.Service.SetupTOTP(currentAuth(ctx).User)
+	setup, err := ctrl.Service.SetupTOTP(ctx, currentAuth(ctx).User)
 	if err != nil {
 		return nil, authError(err)
 	}
@@ -100,7 +100,7 @@ func (ctrl *AuthController) SetupTOTP(ctx context.Context, _ *struct{}) (*dto.Ou
 }
 
 func (ctrl *AuthController) EnableTOTP(ctx context.Context, in *dto.BodyInput[dto.CodeRequest]) (*struct{}, error) {
-	if err := ctrl.Service.EnableTOTP(currentAuth(ctx).User, in.Body.Code); err != nil {
+	if err := ctrl.Service.EnableTOTP(ctx, currentAuth(ctx).User, in.Body.Code); err != nil {
 		return nil, totpCodeError(err)
 	}
 
@@ -108,7 +108,7 @@ func (ctrl *AuthController) EnableTOTP(ctx context.Context, in *dto.BodyInput[dt
 }
 
 func (ctrl *AuthController) DisableTOTP(ctx context.Context, in *dto.BodyInput[dto.CodeRequest]) (*struct{}, error) {
-	if err := ctrl.Service.DisableTOTP(currentAuth(ctx).User, in.Body.Code); err != nil {
+	if err := ctrl.Service.DisableTOTP(ctx, currentAuth(ctx).User, in.Body.Code); err != nil {
 		return nil, totpCodeError(err)
 	}
 

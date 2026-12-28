@@ -2,6 +2,7 @@ package services
 
 import (
 	"backend/auth/repositories"
+	"backend/shared/audit"
 	"backend/shared/cache"
 	"backend/shared/models"
 	"backend/shared/models/enums"
@@ -130,6 +131,8 @@ func (s *EmailVerificationService) VerifyEmail(ctx context.Context, token, passw
 	if verification.User.Status == enums.UserStatusInactive {
 		return ErrInactiveUser
 	}
+
+	ctx = audit.WithActor(ctx, *verification.User)
 
 	hash, err := util.HashPassword(password)
 	if err != nil {

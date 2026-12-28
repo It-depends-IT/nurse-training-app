@@ -18,16 +18,18 @@ var obsoleteTables = []string{
 }
 
 // Gorm does not change or drop existing indexes either. These are replaced by
-// indexes that ignore soft-deleted rows, so their values can be used again.
+// indexes that ignore soft-deleted rows or renewed certificates, so their values can
+// be used again.
 var obsoleteIndexes = []struct {
 	model any
 	name  string
 }{
 	{&models.User{}, "idx_users_email"},
 	{&models.CompanyBranding{}, "idx_company_brandings_company_uuid"},
+	{&models.ModuleCertificate{}, "idx_module_certificates_user_module"},
 }
 
-// migrate runs the migration in eight phases:
+// migrate runs the migration in nine phases:
 //  1. create the enum types (and add any new enum values).
 //  2. rename columns, so they keep their data.
 //  3. add columns that existing rows need a value for, together with that value.
@@ -35,7 +37,8 @@ var obsoleteIndexes = []struct {
 //  5. archive content that was soft-deleted before it had a status.
 //  6. add missing foreign key constraints.
 //  7. drop tables and indexes that are no longer used.
-//  8. create the built-in roles.
+//  8. install the triggers that write and protect the audit logs.
+//  9. create the built-in roles.
 //
 // Splitting tables and constraints allows circular references between tables.
 func migrate(db *gorm.DB, enumTypes []enums.Enum, values []any, logger *slog.Logger) error {
@@ -77,6 +80,10 @@ func migrate(db *gorm.DB, enumTypes []enums.Enum, values []any, logger *slog.Log
 
 	if err := dropObsoleteIndexes(db, logger); err != nil {
 		return fmt.Errorf("obsolete indexes: %w", err)
+	}
+
+	if err := migrateAudit(db, values); err != nil {
+		return fmt.Errorf("audit logs: %w", err)
 	}
 
 	if err := migrateSystemRoles(db, logger); err != nil {

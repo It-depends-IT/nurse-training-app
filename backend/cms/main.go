@@ -4,6 +4,7 @@ import (
 	"backend/cms/repositories"
 	"backend/cms/routes"
 	"backend/cms/services"
+	"backend/shared/audit"
 	"backend/shared/authtoken"
 	"backend/shared/cache"
 	"backend/shared/config"
@@ -60,6 +61,11 @@ func main() {
 	}
 	defer database.Close(db)
 	logger.Info("database connection established")
+
+	if err := audit.Register(db, serviceName); err != nil {
+		logger.Error("failed to register audit logs", "error", err)
+		os.Exit(1)
+	}
 
 	shared, err := cache.New(cfg.ValkeyURL, logger)
 	if err != nil {
@@ -127,9 +133,11 @@ func newRouter(db *gorm.DB, tokens *authtoken.Manager, publisher *queue.Publishe
 
 	api := humagin.New(r, httpapi.Config("CMS API", "0.1.0", "Content management API", "/api/cms"))
 	cms := huma.NewGroup(api, "/api/cms")
+	httpapi.TrackClient(cms)
 	httpapi.InvalidateOnWrite(cms, shared, changedNamespaces)
 	httpapi.RequireAuth(cms, tokens)
 	httpapi.LoadPermissions(cms, tokens)
+	httpapi.AuditDenials(cms, db, logger)
 	httpapi.CacheResponses(cms, shared, responsePolicy)
 
 	routes.UserRoutes(cms, db)
@@ -146,6 +154,7 @@ func newRouter(db *gorm.DB, tokens *authtoken.Manager, publisher *queue.Publishe
 	routes.TermRoutes(cms, db)
 	routes.UserCaseProgressRoutes(cms, db)
 	routes.UserDepartmentRoutes(cms, db)
+	routes.AuditLogRoutes(cms, db)
 
 	return r
 }

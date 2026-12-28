@@ -5,6 +5,7 @@ import (
 	"backend/shared/models"
 	"backend/shared/models/enums"
 	"backend/shared/rbac"
+	"context"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -71,22 +72,22 @@ func (repo *UserCaseProgressRepository) CurrentQuestionInCase(progress *models.U
 	return questionInCase(repo.DB, *progress.CurrentQuestionUUID, progress.CaseUUID)
 }
 
-func (repo *UserCaseProgressRepository) CreateUserCaseProgress(permissions rbac.Permissions, progress *models.UserCaseProgress) error {
+func (repo *UserCaseProgressRepository) CreateUserCaseProgress(ctx context.Context, permissions rbac.Permissions, progress *models.UserCaseProgress) error {
 	if err := repo.checkReferences(permissions, progress); err != nil {
 		return err
 	}
 
-	return createLink(repo.DB, progress)
+	return createLink(repo.DB.WithContext(ctx), progress)
 }
 
-func (repo *UserCaseProgressRepository) UpdateUserCaseProgress(permissions rbac.Permissions, progress *models.UserCaseProgress) error {
+func (repo *UserCaseProgressRepository) UpdateUserCaseProgress(ctx context.Context, permissions rbac.Permissions, progress *models.UserCaseProgress) error {
 	if err := repo.checkReferences(permissions, progress); err != nil {
 		return err
 	}
 
-	return updateAll(repo.scoped(permissions), progress)
+	return updateAll(repo.scoped(permissions).WithContext(ctx), progress)
 }
 
-func (repo *UserCaseProgressRepository) DeleteUserCaseProgress(permissions rbac.Permissions, userID, caseID uuid.UUID) error {
-	return deleteWhere(repo.scoped(permissions), &models.UserCaseProgress{}, "user_uuid = ? AND case_uuid = ?", userID, caseID)
+func (repo *UserCaseProgressRepository) DeleteUserCaseProgress(ctx context.Context, permissions rbac.Permissions, userID, caseID uuid.UUID) error {
+	return deleteWhere(repo.scoped(permissions).WithContext(ctx), &models.UserCaseProgress{}, "user_uuid = ? AND case_uuid = ?", userID, caseID)
 }

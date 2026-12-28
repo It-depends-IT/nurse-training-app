@@ -5,6 +5,7 @@ import (
 	"backend/shared/models"
 	"backend/shared/models/enums"
 	"backend/shared/rbac"
+	"context"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -100,8 +101,8 @@ func (repo *CaseRepository) StartQuestionInCase(caseModel *models.Case) (bool, e
 	return questionInCase(repo.DB, *caseModel.StartQuestionUUID, caseModel.UUID)
 }
 
-func (repo *CaseRepository) CreateCase(permissions rbac.Permissions, caseModel *models.Case) error {
-	return repo.CreateCaseWithTx(repo.DB, permissions, caseModel)
+func (repo *CaseRepository) CreateCase(ctx context.Context, permissions rbac.Permissions, caseModel *models.Case) error {
+	return repo.CreateCaseWithTx(repo.DB.WithContext(ctx), permissions, caseModel)
 }
 
 func (repo *CaseRepository) CreateCaseWithTx(tx *gorm.DB, permissions rbac.Permissions, caseModel *models.Case) error {
@@ -112,8 +113,8 @@ func (repo *CaseRepository) CreateCaseWithTx(tx *gorm.DB, permissions rbac.Permi
 	return tx.Create(caseModel).Error
 }
 
-func (repo *CaseRepository) UpdateCase(permissions rbac.Permissions, caseModel *models.Case) error {
-	return repo.UpdateCaseWithTx(repo.DB, permissions, caseModel)
+func (repo *CaseRepository) UpdateCase(ctx context.Context, permissions rbac.Permissions, caseModel *models.Case) error {
+	return repo.UpdateCaseWithTx(repo.DB.WithContext(ctx), permissions, caseModel)
 }
 
 func (repo *CaseRepository) UpdateCaseWithTx(tx *gorm.DB, permissions rbac.Permissions, caseModel *models.Case) error {
@@ -124,8 +125,8 @@ func (repo *CaseRepository) UpdateCaseWithTx(tx *gorm.DB, permissions rbac.Permi
 	return updateContent(repo.scoped(tx, permissions), caseModel, caseModel.Status)
 }
 
-func (repo *CaseRepository) DeleteCase(permissions rbac.Permissions, id uuid.UUID) error {
-	return deleteWhere(repo.scoped(repo.DB, permissions), &models.Case{}, "uuid = ?", id)
+func (repo *CaseRepository) DeleteCase(ctx context.Context, permissions rbac.Permissions, id uuid.UUID) error {
+	return deleteWhere(repo.scoped(repo.DB.WithContext(ctx), permissions), &models.Case{}, "uuid = ?", id)
 }
 
 // LockCase makes other complete updates of the case wait until the transaction ends.

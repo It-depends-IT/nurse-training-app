@@ -2,6 +2,7 @@ package services
 
 import (
 	"backend/auth/repositories"
+	"backend/shared/audit"
 	"backend/shared/authtoken"
 	"backend/shared/models"
 	"backend/shared/models/enums"
@@ -34,15 +35,17 @@ type PasskeyCeremony[T any] struct {
 type PasskeyService struct {
 	Passkeys  *repositories.PasskeyRepository
 	Users     *repositories.UserRepository
+	AuditLogs *repositories.AuditLogRepository
 	Brandings *BrandingService
 	Tokens    *authtoken.Manager
 	WebAuthn  *webauthn.WebAuthn
 }
 
-func NewPasskeyService(passkeys *repositories.PasskeyRepository, users *repositories.UserRepository, brandings *BrandingService, tokens *authtoken.Manager, webAuthn *webauthn.WebAuthn) *PasskeyService {
+func NewPasskeyService(passkeys *repositories.PasskeyRepository, users *repositories.UserRepository, auditLogs *repositories.AuditLogRepository, brandings *BrandingService, tokens *authtoken.Manager, webAuthn *webauthn.WebAuthn) *PasskeyService {
 	return &PasskeyService{
 		Passkeys:  passkeys,
 		Users:     users,
+		AuditLogs: auditLogs,
 		Brandings: brandings,
 		Tokens:    tokens,
 		WebAuthn:  webAuthn,
@@ -53,8 +56,8 @@ func (s *PasskeyService) GetPasskeys(user models.User) ([]models.Passkey, error)
 	return s.Passkeys.GetPasskeys(user.UUID)
 }
 
-func (s *PasskeyService) DeletePasskey(user models.User, id uuid.UUID) error {
-	return s.Passkeys.DeletePasskey(user.UUID, id)
+func (s *PasskeyService) DeletePasskey(ctx context.Context, user models.User, id uuid.UUID) error {
+	return s.Passkeys.DeletePasskey(ctx, user.UUID, id)
 }
 
 func (s *PasskeyService) BeginRegistration(user models.User, pass, code string) (PasskeyCeremony[protocol.CredentialCreation], error) {
@@ -109,7 +112,7 @@ func (s *PasskeyService) BeginRegistration(user models.User, pass, code string) 
 	return PasskeyCeremony[protocol.CredentialCreation]{Options: creation, Token: token}, nil
 }
 
-func (s *PasskeyService) FinishRegistration(user models.User, token, name string, response []byte) (models.Passkey, error) {
+func (s *PasskeyService) FinishRegistration(ctx context.Context, user models.User, token, name string, response []byte) (models.Passkey, error) {
 	claims, err := s.Tokens.VerifyPasskeyRegistration(token)
 	if errors.Is(err, authtoken.ErrInvalidToken) || errors.Is(err, authtoken.ErrRevokedToken) {
 		return models.Passkey{}, ErrInvalidPasskeyToken
@@ -156,7 +159,7 @@ func (s *PasskeyService) FinishRegistration(user models.User, token, name string
 		CredentialID: credential.ID,
 		Credential:   credentialJSON,
 	}
-	if err := s.Passkeys.CreatePasskey(&passkey); err != nil {
+	if err := s.Passkeys.CreatePasskey(ctx, &passkey); err != nil {
 		if errors.Is(err, gorm.ErrDuplicatedKey) {
 			return models.Passkey{}, ErrPasskeyAlreadyExists
 		}
@@ -184,7 +187,7 @@ func (s *PasskeyService) BeginLogin() (PasskeyCeremony[protocol.CredentialAssert
 	return PasskeyCeremony[protocol.CredentialAssertion]{Options: assertion, Token: token}, nil
 }
 
-func (s *PasskeyService) FinishLogin(token string, response []byte, client authtoken.Client) (LoginResult, error) {
+func (s *PasskeyService) FinishLogin(ctx context.Context, token string, response []byte, client authtoken.Client) (LoginResult, error) {
 	claims, err := s.Tokens.VerifyPasskeyLogin(token)
 	if errors.Is(err, authtoken.ErrInvalidToken) || errors.Is(err, authtoken.ErrRevokedToken) {
 		return LoginResult{}, ErrInvalidPasskeyToken
@@ -219,18 +222,22 @@ func (s *PasskeyService) FinishLogin(token string, response []byte, client autht
 
 	_, credential, err := s.WebAuthn.ValidatePasskeyLogin(findOwner, session, parsed)
 	if err != nil || credential.Authenticator.CloneWarning {
-		return LoginResult{}, ErrInvalidPasskey
+		if owner == nil {
+			return LoginResult{}, loginFailed(ctx, s.AuditLogs, nil, "", ErrInvalidPasskey)
+		}
+		return LoginResult{}, loginFailed(ctx, s.AuditLogs, &owner.user, owner.user.Email, ErrInvalidPasskey)
 	}
 	if err := checkCanLogIn(owner.user); err != nil {
-		return LoginResult{}, err
+		return LoginResult{}, loginFailed(ctx, s.AuditLogs, &owner.user, owner.user.Email, err)
 	}
+	ctx = audit.WithActor(ctx, owner.user)
 
 	// Store the new sign count and flags.
 	credentialJSON, err := json.Marshal(credential)
 	if err != nil {
 		return LoginResult{}, err
 	}
-	if err := s.Passkeys.UpdatePasskeyCredential(owner.user.UUID, credential.ID, credentialJSON); err != nil {
+	if err := s.Passkeys.UpdatePasskeyCredential(ctx, owner.user.UUID, credential.ID, credentialJSON); err != nil {
 		return LoginResult{}, err
 	}
 
@@ -244,7 +251,7 @@ func (s *PasskeyService) FinishLogin(token string, response []byte, client autht
 		return LoginResult{}, err
 	}
 
-	accessToken, accessClaims, err := s.Tokens.Issue(owner.user.UUID, enums.LoginMethodPasskey, client)
+	accessToken, accessClaims, err := s.Tokens.Issue(ctx, owner.user.UUID, enums.LoginMethodPasskey, client)
 	if err != nil {
 		return LoginResult{}, err
 	}

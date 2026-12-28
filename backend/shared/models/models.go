@@ -25,5 +25,6 @@ func All() []any {
 		&ModuleCertificate{},
 		&CourseReminderSetting{},
 		&CourseReminder{},
+		&AuditLog{},
 	}
 }

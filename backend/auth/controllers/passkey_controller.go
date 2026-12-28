@@ -31,7 +31,7 @@ func (ctrl *PasskeyController) GetPasskeys(ctx context.Context, _ *struct{}) (*d
 }
 
 func (ctrl *PasskeyController) DeletePasskey(ctx context.Context, in *dto.IDInput) (*struct{}, error) {
-	if err := ctrl.Service.DeletePasskey(currentAuth(ctx).User, in.ID); err != nil {
+	if err := ctrl.Service.DeletePasskey(ctx, currentAuth(ctx).User, in.ID); err != nil {
 		return nil, passkeyError(err)
 	}
 
@@ -48,7 +48,7 @@ func (ctrl *PasskeyController) BeginPasskeyRegistration(ctx context.Context, in 
 }
 
 func (ctrl *PasskeyController) FinishPasskeyRegistration(ctx context.Context, in *dto.BodyInput[dto.FinishPasskeyRegistrationRequest]) (*dto.Output[models.Passkey], error) {
-	passkey, err := ctrl.Service.FinishRegistration(currentAuth(ctx).User, in.Body.ChallengeToken, in.Body.Name, in.Body.Credential)
+	passkey, err := ctrl.Service.FinishRegistration(ctx, currentAuth(ctx).User, in.Body.ChallengeToken, in.Body.Name, in.Body.Credential)
 	if err != nil {
 		return nil, passkeyError(err)
 	}
@@ -66,7 +66,7 @@ func (ctrl *PasskeyController) BeginPasskeyLogin(ctx context.Context, _ *struct{
 }
 
 func (ctrl *PasskeyController) FinishPasskeyLogin(ctx context.Context, in *dto.BodyInput[dto.FinishPasskeyLoginRequest]) (*dto.LoginOutput, error) {
-	result, err := ctrl.Service.FinishLogin(in.Body.ChallengeToken, in.Body.Credential, currentClient(ctx))
+	result, err := ctrl.Service.FinishLogin(ctx, in.Body.ChallengeToken, in.Body.Credential, currentClient(ctx))
 	if err != nil {
 		return nil, authError(err)
 	}

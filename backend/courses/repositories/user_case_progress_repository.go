@@ -3,6 +3,7 @@ package repositories
 import (
 	"backend/shared/models"
 	"backend/shared/models/enums"
+	"context"
 	"time"
 
 	"github.com/google/uuid"
@@ -42,18 +43,18 @@ func (repo *UserCaseProgressRepository) GetUserCaseProgresses(userId uuid.UUID, 
 	return progresses, err
 }
 
-func (repo *UserCaseProgressRepository) StartUserCaseProgress(userId uuid.UUID, caseId uuid.UUID, questionId uuid.UUID, startedAt time.Time) error {
-	return repo.begin(userId, caseId, questionId, startedAt, clause.Where{Exprs: []clause.Expression{
+func (repo *UserCaseProgressRepository) StartUserCaseProgress(ctx context.Context, userId uuid.UUID, caseId uuid.UUID, questionId uuid.UUID, startedAt time.Time) error {
+	return repo.begin(ctx, userId, caseId, questionId, startedAt, clause.Where{Exprs: []clause.Expression{
 		clause.Expr{SQL: "user_case_progress.status <> ?", Vars: []any{enums.CaseStatusCompleted}},
 		clause.Expr{SQL: "user_case_progress.current_question_uuid IS NULL"},
 	}})
 }
 
-func (repo *UserCaseProgressRepository) ResetUserCaseProgress(userId uuid.UUID, caseId uuid.UUID, questionId uuid.UUID, startedAt time.Time) error {
-	return repo.begin(userId, caseId, questionId, startedAt, clause.Where{})
+func (repo *UserCaseProgressRepository) ResetUserCaseProgress(ctx context.Context, userId uuid.UUID, caseId uuid.UUID, questionId uuid.UUID, startedAt time.Time) error {
+	return repo.begin(ctx, userId, caseId, questionId, startedAt, clause.Where{})
 }
 
-func (repo *UserCaseProgressRepository) begin(userId uuid.UUID, caseId uuid.UUID, questionId uuid.UUID, startedAt time.Time, onlyIf clause.Where) error {
+func (repo *UserCaseProgressRepository) begin(ctx context.Context, userId uuid.UUID, caseId uuid.UUID, questionId uuid.UUID, startedAt time.Time, onlyIf clause.Where) error {
 	progress := models.UserCaseProgress{
 		UserUUID:            userId,
 		CaseUUID:            caseId,
@@ -62,7 +63,7 @@ func (repo *UserCaseProgressRepository) begin(userId uuid.UUID, caseId uuid.UUID
 		CurrentQuestionUUID: &questionId,
 	}
 
-	return repo.DB.Transaction(func(tx *gorm.DB) error {
+	return repo.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Unscoped().Where("deleted_at IS NOT NULL").Delete(&progress).Error; err != nil {
 			return err
 		}
@@ -84,30 +85,30 @@ func (repo *UserCaseProgressRepository) begin(userId uuid.UUID, caseId uuid.UUID
 	})
 }
 
-func (repo *UserCaseProgressRepository) MoveUserCaseProgress(userId uuid.UUID, caseId uuid.UUID, fromQuestionId uuid.UUID, toQuestionId uuid.UUID) error {
-	return repo.advance(userId, caseId, fromQuestionId, map[string]any{
+func (repo *UserCaseProgressRepository) MoveUserCaseProgress(ctx context.Context, userId uuid.UUID, caseId uuid.UUID, fromQuestionId uuid.UUID, toQuestionId uuid.UUID) error {
+	return repo.advance(ctx, userId, caseId, fromQuestionId, map[string]any{
 		"current_question_uuid": toQuestionId,
 	})
 }
 
-func (repo *UserCaseProgressRepository) CompleteUserCaseProgress(userId uuid.UUID, caseId uuid.UUID, fromQuestionId uuid.UUID, completedAt time.Time) error {
-	return repo.advance(userId, caseId, fromQuestionId, map[string]any{
+func (repo *UserCaseProgressRepository) CompleteUserCaseProgress(ctx context.Context, userId uuid.UUID, caseId uuid.UUID, fromQuestionId uuid.UUID, completedAt time.Time) error {
+	return repo.advance(ctx, userId, caseId, fromQuestionId, map[string]any{
 		"status":                enums.CaseStatusCompleted,
 		"completed_at":          completedAt,
 		"current_question_uuid": nil,
 	})
 }
 
-func (repo *UserCaseProgressRepository) FailUserCaseProgress(userId uuid.UUID, caseId uuid.UUID, fromQuestionId uuid.UUID, completedAt time.Time) error {
-	return repo.advance(userId, caseId, fromQuestionId, map[string]any{
+func (repo *UserCaseProgressRepository) FailUserCaseProgress(ctx context.Context, userId uuid.UUID, caseId uuid.UUID, fromQuestionId uuid.UUID, completedAt time.Time) error {
+	return repo.advance(ctx, userId, caseId, fromQuestionId, map[string]any{
 		"status":                enums.CaseStatusFailed,
 		"completed_at":          completedAt,
 		"current_question_uuid": nil,
 	})
 }
 
-func (repo *UserCaseProgressRepository) advance(userId uuid.UUID, caseId uuid.UUID, fromQuestionId uuid.UUID, updates map[string]any) error {
-	res := repo.DB.Model(&models.UserCaseProgress{}).
+func (repo *UserCaseProgressRepository) advance(ctx context.Context, userId uuid.UUID, caseId uuid.UUID, fromQuestionId uuid.UUID, updates map[string]any) error {
+	res := repo.DB.WithContext(ctx).Model(&models.UserCaseProgress{}).
 		Where("user_uuid = ?", userId).
 		Where("case_uuid = ?", caseId).
 		Where("current_question_uuid = ?", fromQuestionId).

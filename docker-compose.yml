@@ -112,6 +112,7 @@ services:
       SMTP_TLS: none
       FRONTEND_URL: ${FRONTEND_URL:-https://localhost}
       COURSE_REMINDER_CHECK_INTERVAL: ${COURSE_REMINDER_CHECK_INTERVAL:-5m}
+      AUDIT_LOG_RETENTION_MONTHS: ${AUDIT_LOG_RETENTION_MONTHS:-}
     volumes:
       - ./backend:/src
     depends_on:

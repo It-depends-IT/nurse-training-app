@@ -40,7 +40,7 @@ func (ctrl *RoleController) GetRole(ctx context.Context, in *dto.RoleIDInput) (*
 func (ctrl *RoleController) PostRole(ctx context.Context, in *dto.PostRoleInput) (*dto.Output[models.Role], error) {
 	role := in.Body.ToModel(in.CompanyID, uuid.Nil)
 
-	if err := ctrl.Service.CreateRole(currentAuth(ctx).Permissions, &role); err != nil {
+	if err := ctrl.Service.CreateRole(ctx, currentAuth(ctx).Permissions, &role); err != nil {
 		return nil, rbacError(err, "role")
 	}
 
@@ -50,7 +50,7 @@ func (ctrl *RoleController) PostRole(ctx context.Context, in *dto.PostRoleInput)
 func (ctrl *RoleController) UpdateRole(ctx context.Context, in *dto.UpdateRoleInput) (*dto.Output[models.Role], error) {
 	role := in.Body.ToModel(in.CompanyID, in.RoleID)
 
-	if err := ctrl.Service.UpdateRole(currentAuth(ctx).Permissions, &role); err != nil {
+	if err := ctrl.Service.UpdateRole(ctx, currentAuth(ctx).Permissions, &role); err != nil {
 		return nil, rbacError(err, "role")
 	}
 
@@ -58,7 +58,7 @@ func (ctrl *RoleController) UpdateRole(ctx context.Context, in *dto.UpdateRoleIn
 }
 
 func (ctrl *RoleController) DeleteRole(ctx context.Context, in *dto.RoleIDInput) (*struct{}, error) {
-	if err := ctrl.Service.DeleteRole(currentAuth(ctx).Permissions, in.CompanyID, in.RoleID); err != nil {
+	if err := ctrl.Service.DeleteRole(ctx, currentAuth(ctx).Permissions, in.CompanyID, in.RoleID); err != nil {
 		return nil, rbacError(err, "role")
 	}
 

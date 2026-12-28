@@ -5,6 +5,7 @@ import (
 	"backend/shared/models"
 	"backend/shared/models/enums"
 	"backend/shared/rbac"
+	"context"
 	"time"
 
 	"github.com/google/uuid"
@@ -66,12 +67,12 @@ func (repo *UserRepository) EmailTaken(user *models.User) (bool, error) {
 	return count > 0, err
 }
 
-func (repo *UserRepository) CreateUser(permissions rbac.Permissions, user *models.User) error {
+func (repo *UserRepository) CreateUser(ctx context.Context, permissions rbac.Permissions, user *models.User) error {
 	if err := checkInCompany(repo.DB, permissions, ref(companyUUIDs, &user.CompanyUUID)); err != nil {
 		return err
 	}
 
-	return repo.DB.Transaction(func(tx *gorm.DB) error {
+	return repo.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Create(user).Error; err != nil {
 			return err
 		}
@@ -80,8 +81,8 @@ func (repo *UserRepository) CreateUser(permissions rbac.Permissions, user *model
 	})
 }
 
-func (repo *UserRepository) UpdateUser(permissions rbac.Permissions, user *models.User) error {
-	return repo.DB.Transaction(func(tx *gorm.DB) error {
+func (repo *UserRepository) UpdateUser(ctx context.Context, permissions rbac.Permissions, user *models.User) error {
+	return repo.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		db := withoutProtectedUsers(inCompany(tx, permissions, "company_uuid", companyUUIDs), permissions)
 		err := updateAll(db, user, "company_uuid", "email_verified_at", "password_hash", "password_changed_at", "totp_secret", "totp_enabled")
 		if err != nil || user.Status != enums.UserStatusInactive {
@@ -94,7 +95,7 @@ func (repo *UserRepository) UpdateUser(permissions rbac.Permissions, user *model
 	})
 }
 
-func (repo *UserRepository) DeleteUser(permissions rbac.Permissions, id uuid.UUID) error {
-	db := withoutProtectedUsers(repo.scoped(permissions), permissions)
+func (repo *UserRepository) DeleteUser(ctx context.Context, permissions rbac.Permissions, id uuid.UUID) error {
+	db := withoutProtectedUsers(repo.scoped(permissions).WithContext(ctx), permissions)
 	return deleteWhere(db, &models.User{}, "uuid = ?", id)
 }
