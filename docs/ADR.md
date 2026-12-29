@@ -14,3 +14,4 @@
 - [ADR-012: Separate S3 buckets for private storage and public CDN files](./ADR/ADR-012.md)
 - [ADR-013: Session cookie instead of a bearer token](./ADR/ADR-013.md)
 - [ADR-014: Audit logs written by database triggers](./ADR/ADR-014.md)
+- [ADR-015: Self-hosted HashiCorp Vault for secrets](./ADR/ADR-015.md)
