@@ -17,15 +17,21 @@ pnpm install
 pnpm dev
 ```
 
-The dev server proxies `/api` to `BACKEND_URL` (default `https://localhost`, the HAProxy of `docker compose`).
+The dev server proxies `/api` and `/cdn` to `BACKEND_URL` (default `https://localhost`, the HAProxy of `docker compose`).
 
 | Variable                  | Purpose                                                                           |
 | ------------------------- | --------------------------------------------------------------------------------- |
-| `BACKEND_URL`             | Where the dev server sends `/api` requests                                        |
+| `BACKEND_URL`             | Where the dev server sends `/api` and `/cdn` requests                             |
 | `VITE_TURNSTILE_SITE_KEY` | Cloudflare Turnstile site key. `1x00000000000000000000AA` always passes (testing) |
 
 Links in emails (verify email, reset password) point to the request's `Origin`, but only when it is listed in
 `WEBAUTHN_RP_ORIGINS` of the auth service. Add `http://localhost:5173` there to test those flows against `pnpm dev`.
+
+The session is a `Secure`, HttpOnly cookie. Use `localhost` (or https): on `http://<ip>:5173` the browser drops the cookie
+and logging in has no effect.
+
+Logos and question images are loaded from `CDN_PUBLIC_URL` of the backend, `https://localhost/cdn` by default. If the
+browser refuses the self-signed certificate there, start the backend with `CDN_PUBLIC_URL=http://localhost:5173/cdn`.
 
 ## Scripts
 
@@ -52,7 +58,7 @@ src/
 ```
 
 - **Trainee:** modules → module (cases, theory, final test) → case intro → situation → questions → result.
-  A wrong answer ends the case with its explanation; progress is kept, so a case can be paused and resumed.
+  A wrong answer ends the case with its explanation, a right one shows its feedback; progress is kept, so a case can be paused and resumed.
 - **Admin** (`/admin`, for admins and users with a role): dashboard, modules, the case editor (flow overview with
-  introduction, glossary, situation and question/answer editors), accounts with progress, departments, roles and
-  companies (general admins). Pages show only what the user's permissions allow.
+  introduction, glossary, situation and question/answer editors), accounts with progress, departments, roles,
+  branding, course reminders, companies (general admins) and the audit log. New content starts as a draft (`CONCEPT`). Pages show only what the user's permissions allow.

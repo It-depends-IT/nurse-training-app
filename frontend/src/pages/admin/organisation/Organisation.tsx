@@ -16,10 +16,12 @@ import { can } from '@/lib/auth/permissions.ts';
 import { confirm } from '@/lib/confirm.ts';
 import { notify } from '@/lib/notify.ts';
 import { queryKeys } from '@/lib/queryKeys.ts';
+import Branding from '@/pages/admin/organisation/Branding.tsx';
+import CourseReminders from '@/pages/admin/organisation/CourseReminders.tsx';
 import { useCurrentUser } from '@/providers/AuthProvider.tsx';
 import { useCmsList, useCmsMutations } from '@/pages/admin/useCms.ts';
 
-type Tab = 'departments' | 'roles' | 'companies';
+type Tab = 'departments' | 'roles' | 'branding' | 'reminders' | 'companies';
 
 export const RESOURCE_LABELS: Record<PermissionResource, string> = {
   USERS: 'Accounts',
@@ -33,6 +35,10 @@ export const RESOURCE_LABELS: Record<PermissionResource, string> = {
   OPTIONS: 'Antwoorden',
   USER_CASE_PROGRESS: 'Voortgang',
   ROLES: 'Rollen',
+  ASSETS: 'Afbeeldingen',
+  COMPANY_BRANDING: 'Huisstijl',
+  COURSE_REMINDERS: 'Herinneringen',
+  AUDIT_LOGS: 'Logboek',
 };
 
 export default function Organisation() {
@@ -40,6 +46,8 @@ export default function Organisation() {
   const tabs = [
     ...(can(user, 'DEPARTMENTS') ? [{ value: 'departments' as const, label: 'Afdelingen' }] : []),
     ...(can(user, 'ROLES') ? [{ value: 'roles' as const, label: 'Rollen' }] : []),
+    ...(can(user, 'COMPANY_BRANDING') ? [{ value: 'branding' as const, label: 'Huisstijl' }] : []),
+    ...(can(user, 'COURSE_REMINDERS') ? [{ value: 'reminders' as const, label: 'Herinneringen' }] : []),
     ...(user.general_admin ? [{ value: 'companies' as const, label: 'Organisaties' }] : []),
   ];
   const [tab, setTab] = useState<Tab>(tabs[0]?.value ?? 'departments');
@@ -56,6 +64,8 @@ export default function Organisation() {
           </div>
           {tab === 'departments' && <Departments />}
           {tab === 'roles' && <Roles />}
+          {tab === 'branding' && <Branding />}
+          {tab === 'reminders' && <CourseReminders />}
           {tab === 'companies' && <Companies />}
         </>
       )}

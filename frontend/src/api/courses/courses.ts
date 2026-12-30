@@ -37,6 +37,12 @@ export async function startCase(moduleId: string, caseId: string) {
   return data;
 }
 
+/** Puts the user back on the start question, also when the case was already completed. */
+export async function resetCase(moduleId: string, caseId: string) {
+  const { data } = await axiosInstance.post<UserCaseProgress>(`${base}/modules/${moduleId}/cases/${caseId}/reset`);
+  return data;
+}
+
 export async function getCurrentQuestion(moduleId: string, caseId: string) {
   const { data } = await axiosInstance.get<QuestionWithOptions>(
     `${base}/modules/${moduleId}/cases/${caseId}/questions/current`,
@@ -44,10 +50,11 @@ export async function getCurrentQuestion(moduleId: string, caseId: string) {
   return data;
 }
 
-export async function submitQuestion(moduleId: string, caseId: string, questionId: string, optionId: string) {
+/** Every question takes exactly one option, except MULTIPLE_ANSWER questions. */
+export async function submitQuestion(moduleId: string, caseId: string, questionId: string, optionIds: string[]) {
   const { data } = await axiosInstance.post<SubmitQuestionResponse>(
     `${base}/modules/${moduleId}/cases/${caseId}/questions/${questionId}/submit`,
-    { option_uuid: optionId },
+    { option_uuids: optionIds },
   );
   return data;
 }

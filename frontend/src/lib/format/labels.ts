@@ -1,4 +1,4 @@
-import type { CaseStatus, CaseType, QuestionType, User, UserStatus } from '@/lib/types/api.ts';
+import type { CaseStatus, CaseType, ContentStatus, QuestionType, User, UserStatus } from '@/lib/types/api.ts';
 
 export function fullName(user: Pick<User, 'name_first' | 'name_last' | 'email'> | null | undefined) {
   if (!user) return '';
@@ -15,6 +15,13 @@ export const QUESTION_TYPE_LABELS: Record<QuestionType, string> = {
   MULTIPLE_CHOICE: 'Meerkeuzevraag',
   IMAGE: 'Beeldvraag',
   TRUE_FALSE: 'Goed of fout',
+  MULTIPLE_ANSWER: 'Meerdere antwoorden',
+};
+
+export const CONTENT_STATUS_LABELS: Record<ContentStatus, string> = {
+  CONCEPT: 'Concept',
+  PUBLISHED: 'Gepubliceerd',
+  ARCHIVED: 'Gearchiveerd',
 };
 
 export const USER_STATUS_LABELS: Record<UserStatus, string> = {

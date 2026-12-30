@@ -9,6 +9,7 @@ import { deletePasskey, getPasskeys, passkeysSupported, registerPasskey } from '
 import { deleteSession, getSessions } from '@/api/auth/sessions.ts';
 import { httpErrorToHuman } from '@/api/axios.ts';
 import Button from '@/elements/buttons/Button.tsx';
+import { useTurnstile } from '@/elements/captcha/Turnstile.tsx';
 import Card from '@/elements/cards/Card.tsx';
 import Badge from '@/elements/data/Badge.tsx';
 import QueryBoundary from '@/elements/feedback/QueryBoundary.tsx';
@@ -154,13 +155,19 @@ function CodeInput({
 function PasskeysCard() {
   const user = useCurrentUser();
   const queryClient = useQueryClient();
-  const passkeys = useQuery({ queryKey: queryKeys.passkeys, queryFn: getPasskeys });
+  const turnstile = useTurnstile();
+  const passkeys = useQuery({
+    queryKey: queryKeys.passkeys,
+    queryFn: async () => getPasskeys(await turnstile.getToken()),
+    // Every request costs a Turnstile check, and the list only changes from this page
+    staleTime: Infinity,
+  });
   const [addOpened, add] = useDisclosure(false);
   const [values, setValues] = useState({ name: '', password: '', code: '' });
   const [error, setError] = useState<string | null>(null);
 
   const register = useMutation({
-    mutationFn: () => registerPasskey(values.name.trim(), values.password, values.code),
+    mutationFn: () => registerPasskey(values.name.trim(), values.password, values.code, turnstile.getToken),
     onSuccess: () => {
       notify.success('Passkey toegevoegd.');
       queryClient.invalidateQueries({ queryKey: queryKeys.passkeys });
@@ -172,7 +179,7 @@ function PasskeysCard() {
   });
 
   const remove = useMutation({
-    mutationFn: deletePasskey,
+    mutationFn: async (id: string) => deletePasskey(id, await turnstile.getToken()),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.passkeys }),
     onError: notify.apiError,
   });
@@ -191,6 +198,7 @@ function PasskeysCard() {
         Log in met je vingerafdruk, gezicht of beveiligingssleutel in plaats van je wachtwoord.
         {!user.totp_enabled && ' Zet eerst tweestapsverificatie aan.'}
       </p>
+      {turnstile.widget}
 
       <QueryBoundary queries={[passkeys]}>
         {() =>
@@ -203,7 +211,7 @@ function PasskeysCard() {
                   <div>
                     <p className='font-semibold'>{passkey.name}</p>
                     <p className='text-sm text-ink-secondary'>
-                      Toegevoegd op {formatDateTime(passkey.created)}
+                      Toegevoegd op {formatDateTime(passkey.created_at)}
                       {passkey.last_used && ` · laatst gebruikt op ${formatDateTime(passkey.last_used)}`}
                     </p>
                   </div>
@@ -304,7 +312,8 @@ function SessionsCard() {
                   </p>
                   <p className='text-sm text-ink-secondary'>
                     {session.login_method === 'PASSKEY' ? 'Passkey' : 'Wachtwoord'}
-                    {session.ip_address && ` · ${session.ip_address}`} · ingelogd op {formatDateTime(session.created)}
+                    {session.ip_address && ` · ${session.ip_address}`} · ingelogd op{' '}
+                    {formatDateTime(session.created_at)}
                   </p>
                 </div>
                 <Button

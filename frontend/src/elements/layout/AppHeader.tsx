@@ -1,8 +1,8 @@
 import { Burger, Drawer, Stack } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import { Link, NavLink, useLocation } from 'react-router';
+import CompanyLogo from '@/elements/layout/CompanyLogo.tsx';
 import ReadingSettingsMenu from '@/elements/layout/ReadingSettingsMenu.tsx';
-import UmcgLogo from '@/elements/layout/UmcgLogo.tsx';
 import { useAuth } from '@/providers/AuthProvider.tsx';
 import { useHeaderTitleStore } from '@/stores/headerTitle.ts';
 import classes from './AppHeader.module.css';
@@ -51,7 +51,7 @@ export default function AppHeader({ title, subtitle, homeTo, links }: AppHeaderP
     <header className={classes.header}>
       <div className={classes.inner}>
         <Link to={homeTo} className={classes.brand}>
-          <UmcgLogo />
+          <CompanyLogo />
           <span className='flex min-w-0 flex-col leading-normal'>
             <span className='truncate font-semibold'>{pageTitle ?? title}</span>
             <span className='truncate text-sm text-ink-secondary'>{subtitle}</span>

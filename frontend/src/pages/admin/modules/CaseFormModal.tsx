@@ -3,6 +3,7 @@ import { useForm } from '@mantine/form';
 import type { Case, CaseType } from '@/lib/types/api.ts';
 import { caseToInput, casesApi } from '@/api/cms/resources.ts';
 import Button from '@/elements/buttons/Button.tsx';
+import { ContentStatusField, initialStatus } from '@/pages/admin/ContentStatus.tsx';
 import { useCmsMutations } from '@/pages/admin/useCms.ts';
 
 interface CaseFormModalProps {
@@ -34,6 +35,7 @@ function CaseForm({ onClose, moduleId, item, defaultType = 'CASE', nextSortIndex
       type: item?.type ?? defaultType,
       estimated_study_time: item?.estimated_study_time ?? ('' as number | ''),
       sort_index: item?.sort_index ?? nextSortIndex,
+      status: initialStatus(item?.status),
     },
     validate: { name: (value) => (value.trim() ? null : 'Vul een naam in.') },
   });
@@ -44,6 +46,7 @@ function CaseForm({ onClose, moduleId, item, defaultType = 'CASE', nextSortIndex
       type: values.type,
       estimated_study_time: values.estimated_study_time === '' ? null : values.estimated_study_time,
       sort_index: values.sort_index,
+      status: values.status,
     };
 
     const saved = item
@@ -88,6 +91,7 @@ function CaseForm({ onClose, moduleId, item, defaultType = 'CASE', nextSortIndex
           allowDecimal={false}
           {...form.getInputProps('sort_index')}
         />
+        <ContentStatusField value={form.values.status} onChange={(status) => form.setFieldValue('status', status)} />
         <div className='flex justify-end gap-3'>
           <Button variant='secondary' onClick={onClose}>
             Annuleren

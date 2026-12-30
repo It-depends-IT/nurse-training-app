@@ -2,7 +2,10 @@ import type {
   Case,
   CaseType,
   Company,
+  CompanyBranding,
   CompanyDepartment,
+  ContentStatus,
+  CourseReminderSetting,
   Module,
   Option,
   OptionSortType,
@@ -14,6 +17,9 @@ import type {
   UserStatus,
 } from '@/lib/types/api.ts';
 import { crudApi } from '@/api/cms/crud.ts';
+
+/** Content is archived by deleting it, so it can't be saved with that status. */
+export type EditableContentStatus = Exclude<ContentStatus, 'ARCHIVED'>;
 
 export interface CompanyInput {
   name: string | null;
@@ -33,6 +39,8 @@ export interface ModuleInput {
   description: string | null;
   estimated_study_time: number | null;
   certificate_enabled: boolean;
+  certificate_validity_months: number | null;
+  status?: EditableContentStatus;
   /** Only on update: issue certificates to users who already completed every case. */
   issue_existing_certificates?: boolean;
 }
@@ -46,6 +54,7 @@ export interface CaseInput {
   sort_index: number;
   type: CaseType;
   start_question_uuid: string | null;
+  status?: EditableContentStatus;
 }
 
 export interface TheoryInput {
@@ -54,6 +63,7 @@ export interface TheoryInput {
   description: string | null;
   estimated_study_time: number | null;
   sort_index: number;
+  status?: EditableContentStatus;
 }
 
 export interface TermInput {
@@ -67,6 +77,7 @@ export interface QuestionInput {
   description: string | null;
   type: QuestionType;
   option_sort_type: OptionSortType;
+  image_uuid: string | null;
 }
 
 export interface OptionInput {
@@ -88,6 +99,15 @@ export interface UserInput {
   status: UserStatus;
 }
 
+export interface CompanyBrandingInput {
+  company_uuid: string;
+  primary_color: string;
+  secondary_color: string;
+  logo_asset_uuid: string | null;
+}
+
+export type CourseReminderSettingInput = Omit<CourseReminderSetting, 'uuid'>;
+
 export const companiesApi = crudApi<Company, CompanyInput>('companies');
 export const departmentsApi = crudApi<CompanyDepartment, CompanyDepartmentInput>('company-departments');
 export const modulesApi = crudApi<Module, ModuleInput>('modules');
@@ -97,8 +117,15 @@ export const termsApi = crudApi<Term, TermInput>('terms');
 export const questionsApi = crudApi<Question, QuestionInput>('questions');
 export const optionsApi = crudApi<Option, OptionInput>('options');
 export const usersApi = crudApi<User, UserInput>('users');
+export const brandingsApi = crudApi<CompanyBranding, CompanyBrandingInput>('company-brandings');
+export const reminderSettingsApi = crudApi<CourseReminderSetting, CourseReminderSettingInput>(
+  'course-reminder-settings',
+);
 
-/** Copies the writable fields of a stored case, so one field can be changed without losing the others. */
+/**
+ * Copies the writable fields of a stored case, so one field can be changed without losing the others. The status is
+ * left out: the backend then keeps the current one.
+ */
 export function caseToInput(stored: Case): CaseInput {
   return {
     module_uuid: stored.module_uuid,

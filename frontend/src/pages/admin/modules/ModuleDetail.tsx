@@ -16,6 +16,7 @@ import { can } from '@/lib/auth/permissions.ts';
 import { confirm } from '@/lib/confirm.ts';
 import { studyTime } from '@/lib/format/labels.ts';
 import { toPlainText } from '@/lib/richText.ts';
+import { ContentStatusBadge } from '@/pages/admin/ContentStatus.tsx';
 import CaseFormModal from '@/pages/admin/modules/CaseFormModal.tsx';
 import ModuleFormModal from '@/pages/admin/modules/ModuleFormModal.tsx';
 import { bySortIndex, matches, useCmsItem, useCmsList, useCmsMutations } from '@/pages/admin/useCms.ts';
@@ -95,7 +96,12 @@ export default function ModuleDetail() {
       <QueryBoundary queries={[module]}>
         {() => (
           <PageHeader
-            title={module.data!.title ?? 'Naamloze module'}
+            title={
+              <span className='flex flex-wrap items-center gap-3'>
+                {module.data!.title ?? 'Naamloze module'}
+                <ContentStatusBadge status={module.data!.status} />
+              </span>
+            }
             description={module.data!.description}
             actions={
               can(user, 'MODULES', 'WRITE') && (
@@ -150,7 +156,10 @@ export default function ModuleDetail() {
                 {visibleTheories.map((theory) => (
                   <Card key={theory.uuid} radius='m' className='flex flex-wrap items-center justify-between gap-4'>
                     <div className='min-w-0'>
-                      <h2 className='text-lg font-semibold'>{theory.name ?? 'Naamloos'}</h2>
+                      <div className='flex flex-wrap items-center gap-3'>
+                        <h2 className='text-lg font-semibold'>{theory.name ?? 'Naamloos'}</h2>
+                        <ContentStatusBadge status={theory.status} />
+                      </div>
                       <p className='line-clamp-2 text-sm text-ink-secondary'>{toPlainText(theory.description)}</p>
                     </div>
                     <div className='flex flex-wrap gap-2'>
@@ -205,6 +214,7 @@ export default function ModuleDetail() {
                       <div className='flex min-w-0 flex-col gap-1'>
                         <div className='flex flex-wrap items-center gap-3'>
                           <h2 className='text-lg font-semibold'>{item.name ?? 'Naamloze casus'}</h2>
+                          <ContentStatusBadge status={item.status} />
                           {incomplete && <Badge>Geen startvraag</Badge>}
                         </div>
                         <div className='flex flex-wrap gap-x-4 text-sm text-ink-secondary'>

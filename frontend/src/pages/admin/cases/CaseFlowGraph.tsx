@@ -4,7 +4,7 @@ import failedIcon from '@/assets/icons/casus-beeindigd.svg';
 import introductieIcon from '@/assets/icons/introductie.svg';
 import meerkeuzevraagIcon from '@/assets/icons/meerkeuzevraag.svg';
 import situatieIcon from '@/assets/icons/situatie.svg';
-import { type CaseQuestion, FIXED_STEPS, optionTarget } from '@/pages/admin/cases/caseGraph.ts';
+import { type CaseQuestion, FIXED_STEPS, questionTargets } from '@/pages/admin/cases/caseGraph.ts';
 
 const NODE_WIDTH = 176;
 const NODE_HEIGHT = 48;
@@ -63,8 +63,7 @@ export default function CaseFlowGraph({ questions, startQuestionId, currentStep,
       muted: item.depth === null,
     });
 
-    for (const option of item.options) {
-      const target = optionTarget(option);
+    for (const target of questionTargets(item.question, item.options)) {
       const to = target.type === 'question' ? target.id : target.type;
       if (!edges.some((edge) => edge.from === item.question.uuid && edge.to === to)) {
         edges.push({ from: item.question.uuid, to, failed: target.type === 'failed' });

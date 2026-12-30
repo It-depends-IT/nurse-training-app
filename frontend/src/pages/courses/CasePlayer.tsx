@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router';
 import type { CaseWithProgress, Module, QuestionWithOptions, UserCaseProgress } from '@/lib/types/api.ts';
-import { getCase, getCurrentQuestion, getModule, startCase, submitQuestion } from '@/api/courses/courses.ts';
+import { getCase, getCurrentQuestion, getModule, resetCase, startCase, submitQuestion } from '@/api/courses/courses.ts';
 import completedIcon from '@/assets/icons/casus-afgerond.svg';
 import endedIcon from '@/assets/icons/casus-beeindigd.svg';
 import Button from '@/elements/buttons/Button.tsx';
@@ -13,6 +13,7 @@ import Card from '@/elements/cards/Card.tsx';
 import QueryBoundary from '@/elements/feedback/QueryBoundary.tsx';
 import PageContainer from '@/elements/layout/PageContainer.tsx';
 import RichText from '@/elements/richText/RichText.tsx';
+import { confirm } from '@/lib/confirm.ts';
 import { isInProgress } from '@/lib/format/labels.ts';
 import { notify } from '@/lib/notify.ts';
 import { queryKeys } from '@/lib/queryKeys.ts';
@@ -20,9 +21,14 @@ import { toPlainText } from '@/lib/richText.ts';
 import ChoiceCard from '@/pages/courses/components/ChoiceCard.tsx';
 import TermsModal from '@/pages/courses/components/TermsModal.tsx';
 import TheoryDrawer from '@/pages/courses/components/TheoryDrawer.tsx';
+import { RESET_CONFIRMATION } from '@/pages/courses/resetConfirmation.ts';
 import { useHeaderTitle } from '@/stores/headerTitle.ts';
 
-type Outcome = { type: 'completed' } | { type: 'failed'; explanation: string | null };
+interface Outcome {
+  type: 'completed' | 'failed';
+  /** Feedback on the last answer. */
+  explanation: string | null;
+}
 
 /** One answered question of this attempt. */
 interface RouteStep {
@@ -45,6 +51,8 @@ export default function CasePlayer() {
   const [showSituation, setShowSituation] = useState(() => !!(location.state as { fresh?: boolean } | null)?.fresh);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [route, setRoute] = useState<RouteStep[]>([]);
+  // Feedback on the previous answer, shown above the question that follows it
+  const [feedback, setFeedback] = useState<string | null>(null);
 
   useHeaderTitle(module.data?.title ? `Module - ${module.data.title}` : null);
 
@@ -56,6 +64,7 @@ export default function CasePlayer() {
     queryClient.invalidateQueries({ queryKey: queryKeys.courses.cases(moduleId) });
     setOutcome(null);
     setRoute([]);
+    setFeedback(null);
     setShowSituation(true);
   };
 
@@ -72,7 +81,15 @@ export default function CasePlayer() {
           }
 
           if (data.progress.status === 'COMPLETED') {
-            return <CaseOutcome outcome={{ type: 'completed' }} route={[]} item={data} module={module.data} />;
+            return (
+              <CaseOutcome
+                outcome={{ type: 'completed', explanation: null }}
+                route={[]}
+                item={data}
+                module={module.data}
+                onRestarted={restart}
+              />
+            );
           }
 
           if (!isInProgress(data.progress)) {
@@ -88,17 +105,18 @@ export default function CasePlayer() {
               item={data}
               questionNumber={route.length + 1}
               previousCorrect={route.length > 0}
+              feedback={feedback}
               onAnswered={(step, response) => {
                 setRoute((current) => [...current, step]);
+                setFeedback(response.explanation ?? null);
 
                 if (response.next_question) {
                   queryClient.setQueryData(queryKeys.courses.currentQuestion(moduleId, caseId), response.next_question);
                 } else {
-                  setOutcome(
-                    response.correct
-                      ? { type: 'completed' }
-                      : { type: 'failed', explanation: response.explanation ?? null },
-                  );
+                  setOutcome({
+                    type: response.correct ? 'completed' : 'failed',
+                    explanation: response.explanation ?? null,
+                  });
                 }
 
                 queryClient.setQueryData<CaseWithProgress>(queryKeys.courses.case(moduleId, caseId), (current) =>
@@ -137,14 +155,16 @@ interface QuestionStepProps {
   questionNumber: number;
   /** Whether the user got here by answering a previous question correctly. */
   previousCorrect: boolean;
+  /** Feedback on that previous answer, when it has any. */
+  feedback: string | null;
   onAnswered: (step: RouteStep, response: Awaited<ReturnType<typeof submitQuestion>>) => void;
 }
 
-function QuestionStep({ item, questionNumber, previousCorrect, onAnswered }: QuestionStepProps) {
+function QuestionStep({ item, questionNumber, previousCorrect, feedback, onAnswered }: QuestionStepProps) {
   const moduleId = item.module_uuid;
   const caseId = item.uuid;
   const navigate = useNavigate();
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string[]>([]);
   const [termsOpened, terms] = useDisclosure(false);
   const [theoryOpened, theory] = useDisclosure(false);
   const [pauseOpened, pause] = useDisclosure(false);
@@ -157,11 +177,14 @@ function QuestionStep({ item, questionNumber, previousCorrect, onAnswered }: Que
   });
 
   const submit = useMutation({
-    mutationFn: ({ current, optionId }: { current: QuestionWithOptions; optionId: string }) =>
-      submitQuestion(moduleId, caseId, current.uuid, optionId),
-    onSuccess: (response, { current, optionId }) => {
-      const choice = current.options?.find((option) => option.uuid === optionId)?.text ?? '';
-      setSelected(null);
+    mutationFn: ({ current, optionIds }: { current: QuestionWithOptions; optionIds: string[] }) =>
+      submitQuestion(moduleId, caseId, current.uuid, optionIds),
+    onSuccess: (response, { current, optionIds }) => {
+      const choice = (current.options ?? [])
+        .filter((option) => optionIds.includes(option.uuid))
+        .map((option) => option.text ?? 'Afbeelding')
+        .join(', ');
+      setSelected([]);
       onAnswered({ question: toPlainText(current.description), choice }, response);
     },
     onError: notify.apiError,
@@ -182,11 +205,21 @@ function QuestionStep({ item, questionNumber, previousCorrect, onAnswered }: Que
         {() => {
           const current = question.data!;
           const options = current.options ?? [];
+          const multiple = current.type === 'MULTIPLE_ANSWER';
 
           return (
             <div className='grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]'>
               <section aria-labelledby='question-title'>
-                {previousCorrect && (
+                {previousCorrect && feedback && (
+                  <Card radius='m' tone='success' className='mb-4' role='status'>
+                    <p className='mb-1 flex items-center gap-2 font-semibold text-success'>
+                      <IconCheck size={18} aria-hidden />
+                      Goed gekozen
+                    </p>
+                    <RichText value={feedback} className='text-sm' />
+                  </Card>
+                )}
+                {previousCorrect && !feedback && (
                   <p
                     role='status'
                     className='mb-3 inline-flex items-center gap-2 rounded-full bg-[#e8f3e7] px-3 py-1 text-sm font-semibold text-success'
@@ -202,18 +235,40 @@ function QuestionStep({ item, questionNumber, previousCorrect, onAnswered }: Que
                   Wat doe je?
                 </h1>
                 <RichText value={current.description} className='mb-2' />
+                {current.image?.url && (
+                  <img
+                    src={current.image.url}
+                    alt='Afbeelding bij de vraag'
+                    className='mb-4 max-h-[420px] max-w-full rounded-[var(--radius-s)] border border-line'
+                  />
+                )}
                 <p className='mb-5 text-sm text-ink-secondary'>
-                  Kies één antwoord en bevestig je keuze. Bij een verkeerde keuze stopt de casus en krijg je uitleg.
+                  {multiple
+                    ? 'Kies alle juiste antwoorden en bevestig je keuze. Mis je er een of kies je een verkeerde, dan stopt de casus en krijg je uitleg.'
+                    : 'Kies één antwoord en bevestig je keuze. Bij een verkeerde keuze stopt de casus en krijg je uitleg.'}
                 </p>
 
-                <div role='radiogroup' aria-labelledby='question-title' className='grid gap-4 sm:grid-cols-2'>
+                <div
+                  role={multiple ? 'group' : 'radiogroup'}
+                  aria-labelledby='question-title'
+                  className='grid gap-4 sm:grid-cols-2'
+                >
                   {options.map((option) => (
                     <ChoiceCard
                       key={option.uuid}
-                      text={option.text ?? ''}
-                      selected={selected === option.uuid}
+                      text={option.text}
+                      imageUrl={option.image?.url}
+                      multiple={multiple}
+                      selected={selected.includes(option.uuid)}
                       disabled={submit.isPending}
-                      onSelect={() => setSelected(option.uuid)}
+                      onSelect={() =>
+                        setSelected((ids) => {
+                          if (!multiple) return [option.uuid];
+                          return ids.includes(option.uuid)
+                            ? ids.filter((id) => id !== option.uuid)
+                            : [...ids, option.uuid];
+                        })
+                      }
                     />
                   ))}
                 </div>
@@ -227,9 +282,9 @@ function QuestionStep({ item, questionNumber, previousCorrect, onAnswered }: Que
                 <div className='mt-6'>
                   <Button
                     size='lg'
-                    disabled={!selected}
+                    disabled={selected.length === 0}
                     loading={submit.isPending}
-                    onClick={() => selected && submit.mutate({ current, optionId: selected })}
+                    onClick={() => submit.mutate({ current, optionIds: selected })}
                   >
                     Bevestig keuze
                   </Button>
@@ -279,14 +334,15 @@ interface CaseOutcomeProps {
   route: RouteStep[];
   item: CaseWithProgress;
   module: Module | undefined;
-  onRestarted?: (progress: UserCaseProgress) => void;
+  onRestarted: (progress: UserCaseProgress) => void;
 }
 
 function CaseOutcome({ outcome, route, item, module, onRestarted }: CaseOutcomeProps) {
   const moduleId = item.module_uuid;
   const restart = useMutation({
-    mutationFn: () => startCase(moduleId, item.uuid),
-    onSuccess: (progress) => onRestarted?.(progress),
+    // A completed case can't be started again, only reset
+    mutationFn: () => (outcome.type === 'completed' ? resetCase(moduleId, item.uuid) : startCase(moduleId, item.uuid)),
+    onSuccess: onRestarted,
     onError: notify.apiError,
   });
 
@@ -322,11 +378,9 @@ function CaseOutcome({ outcome, route, item, module, onRestarted }: CaseOutcomeP
           <Button component={Link} to={`/modules/${moduleId}`} variant='secondary' size='lg'>
             Andere casus kiezen
           </Button>
-          {onRestarted && (
-            <Button size='lg' loading={restart.isPending} onClick={() => restart.mutate()}>
-              Opnieuw proberen
-            </Button>
-          )}
+          <Button size='lg' loading={restart.isPending} onClick={() => restart.mutate()}>
+            Opnieuw proberen
+          </Button>
         </div>
       </>
     );
@@ -341,6 +395,12 @@ function CaseOutcome({ outcome, route, item, module, onRestarted }: CaseOutcomeP
       <p className='mb-6 text-ink-secondary'>
         Je hebt de oefenroute doorlopen. Bespreek wat je hebt geleerd met je begeleider.
       </p>
+      {outcome.explanation && (
+        <Card radius='m' tone='success' className='mb-6'>
+          <h2 className='mb-1 font-semibold text-success'>Uitleg bij je laatste antwoord</h2>
+          <RichText value={outcome.explanation} />
+        </Card>
+      )}
       <div className='grid gap-6 lg:grid-cols-2'>
         <Card padding='lg'>
           <h2 className='mb-3 text-lg font-semibold'>Jouw route</h2>
@@ -380,6 +440,16 @@ function CaseOutcome({ outcome, route, item, module, onRestarted }: CaseOutcomeP
         </Card>
       </div>
       <div className='mt-6 flex flex-wrap gap-3'>
+        <Button
+          variant='secondary'
+          size='lg'
+          loading={restart.isPending}
+          onClick={async () => {
+            if (await confirm(RESET_CONFIRMATION)) restart.mutate();
+          }}
+        >
+          Opnieuw oefenen
+        </Button>
         <Button component={Link} to={`/modules/${moduleId}`} size='lg'>
           Andere casus kiezen
         </Button>

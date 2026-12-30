@@ -5,6 +5,7 @@ import ScreenBlock from '@/elements/feedback/ScreenBlock.tsx';
 import AccountProfile from '@/pages/admin/accounts/AccountProfile.tsx';
 import AccountsList from '@/pages/admin/accounts/AccountsList.tsx';
 import AdminDashboard from '@/pages/admin/AdminDashboard.tsx';
+import AuditLogs from '@/pages/admin/auditLogs/AuditLogs.tsx';
 import CaseEditor from '@/pages/admin/cases/CaseEditor.tsx';
 import ModuleDetail from '@/pages/admin/modules/ModuleDetail.tsx';
 import ModulesList from '@/pages/admin/modules/ModulesList.tsx';
@@ -28,6 +29,7 @@ const adminRoutes: AdminRoute[] = [
   { path: 'accounts', element: <AccountsList />, resource: 'USERS' },
   { path: 'accounts/:userId', element: <AccountProfile />, resource: 'USERS' },
   { path: 'organisation', element: <Organisation /> },
+  { path: 'audit-logs', element: <AuditLogs />, resource: 'AUDIT_LOGS' },
 ];
 
 export default function AdminRouter() {

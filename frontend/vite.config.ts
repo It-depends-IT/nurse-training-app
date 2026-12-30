@@ -60,6 +60,12 @@ export default defineConfig(({ mode }) => {
           secure: false,
           xfwd: true,
         },
+        // Public images (logos, question images), when CDN_PUBLIC_URL of the backend points to this server
+        '/cdn': {
+          target: backendUrl,
+          changeOrigin: true,
+          secure: false,
+        },
       },
     },
     resolve: {

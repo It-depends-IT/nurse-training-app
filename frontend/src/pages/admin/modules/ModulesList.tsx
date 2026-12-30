@@ -11,6 +11,7 @@ import PageContainer from '@/elements/layout/PageContainer.tsx';
 import PageHeader from '@/elements/layout/PageHeader.tsx';
 import { can } from '@/lib/auth/permissions.ts';
 import { studyTime } from '@/lib/format/labels.ts';
+import { ContentStatusBadge } from '@/pages/admin/ContentStatus.tsx';
 import ModuleFormModal from '@/pages/admin/modules/ModuleFormModal.tsx';
 import { matches, useCmsList } from '@/pages/admin/useCms.ts';
 import { useCurrentUser } from '@/providers/AuthProvider.tsx';
@@ -57,7 +58,10 @@ export default function ModulesList() {
 
                 return (
                   <Card key={module.uuid} className='flex flex-col gap-2'>
-                    <h2 className='text-lg font-semibold'>{module.title ?? 'Naamloze module'}</h2>
+                    <div className='flex flex-wrap items-center gap-3'>
+                      <h2 className='text-lg font-semibold'>{module.title ?? 'Naamloze module'}</h2>
+                      <ContentStatusBadge status={module.status} />
+                    </div>
                     {departmentName(module.department_uuid) && (
                       <p className='text-sm text-ink-secondary'>Afdeling: {departmentName(module.department_uuid)}</p>
                     )}

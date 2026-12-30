@@ -141,7 +141,7 @@ export default function Login() {
                 fullWidth
                 leftSection={<IconKey size={18} aria-hidden />}
                 disabled={loading}
-                onClick={() => run(loginWithPasskey)}
+                onClick={() => run(() => loginWithPasskey(turnstile.getToken))}
               >
                 Inloggen met passkey
               </Button>

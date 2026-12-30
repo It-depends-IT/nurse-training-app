@@ -2,7 +2,7 @@ import { NumberInput, TextInput } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { modulesApi, theoriesApi, type TheoryInput } from '@/api/cms/resources.ts';
+import { type EditableContentStatus, modulesApi, theoriesApi, type TheoryInput } from '@/api/cms/resources.ts';
 import Button from '@/elements/buttons/Button.tsx';
 import Card from '@/elements/cards/Card.tsx';
 import QueryBoundary from '@/elements/feedback/QueryBoundary.tsx';
@@ -13,6 +13,7 @@ import { can } from '@/lib/auth/permissions.ts';
 import { queryKeys } from '@/lib/queryKeys.ts';
 import { emptyToNull } from '@/lib/richText.ts';
 import { useCurrentUser } from '@/providers/AuthProvider.tsx';
+import { ContentStatusField, initialStatus } from '@/pages/admin/ContentStatus.tsx';
 import { useCmsItem, useCmsList, useCmsMutations } from '@/pages/admin/useCms.ts';
 import { useHeaderTitle } from '@/stores/headerTitle.ts';
 
@@ -31,7 +32,13 @@ export default function TheoryEditor() {
   });
   const { create, update } = useCmsMutations(theoriesApi, { saved: 'Theorie opgeslagen.' });
 
-  const [values, setValues] = useState({ name: '', description: '', estimated_study_time: '' as number | '', sort_index: 0 });
+  const [values, setValues] = useState({
+    name: '',
+    description: '',
+    estimated_study_time: '' as number | '',
+    sort_index: 0,
+    status: 'CONCEPT' as EditableContentStatus,
+  });
   const [loaded, setLoaded] = useState(isNew);
 
   useHeaderTitle(module.data?.title ? `Module - ${module.data.title}` : null);
@@ -43,6 +50,7 @@ export default function TheoryEditor() {
         description: theory.data.description ?? '',
         estimated_study_time: theory.data.estimated_study_time ?? '',
         sort_index: theory.data.sort_index,
+        status: initialStatus(theory.data.status),
       });
       setLoaded(true);
     }
@@ -67,6 +75,7 @@ export default function TheoryEditor() {
       description: emptyToNull(values.description),
       estimated_study_time: values.estimated_study_time === '' ? null : values.estimated_study_time,
       sort_index: values.sort_index,
+      status: values.status,
     };
 
     if (isNew) {
@@ -127,6 +136,11 @@ export default function TheoryEditor() {
                 />
               )}
             </div>
+            <ContentStatusField
+              readOnly={readOnly}
+              value={values.status}
+              onChange={(status) => setValues((current) => ({ ...current, status }))}
+            />
             {!readOnly && (
               <div className='flex justify-end'>
                 <Button size='lg' onClick={save} loading={create.isPending || update.isPending} disabled={!values.name.trim()}>

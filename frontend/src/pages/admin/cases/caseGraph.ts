@@ -10,6 +10,17 @@ export function optionTarget(option: Option): Target {
   return { type: 'question', id: option.next_question_uuid };
 }
 
+/**
+ * Everywhere answering a question can lead. A MULTIPLE_ANSWER question is only right when all of its correct options
+ * are chosen, and then the first of them decides what comes next. `options` must be in display order.
+ */
+export function questionTargets(question: Question, options: Option[]): Target[] {
+  if (question.type !== 'MULTIPLE_ANSWER') return options.map(optionTarget);
+
+  const deciding = options.find((option) => option.is_correct);
+  return [...(deciding ? [optionTarget(deciding)] : []), ...(options.length > 0 ? [{ type: 'failed' as const }] : [])];
+}
+
 export interface CaseQuestion {
   question: Question;
   options: Option[];
@@ -38,10 +49,10 @@ export function buildCaseQuestions(startQuestionId: string | null, questions: Qu
     queue.push(startQuestionId);
   }
 
+  const questionById = new Map(questions.map((question) => [question.uuid, question]));
   while (queue.length > 0) {
     const id = queue.shift()!;
-    for (const option of optionsOf.get(id) ?? []) {
-      const target = optionTarget(option);
+    for (const target of questionTargets(questionById.get(id)!, optionsOf.get(id) ?? [])) {
       if (target.type === 'question' && optionsOf.has(target.id) && !depth.has(target.id)) {
         depth.set(target.id, depth.get(id)! + 1);
         queue.push(target.id);
@@ -58,12 +69,9 @@ export function buildCaseQuestions(startQuestionId: string | null, questions: Qu
   return [...reachable, ...unreachable].map((question): CaseQuestion => {
     const questionOptions = optionsOf.get(question.uuid) ?? [];
     const targets = new Set(
-      questionOptions
-        .filter((option) => option.is_correct)
-        .map((option) => {
-          const target = optionTarget(option);
-          return target.type === 'question' ? target.id : target.type;
-        }),
+      questionTargets(question, questionOptions)
+        .filter((target) => target.type !== 'failed')
+        .map((target) => (target.type === 'question' ? target.id : target.type)),
     );
     const decision = targets.size > 1;
 

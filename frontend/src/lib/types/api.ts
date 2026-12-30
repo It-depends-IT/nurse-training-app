@@ -6,7 +6,9 @@
 export type UserStatus = 'ONBOARDING' | 'ONBOARDING_EXTENDED' | 'ACTIVE' | 'INACTIVE';
 export type CaseType = 'CASE' | 'TEST';
 export type CaseStatus = 'NOT_STARTED' | 'DOING' | 'COMPLETED' | 'EXTENDED' | 'FAILED';
-export type QuestionType = 'MULTIPLE_CHOICE' | 'IMAGE' | 'TRUE_FALSE';
+/** Trainees only see PUBLISHED content. ARCHIVED means it was deleted; the CMS leaves it out of its lists. */
+export type ContentStatus = 'PUBLISHED' | 'CONCEPT' | 'ARCHIVED';
+export type QuestionType = 'MULTIPLE_CHOICE' | 'IMAGE' | 'TRUE_FALSE' | 'MULTIPLE_ANSWER';
 export type OptionSortType = 'INDEX' | 'RANDOM';
 export type RoleType = 'GENERAL_ADMIN' | 'COMPANY_ADMIN' | 'CUSTOM';
 export type PermissionAccess = 'READ' | 'WRITE';
@@ -21,8 +23,21 @@ export type PermissionResource =
   | 'QUESTIONS'
   | 'OPTIONS'
   | 'USER_CASE_PROGRESS'
-  | 'ROLES';
+  | 'ROLES'
+  | 'ASSETS'
+  | 'COMPANY_BRANDING'
+  | 'COURSE_REMINDERS'
+  | 'AUDIT_LOGS';
 export type LoginMethod = 'PASSWORD' | 'PASSKEY';
+export type AuditAction =
+  | 'CREATE'
+  | 'UPDATE'
+  | 'DELETE'
+  | 'LOGIN'
+  | 'LOGIN_FAILED'
+  | 'SESSION_REVOKED'
+  | 'ACCESS_DENIED'
+  | 'PRUNE';
 
 export interface Company {
   uuid: string;
@@ -48,7 +63,7 @@ export interface User {
   status: UserStatus;
   totp_enabled: boolean;
   email_verified_at: string | null;
-  created: string;
+  created_at: string;
   company?: Company;
 }
 
@@ -61,6 +76,8 @@ export interface CurrentUser extends User {
   company_admin?: boolean;
   general_admin?: boolean;
   permissions: RolePermissionDto[] | null;
+  /** Null when the company has no branding. */
+  branding: CurrentUserBranding | null;
 }
 
 export interface Module {
@@ -70,6 +87,9 @@ export interface Module {
   description: string | null;
   estimated_study_time: number | null;
   certificate_enabled: boolean;
+  /** Null when certificates don't expire. */
+  certificate_validity_months: number | null;
+  status: ContentStatus;
   department?: CompanyDepartment;
 }
 
@@ -83,6 +103,7 @@ export interface Case {
   sort_index: number;
   type: CaseType;
   start_question_uuid: string | null;
+  status: ContentStatus;
   module?: Module;
   start_question?: Question;
 }
@@ -93,19 +114,23 @@ export interface Question {
   description: string | null;
   type: QuestionType;
   option_sort_type: OptionSortType;
+  image_uuid: string | null;
+  image?: Asset;
   case?: Case;
 }
 
 export interface Asset {
   uuid: string;
+  company_uuid: string | null;
   collection: string | null;
   filename: string | null;
   mimetype: string | null;
   model: string | null;
   model_id: string | null;
-  path: string | null;
   size: number | null;
-  created: string;
+  /** Public link to the file. Absent for assets the system generates, like certificates. */
+  url?: string;
+  created_at: string;
 }
 
 export interface Option {
@@ -135,6 +160,7 @@ export interface Theory {
   description: string | null;
   estimated_study_time: number | null;
   sort_index: number;
+  status: ContentStatus;
 }
 
 export interface UserCaseProgress {
@@ -172,7 +198,7 @@ export interface Role {
 
 export interface Session {
   uuid: string;
-  created: string;
+  created_at: string;
   expires_at: string;
   ip_address: string | null;
   user_agent: string | null;
@@ -184,7 +210,7 @@ export interface Passkey {
   uuid: string;
   user_uuid: string;
   name: string;
-  created: string;
+  created_at: string;
   last_used: string | null;
 }
 
@@ -195,6 +221,10 @@ export interface ModuleCertificate {
   asset_uuid: string | null;
   issued_at: string;
   sent_at: string | null;
+  /** Null when the certificate doesn't expire. */
+  expires_at: string | null;
+  /** When a new certificate replaced this expired one. */
+  renewed_at: string | null;
   module?: Module;
 }
 
@@ -213,6 +243,7 @@ export interface QuestionWithOptions {
   case_uuid: string;
   description: string | null;
   type: QuestionType;
+  image?: Asset;
   options: OptionResponse[] | null;
 }
 
@@ -220,7 +251,7 @@ export interface SubmitQuestionResponse {
   progress: UserCaseProgress;
   /** Only set when the answer ended the case. */
   correct?: boolean;
-  /** Only set when the answer was wrong. */
+  /** Feedback on the answer, right or wrong. Absent when the chosen option has none. */
   explanation?: string;
   next_question?: QuestionWithOptions;
 }
@@ -228,9 +259,51 @@ export interface SubmitQuestionResponse {
 export interface LoginResponse {
   two_factor_required: boolean;
   challenge_token?: string;
-  token?: string;
+  /** When the session cookie expires. */
   expires_at?: string;
   user?: CurrentUser;
+}
+
+export interface CompanyBranding {
+  uuid: string;
+  company_uuid: string;
+  primary_color: string;
+  secondary_color: string;
+  logo_asset_uuid: string | null;
+  logo_asset?: Asset;
+}
+
+export interface CurrentUserBranding extends CompanyBranding {
+  logo_url: string | null;
+}
+
+export interface CourseReminderSetting {
+  uuid: string;
+  company_uuid: string;
+  enabled: boolean;
+  send_hour: number;
+  inactivity_days: number;
+  interval_days: number;
+  max_reminders: number;
+}
+
+export interface AuditLog {
+  uuid: string;
+  created_at: string;
+  action: AuditAction;
+  actor_uuid: string | null;
+  actor_email: string | null;
+  company_uuid: string | null;
+  /** The table that was changed, like `users`. */
+  resource: string | null;
+  resource_id: string | null;
+  /** Usually `{column: {old, new}}`; events that don't change a row hold their details here. */
+  changes: Record<string, unknown> | null;
+  service: string | null;
+  operation: string | null;
+  request_uuid: string | null;
+  ip_address: string | null;
+  user_agent: string | null;
 }
 
 export interface TotpSetup {

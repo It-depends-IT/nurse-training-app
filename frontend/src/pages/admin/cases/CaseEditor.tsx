@@ -15,7 +15,8 @@ import CaseFlowGraph from '@/pages/admin/cases/CaseFlowGraph.tsx';
 import { buildCaseQuestions, FIXED_STEPS } from '@/pages/admin/cases/caseGraph.ts';
 import QuestionEditor from '@/pages/admin/cases/QuestionEditor.tsx';
 import { CaseTextEditor, TermsEditor } from '@/pages/admin/cases/StepEditors.tsx';
-import { useCmsItem, useCmsList } from '@/pages/admin/useCms.ts';
+import { ContentStatusBadge } from '@/pages/admin/ContentStatus.tsx';
+import { useCmsItem, useCmsList, useCmsMutations } from '@/pages/admin/useCms.ts';
 import { useCurrentUser } from '@/providers/AuthProvider.tsx';
 import { useHeaderTitle } from '@/stores/headerTitle.ts';
 
@@ -36,6 +37,8 @@ export default function CaseEditor() {
 
   useHeaderTitle(module.data?.title ? `Module - ${module.data.title}` : null);
 
+  const { update } = useCmsMutations(casesApi, { saved: 'Status van de casus gewijzigd.' });
+
   const addQuestion = useMutation({
     mutationFn: async () => {
       const created = await questionsApi.create({
@@ -43,6 +46,7 @@ export default function CaseEditor() {
         description: null,
         type: 'MULTIPLE_CHOICE',
         option_sort_type: 'INDEX',
+        image_uuid: null,
       });
       // The first question of a case is where it starts
       if (item.data && !item.data.start_question_uuid) {
@@ -72,16 +76,40 @@ export default function CaseEditor() {
           return (
             <>
               <PageHeader
-                title={data.name ?? 'Naamloze casus'}
+                title={
+                  <span className='flex flex-wrap items-center gap-3'>
+                    {data.name ?? 'Naamloze casus'}
+                    <ContentStatusBadge status={data.status} />
+                  </span>
+                }
                 description={`${CASE_TYPE_LABELS[data.type]} · ${caseQuestions.length} ${caseQuestions.length === 1 ? 'vraag' : 'vragen'}`}
                 actions={
-                  <Button
-                    component={Link}
-                    to={`/admin/modules/${moduleId}${data.type === 'TEST' ? '?tab=tests' : ''}`}
-                    variant='secondary'
-                  >
-                    Ga terug
-                  </Button>
+                  <>
+                    <Button
+                      component={Link}
+                      to={`/admin/modules/${moduleId}${data.type === 'TEST' ? '?tab=tests' : ''}`}
+                      variant='secondary'
+                    >
+                      Ga terug
+                    </Button>
+                    {can(user, 'CASES', 'WRITE') && (
+                      <Button
+                        variant={data.status === 'PUBLISHED' ? 'secondary' : 'primary'}
+                        loading={update.isPending}
+                        onClick={() =>
+                          update.mutate({
+                            id: data.uuid,
+                            body: {
+                              ...caseToInput(data),
+                              status: data.status === 'PUBLISHED' ? 'CONCEPT' : 'PUBLISHED',
+                            },
+                          })
+                        }
+                      >
+                        {data.status === 'PUBLISHED' ? 'Terug naar concept' : 'Publiceren'}
+                      </Button>
+                    )}
+                  </>
                 }
               />
 
@@ -148,6 +176,7 @@ export default function CaseEditor() {
                     item={data}
                     current={currentQuestion}
                     questions={caseQuestions}
+                    companyId={module.data?.department?.company_uuid ?? user.company_uuid}
                     readOnly={!can(user, 'QUESTIONS', 'WRITE')}
                     onDeleted={() => setStep(Math.max(0, current - 1))}
                   />

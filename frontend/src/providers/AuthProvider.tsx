@@ -6,7 +6,6 @@ import { getMe, logout as logoutRequest } from '@/api/auth/auth.ts';
 import { getHttpStatus, SESSION_EXPIRED_EVENT } from '@/api/axios.ts';
 import ErrorState from '@/elements/feedback/ErrorState.tsx';
 import Spinner from '@/elements/feedback/Spinner.tsx';
-import { clearSessionToken, getSessionToken, setSessionToken } from '@/lib/auth/session.ts';
 import { notify } from '@/lib/notify.ts';
 import { AuthContext, type AuthContextValue } from '@/providers/contexts/authContext.ts';
 
@@ -15,22 +14,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
 
   const [user, setUser] = useState<CurrentUser | null>(null);
-  const [loading, setLoading] = useState(() => getSessionToken() !== null);
+  const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<unknown>(null);
 
   const clearSession = useCallback(() => {
-    clearSessionToken();
     queryClient.clear();
     setUser(null);
   }, [queryClient]);
 
+  // The session cookie is HttpOnly, so asking the backend is the only way to know whether someone is logged in
   const loadUser = useCallback(async () => {
-    if (!getSessionToken()) {
-      setUser(null);
-      setLoading(false);
-      return;
-    }
-
     try {
       setUser(await getMe());
       setLoadError(null);
@@ -51,6 +44,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const onExpired = () => {
+      if (!user) return;
+
       clearSession();
       notify.error('Je sessie is verlopen. Log opnieuw in.');
       navigate('/login');
@@ -58,13 +53,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     window.addEventListener(SESSION_EXPIRED_EVENT, onExpired);
     return () => window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired);
-  }, [clearSession, navigate]);
+  }, [user, clearSession, navigate]);
 
   const completeLogin = useCallback(
     async (response: LoginResponse) => {
-      if (!response.token) throw new Error('Inloggen is niet afgerond.');
-
-      setSessionToken(response.token, response.expires_at);
       queryClient.clear();
       setUser(response.user ?? (await getMe()));
     },
@@ -74,8 +66,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(async () => {
     try {
       await logoutRequest();
-    } catch {
-      // the token is dropped locally either way
+    } catch (error) {
+      // Only the backend can delete the session cookie: without its answer the user is still logged in
+      if (getHttpStatus(error) !== 401) {
+        notify.apiError(error);
+        return;
+      }
     }
 
     clearSession();

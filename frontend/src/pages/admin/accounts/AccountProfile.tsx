@@ -130,7 +130,7 @@ export default function AccountProfile() {
                 <dt className='font-semibold'>Tweestapsverificatie</dt>
                 <dd>{data.totp_enabled ? 'Aan' : 'Uit'}</dd>
                 <dt className='font-semibold'>Aangemaakt</dt>
-                <dd>{formatDate(data.created)}</dd>
+                <dd>{formatDate(data.created_at)}</dd>
               </dl>
 
               <div className='mb-10 grid gap-6 lg:grid-cols-2'>

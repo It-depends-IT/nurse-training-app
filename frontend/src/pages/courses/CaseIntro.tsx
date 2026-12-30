@@ -2,7 +2,7 @@ import { useDisclosure } from '@mantine/hooks';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router';
 import type { CaseWithProgress } from '@/lib/types/api.ts';
-import { getCase, getModule, startCase } from '@/api/courses/courses.ts';
+import { getCase, getModule, resetCase, startCase } from '@/api/courses/courses.ts';
 import Button from '@/elements/buttons/Button.tsx';
 import Card from '@/elements/cards/Card.tsx';
 import { ProgressStatus } from '@/elements/data/StatusLabel.tsx';
@@ -10,6 +10,7 @@ import QueryBoundary from '@/elements/feedback/QueryBoundary.tsx';
 import PageContainer from '@/elements/layout/PageContainer.tsx';
 import PageHeader from '@/elements/layout/PageHeader.tsx';
 import RichText from '@/elements/richText/RichText.tsx';
+import { confirm } from '@/lib/confirm.ts';
 import {
   canStart,
   CASE_STATUS_LABELS,
@@ -21,6 +22,7 @@ import {
 import { notify } from '@/lib/notify.ts';
 import { queryKeys } from '@/lib/queryKeys.ts';
 import TermsModal from '@/pages/courses/components/TermsModal.tsx';
+import { RESET_CONFIRMATION } from '@/pages/courses/resetConfirmation.ts';
 import { useHeaderTitle } from '@/stores/headerTitle.ts';
 
 export default function CaseIntro() {
@@ -35,7 +37,7 @@ export default function CaseIntro() {
   useHeaderTitle(module.data?.title ? `Module - ${module.data.title}` : null);
 
   const start = useMutation({
-    mutationFn: () => startCase(moduleId, caseId),
+    mutationFn: ({ reset }: { reset: boolean }) => (reset ? resetCase : startCase)(moduleId, caseId),
     onSuccess: async (progress) => {
       // A question cached from an earlier attempt is no longer the current one
       queryClient.removeQueries({ queryKey: queryKeys.courses.currentQuestion(moduleId, caseId) });
@@ -104,13 +106,41 @@ export default function CaseIntro() {
                   Terug naar overzicht
                 </Button>
                 {inProgress && (
+                  <Button
+                    variant='secondary'
+                    size='lg'
+                    loading={start.isPending}
+                    onClick={async () => {
+                      const confirmed = await confirm({
+                        title: 'Opnieuw beginnen',
+                        message: 'Je begint weer bij de eerste vraag. Je voortgang in deze casus gaat verloren.',
+                        confirmLabel: 'Opnieuw beginnen',
+                      });
+                      if (confirmed) start.mutate({ reset: true });
+                    }}
+                  >
+                    Opnieuw beginnen
+                  </Button>
+                )}
+                {inProgress && (
                   <Button component={Link} to={`/modules/${moduleId}/cases/${caseId}/play`} size='lg'>
                     Hervatten
                   </Button>
                 )}
                 {canStart(data.progress) && (
-                  <Button size='lg' loading={start.isPending} onClick={() => start.mutate()}>
+                  <Button size='lg' loading={start.isPending} onClick={() => start.mutate({ reset: false })}>
                     {status === 'NOT_STARTED' ? 'Start casus' : 'Opnieuw proberen'}
+                  </Button>
+                )}
+                {status === 'COMPLETED' && (
+                  <Button
+                    size='lg'
+                    loading={start.isPending}
+                    onClick={async () => {
+                      if (await confirm(RESET_CONFIRMATION)) start.mutate({ reset: true });
+                    }}
+                  >
+                    Opnieuw oefenen
                   </Button>
                 )}
               </div>

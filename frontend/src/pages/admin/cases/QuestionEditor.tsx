@@ -2,11 +2,12 @@ import { Alert, Select, SegmentedControl, Switch, Textarea, TextInput } from '@m
 import { IconArrowDown, IconArrowUp, IconX } from '@tabler/icons-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import type { Case, Option, OptionSortType, QuestionType } from '@/lib/types/api.ts';
+import type { Asset, Case, Option, OptionSortType, QuestionType } from '@/lib/types/api.ts';
 import { caseToInput, casesApi, optionsApi, optionToInput, questionsApi } from '@/api/cms/resources.ts';
 import Button from '@/elements/buttons/Button.tsx';
 import Card from '@/elements/cards/Card.tsx';
 import Badge from '@/elements/data/Badge.tsx';
+import ImageField, { type ImageValue } from '@/elements/input/ImageField.tsx';
 import RichTextEditor from '@/elements/richText/RichTextEditor.tsx';
 import { confirm } from '@/lib/confirm.ts';
 import { QUESTION_TYPE_LABELS } from '@/lib/format/labels.ts';
@@ -19,15 +20,21 @@ import { useCmsMutations } from '@/pages/admin/useCms.ts';
 const END = 'end';
 const NEW = 'new';
 
+function toImage(uuid: string | null, asset: Asset | undefined): ImageValue | null {
+  return uuid ? { uuid, url: asset?.url } : null;
+}
+
 interface QuestionEditorProps {
   item: Case;
   current: CaseQuestion;
   questions: CaseQuestion[];
+  /** Uploaded images belong to this company. */
+  companyId: string;
   readOnly: boolean;
   onDeleted: () => void;
 }
 
-export default function QuestionEditor({ item, current, questions, readOnly, onDeleted }: QuestionEditorProps) {
+export default function QuestionEditor({ item, current, questions, companyId, readOnly, onDeleted }: QuestionEditorProps) {
   const { question, options } = current;
   const isStart = item.start_question_uuid === question.uuid;
 
@@ -39,11 +46,14 @@ export default function QuestionEditor({ item, current, questions, readOnly, onD
     description: question.description ?? '',
     type: question.type,
     option_sort_type: question.option_sort_type,
+    image: toImage(question.image_uuid, question.image),
   });
+  const multiple = values.type === 'MULTIPLE_ANSWER';
   const dirty =
     (emptyToNull(values.description) ?? '') !== (question.description ?? '') ||
     values.type !== question.type ||
-    values.option_sort_type !== question.option_sort_type;
+    values.option_sort_type !== question.option_sort_type ||
+    (values.image?.uuid ?? null) !== question.image_uuid;
 
   const save = () =>
     questionMutations.update.mutate({
@@ -53,6 +63,7 @@ export default function QuestionEditor({ item, current, questions, readOnly, onD
         description: emptyToNull(values.description),
         type: values.type,
         option_sort_type: values.option_sort_type,
+        image_uuid: values.image?.uuid ?? null,
       },
     });
 
@@ -132,12 +143,21 @@ export default function QuestionEditor({ item, current, questions, readOnly, onD
           />
         </div>
 
+        <ImageField
+          label='Afbeelding bij de vraag'
+          value={values.image}
+          onChange={(image) => setValues((state) => ({ ...state, image }))}
+          companyId={companyId}
+          collection='questions'
+          readOnly={readOnly}
+        />
+
         <div className='flex flex-wrap gap-6'>
           <Select
             label='Soort vraag'
             readOnly={readOnly}
             allowDeselect={false}
-            data={(['MULTIPLE_CHOICE', 'TRUE_FALSE'] as QuestionType[]).map((type) => ({
+            data={(Object.keys(QUESTION_TYPE_LABELS) as QuestionType[]).map((type) => ({
               value: type,
               label: QUESTION_TYPE_LABELS[type],
             }))}
@@ -174,8 +194,9 @@ export default function QuestionEditor({ item, current, questions, readOnly, onD
               Antwoorden
             </h2>
             <p className='text-sm text-ink-secondary'>
-              Een fout antwoord beëindigt de casus en toont de uitleg. Een goed antwoord gaat verder naar de gekozen vraag of
-              rondt de casus af.
+              {multiple
+                ? 'De deelnemer moet precies alle goede antwoorden kiezen; anders eindigt de casus. Het eerste goede antwoord bepaalt hoe het verdergaat.'
+                : 'Een fout antwoord beëindigt de casus en toont de uitleg. Een goed antwoord gaat verder naar de gekozen vraag of rondt de casus af.'}
             </p>
           </div>
           {!readOnly && (
@@ -199,6 +220,9 @@ export default function QuestionEditor({ item, current, questions, readOnly, onD
             previous={options[index - 1]}
             next={options[index + 1]}
             caseId={item.uuid}
+            companyId={companyId}
+            withImage={values.type === 'IMAGE'}
+            deciding={!multiple || option === options.find((other) => other.is_correct)}
             questions={questions.filter((other) => other.question.uuid !== question.uuid)}
             readOnly={readOnly}
           />
@@ -213,11 +237,25 @@ interface OptionCardProps {
   previous?: Option;
   next?: Option;
   caseId: string;
+  companyId: string;
+  withImage: boolean;
+  /** Whether the target of this option is used; only that of the first correct one is when there are several. */
+  deciding: boolean;
   questions: CaseQuestion[];
   readOnly: boolean;
 }
 
-function OptionCard({ option, previous, next, caseId, questions, readOnly }: OptionCardProps) {
+function OptionCard({
+  option,
+  previous,
+  next,
+  caseId,
+  companyId,
+  withImage,
+  deciding,
+  questions,
+  readOnly,
+}: OptionCardProps) {
   const queryClient = useQueryClient();
   const { remove } = useCmsMutations(optionsApi);
   const [saving, setSaving] = useState(false);
@@ -227,11 +265,13 @@ function OptionCard({ option, previous, next, caseId, questions, readOnly }: Opt
     explanation: option.explanation ?? '',
     is_correct: option.is_correct,
     target: initialTarget,
+    image: toImage(option.image_uuid, option.image),
   });
   const dirty =
     values.text !== (option.text ?? '') ||
     values.explanation !== (option.explanation ?? '') ||
     values.is_correct !== option.is_correct ||
+    (values.image?.uuid ?? null) !== option.image_uuid ||
     (values.is_correct && values.target !== initialTarget);
 
   const save = async () => {
@@ -245,6 +285,7 @@ function OptionCard({ option, previous, next, caseId, questions, readOnly }: Opt
           description: null,
           type: 'MULTIPLE_CHOICE',
           option_sort_type: 'INDEX',
+          image_uuid: null,
         });
         target = created.uuid;
         setValues((state) => ({ ...state, target: created.uuid }));
@@ -255,6 +296,7 @@ function OptionCard({ option, previous, next, caseId, questions, readOnly }: Opt
         text: values.text.trim() || null,
         explanation: values.explanation.trim() || null,
         is_correct: values.is_correct,
+        image_uuid: values.image?.uuid ?? null,
         ends_case: values.is_correct && target === END,
         next_question_uuid: values.is_correct && target !== END ? target : null,
       });
@@ -324,9 +366,19 @@ function OptionCard({ option, previous, next, caseId, questions, readOnly }: Opt
         value={values.text}
         onChange={(event) => setValues({ ...values, text: event.currentTarget.value })}
       />
+      {(withImage || values.image) && (
+        <ImageField
+          label='Afbeelding bij het antwoord'
+          value={values.image}
+          onChange={(image) => setValues((state) => ({ ...state, image }))}
+          companyId={companyId}
+          collection='options'
+          readOnly={readOnly}
+        />
+      )}
       <Textarea
         label='Uitleg'
-        description={values.is_correct ? 'Wordt niet getoond bij een goed antwoord.' : 'Getoond wanneer de deelnemer dit kiest.'}
+        description='Getoond nadat de deelnemer dit antwoord heeft gekozen: waarom het goed of fout is.'
         autosize
         minRows={2}
         readOnly={readOnly}
@@ -337,6 +389,7 @@ function OptionCard({ option, previous, next, caseId, questions, readOnly }: Opt
       {values.is_correct ? (
         <Select
           label='Gaat verder naar'
+          description={deciding ? undefined : 'Telt alleen als dit het eerste goede antwoord is.'}
           readOnly={readOnly}
           allowDeselect={false}
           data={[

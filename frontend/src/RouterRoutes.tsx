@@ -2,7 +2,7 @@ import { lazy, Suspense } from 'react';
 import { Route, Routes } from 'react-router';
 import Spinner from '@/elements/feedback/Spinner.tsx';
 import AppShell from '@/elements/layout/AppShell.tsx';
-import { canAdministrate } from '@/lib/auth/permissions.ts';
+import { can, canAdministrate } from '@/lib/auth/permissions.ts';
 import { AuthProvider, useAuth } from '@/providers/AuthProvider.tsx';
 import AdminGuard from '@/routers/guards/AdminGuard.tsx';
 import AuthenticatedGuard from '@/routers/guards/AuthenticatedGuard.tsx';
@@ -34,6 +34,8 @@ function TraineeShell() {
 }
 
 function AdminShell() {
+  const { user } = useAuth();
+
   return (
     <AppShell
       title='Kraamafdeling Oefenen'
@@ -44,6 +46,7 @@ function AdminShell() {
         { to: '/admin/modules', label: 'Modules' },
         { to: '/admin/accounts', label: 'Accounts' },
         { to: '/admin/organisation', label: 'Organisatie' },
+        ...(can(user, 'AUDIT_LOGS') ? [{ to: '/admin/audit-logs', label: 'Logboek' }] : []),
         { to: '/', label: 'Oefenen', end: true },
       ]}
     />

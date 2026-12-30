@@ -3,6 +3,7 @@ import { useForm } from '@mantine/form';
 import type { Module } from '@/lib/types/api.ts';
 import { departmentsApi, modulesApi, type ModuleInput } from '@/api/cms/resources.ts';
 import Button from '@/elements/buttons/Button.tsx';
+import { ContentStatusField, initialStatus } from '@/pages/admin/ContentStatus.tsx';
 import { useCmsList, useCmsMutations } from '@/pages/admin/useCms.ts';
 
 interface ModuleFormModalProps {
@@ -33,6 +34,8 @@ function ModuleForm({ module, onClose, onSaved }: Omit<ModuleFormModalProps, 'op
       description: module?.description ?? '',
       estimated_study_time: module?.estimated_study_time ?? ('' as number | ''),
       certificate_enabled: module?.certificate_enabled ?? false,
+      certificate_validity_months: module?.certificate_validity_months ?? ('' as number | ''),
+      status: initialStatus(module?.status),
       issue_existing_certificates: false,
     },
     validate: {
@@ -48,6 +51,9 @@ function ModuleForm({ module, onClose, onSaved }: Omit<ModuleFormModalProps, 'op
       description: values.description.trim() || null,
       estimated_study_time: values.estimated_study_time === '' ? null : values.estimated_study_time,
       certificate_enabled: values.certificate_enabled,
+      certificate_validity_months:
+        values.certificate_validity_months === '' ? null : values.certificate_validity_months,
+      status: values.status,
       ...(module && values.certificate_enabled && !module.certificate_enabled
         ? { issue_existing_certificates: values.issue_existing_certificates }
         : {}),
@@ -85,12 +91,23 @@ function ModuleForm({ module, onClose, onSaved }: Omit<ModuleFormModalProps, 'op
           label='Certificaat uitreiken na het afronden van alle casussen'
           {...form.getInputProps('certificate_enabled', { type: 'checkbox' })}
         />
+        {form.values.certificate_enabled && (
+          <NumberInput
+            label='Geldigheid van het certificaat'
+            description='In maanden. Daarna moet de deelnemer de casussen opnieuw doen. Laat leeg als het niet verloopt. Geldt voor nieuwe certificaten.'
+            min={1}
+            max={1200}
+            allowDecimal={false}
+            {...form.getInputProps('certificate_validity_months')}
+          />
+        )}
         {module && !module.certificate_enabled && form.values.certificate_enabled && (
           <Checkbox
             label='Ook certificaten uitreiken aan wie alle casussen al heeft afgerond'
             {...form.getInputProps('issue_existing_certificates', { type: 'checkbox' })}
           />
         )}
+        <ContentStatusField value={form.values.status} onChange={(status) => form.setFieldValue('status', status)} />
         <div className='flex justify-end gap-3'>
           <Button variant='secondary' onClick={onClose}>
             Annuleren

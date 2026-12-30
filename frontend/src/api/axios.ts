@@ -1,23 +1,14 @@
 import axios, { type AxiosInstance } from 'axios';
 import type { ProblemDetails } from '@/lib/types/api.ts';
-import { getSessionToken } from '@/lib/auth/session.ts';
 import { translateErrorMessage } from '@/lib/format/errorMessages.ts';
 
 export const SESSION_EXPIRED_EVENT = 'nta:session-expired';
 
+// Requests are authenticated by the HttpOnly session cookie, which the browser sends along by itself
 export const axiosInstance: AxiosInstance = axios.create({
   headers: {
     'Content-Type': 'application/json',
   },
-});
-
-axiosInstance.interceptors.request.use((config) => {
-  const token = getSessionToken();
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
-  }
-
-  return config;
 });
 
 axiosInstance.interceptors.response.use(
@@ -33,10 +24,10 @@ axiosInstance.interceptors.response.use(
       }
     }
 
-    // A 401 outside of the login flow means the token was revoked or expired
+    // These endpoints also answer 401 to a wrong password or code; anywhere else it means the session has ended
     const url: string = error.config?.url ?? '';
-    const isLoginFlow = /^\/api\/auth\/(login|passkey|register|password|email)/.test(url);
-    if (error.response?.status === 401 && getSessionToken() && !isLoginFlow) {
+    const checksCredentials = /^\/api\/auth\/(login|passkey|register|password|email|2fa)/.test(url);
+    if (error.response?.status === 401 && !checksCredentials) {
       window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
     }
 
