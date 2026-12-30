@@ -15,3 +15,4 @@
 - [ADR-013: Session cookie instead of a bearer token](./ADR/ADR-013.md)
 - [ADR-014: Audit logs written by database triggers](./ADR/ADR-014.md)
 - [ADR-015: Self-hosted HashiCorp Vault for secrets](./ADR/ADR-015.md)
+- [ADR-016: Response time criteria](./ADR/ADR-016.md)
