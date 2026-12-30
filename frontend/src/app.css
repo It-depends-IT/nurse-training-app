@@ -1,0 +1,129 @@
+@layer theme, base, mantine, components, utilities;
+
+@import 'tailwindcss';
+
+/*
+ * Design tokens from the "Onboarding new nurses" Figma file (section "Versie 3").
+ * Mantine's theme (lib/theme.ts) maps onto the same values.
+ */
+:root {
+  --color-surface-page: #fff9f5;
+  --color-surface-card: #ffffff;
+  --color-brand-hero: #ffe3c7;
+  --color-brand-primary: #b54708;
+  --color-brand-primary-hover: #973a05;
+
+  --color-text-primary: #2b2118;
+  --color-text-secondary: #685a50;
+  --color-text-muted: #888787;
+  --color-text-inverse: #ffffff;
+
+  --color-border-subtle: #e8dace;
+  --color-border-default: #d9c8b9;
+  --color-border-strong: #92745f;
+
+  --color-status-success: #326330;
+  --color-status-success-icon: #31862f;
+  --color-status-warning: #d97706;
+  --color-status-warning-text: #a95a08;
+  --color-status-warning-soft: #fff3df;
+  --color-status-neutral: #8d8c8c;
+  --color-status-danger: #d34d4d;
+  --color-status-info: #356ac3;
+
+  --radius-s: 8px;
+  --radius-m: 12px;
+  --radius-l: 16px;
+  --radius-xl: 20px;
+
+  --shadow-card: 0px 8px 24px 0px rgba(23, 50, 77, 0.1);
+
+  /* "Leesinstellingen": scaled by the reading settings store */
+  --reading-scale: 1;
+  --reading-line-height: 1.5;
+}
+
+@theme {
+  --font-sans: 'Inter Variable', 'Inter', system-ui, sans-serif;
+
+  --color-page: var(--color-surface-page);
+  --color-card: var(--color-surface-card);
+  --color-hero: var(--color-brand-hero);
+  --color-brand: var(--color-brand-primary);
+  --color-ink: var(--color-text-primary);
+  --color-ink-secondary: var(--color-text-secondary);
+  --color-ink-muted: var(--color-text-muted);
+  --color-line: var(--color-border-default);
+  --color-line-subtle: var(--color-border-subtle);
+  --color-line-strong: var(--color-border-strong);
+  --color-success: var(--color-status-success);
+  --color-warning: var(--color-status-warning);
+  --color-warning-text: var(--color-status-warning-text);
+  --color-warning-soft: var(--color-status-warning-soft);
+  --color-neutral-status: var(--color-status-neutral);
+  --color-danger: var(--color-status-danger);
+  --color-info: var(--color-status-info);
+}
+
+html {
+  font-size: calc(100% * var(--reading-scale));
+}
+
+body {
+  background: var(--color-surface-page);
+  color: var(--color-text-primary);
+}
+
+/* Text written in the rich text editor, rendered for readers */
+.rich-text {
+  line-height: calc(var(--reading-line-height) * 1em);
+  overflow-wrap: anywhere;
+}
+
+.rich-text > * + * {
+  margin-top: 0.75em;
+}
+
+.rich-text h1,
+.rich-text h2,
+.rich-text h3 {
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.rich-text h1 {
+  font-size: 1.5rem;
+}
+
+.rich-text h2 {
+  font-size: 1.25rem;
+}
+
+.rich-text h3 {
+  font-size: 1.125rem;
+}
+
+.rich-text ul {
+  list-style: disc;
+  padding-left: 1.5em;
+}
+
+.rich-text ol {
+  list-style: decimal;
+  padding-left: 1.5em;
+}
+
+.rich-text a {
+  color: var(--color-brand-primary);
+  text-decoration: underline;
+}
+
+.rich-text blockquote {
+  border-left: 3px solid var(--color-border-default);
+  padding-left: 1em;
+  color: var(--color-text-secondary);
+}
+
+.rich-text--plain {
+  white-space: pre-wrap;
+}

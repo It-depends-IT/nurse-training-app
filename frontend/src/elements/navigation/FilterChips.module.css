@@ -1,0 +1,22 @@
+.chip {
+  height: 36px;
+  padding-inline: 20px;
+  border-radius: var(--radius-m);
+  border: 1.5px solid var(--color-border-strong);
+  background: var(--color-surface-card);
+  color: var(--color-brand-primary);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  white-space: nowrap;
+
+  &[aria-checked='true'] {
+    background: var(--color-brand-primary);
+    border-color: var(--color-brand-primary);
+    color: var(--color-text-inverse);
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--color-text-primary);
+    outline-offset: 2px;
+  }
+}
