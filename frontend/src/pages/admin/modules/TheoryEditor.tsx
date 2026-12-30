@@ -1,6 +1,6 @@
 import { NumberInput, TextInput } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { type EditableContentStatus, modulesApi, theoriesApi, type TheoryInput } from '@/api/cms/resources.ts';
 import Button from '@/elements/buttons/Button.tsx';
@@ -40,31 +40,30 @@ export default function TheoryEditor() {
     status: 'CONCEPT' as EditableContentStatus,
   });
   const [loaded, setLoaded] = useState(isNew);
+  const [positioned, setPositioned] = useState(!isNew);
 
   useHeaderTitle(module.data?.title ? `Module - ${module.data.title}` : null);
 
-  useEffect(() => {
-    if (theory.data && !loaded) {
-      setValues({
-        name: theory.data.name ?? '',
-        description: theory.data.description ?? '',
-        estimated_study_time: theory.data.estimated_study_time ?? '',
-        sort_index: theory.data.sort_index,
-        status: initialStatus(theory.data.status),
-      });
-      setLoaded(true);
-    }
-  }, [theory.data, loaded]);
+  // Fill the form once, while rendering: a later refetch must not overwrite what the user typed
+  if (theory.data && !loaded) {
+    setLoaded(true);
+    setValues({
+      name: theory.data.name ?? '',
+      description: theory.data.description ?? '',
+      estimated_study_time: theory.data.estimated_study_time ?? '',
+      sort_index: theory.data.sort_index,
+      status: initialStatus(theory.data.status),
+    });
+  }
 
   // New theory goes to the end of the list
-  useEffect(() => {
-    if (isNew && theories.data) {
-      const last = theories.data
-        .filter((item) => item.module_uuid === moduleId)
-        .reduce((max, item) => Math.max(max, item.sort_index + 1), 0);
-      setValues((current) => ({ ...current, sort_index: last }));
-    }
-  }, [isNew, theories.data, moduleId]);
+  if (theories.data && !positioned) {
+    setPositioned(true);
+    const last = theories.data
+      .filter((item) => item.module_uuid === moduleId)
+      .reduce((max, item) => Math.max(max, item.sort_index + 1), 0);
+    setValues((current) => ({ ...current, sort_index: last }));
+  }
 
   const readOnly = !can(user, 'THEORIES', 'WRITE');
 

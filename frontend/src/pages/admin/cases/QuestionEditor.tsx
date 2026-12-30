@@ -349,7 +349,7 @@ function OptionCard({
               className='text-danger'
               loading={remove.isPending}
               onClick={async () => {
-                if (await confirm({ title: 'Antwoord verwijderen', message: 'Dit antwoord verwijderen?', danger: true })) {
+                if (await confirm({ title: 'Antwoord verwijderen', message: 'Dit antwoord verwijderen?', confirmLabel: 'Verwijderen', danger: true })) {
                   remove.mutate(option.uuid);
                 }
               }}

@@ -4,11 +4,11 @@ import { notify } from '@/lib/notify.ts';
 import { queryKeys } from '@/lib/queryKeys.ts';
 
 /** Lists a CMS resource. The CMS has no filters, so pages filter the (company-scoped) list themselves. */
-export function useCmsList<T>(resource: string, api: CrudApi<T, unknown>, enabled = true) {
+export function useCmsList<T>(resource: string, api: Pick<CrudApi<T, never>, 'list'>, enabled = true) {
   return useQuery({ queryKey: queryKeys.cms.list(resource), queryFn: api.list, enabled });
 }
 
-export function useCmsItem<T>(resource: string, api: CrudApi<T, unknown>, id: string) {
+export function useCmsItem<T>(resource: string, api: Pick<CrudApi<T, never>, 'get'>, id: string) {
   return useQuery({ queryKey: queryKeys.cms.item(resource, id), queryFn: () => api.get(id) });
 }
 

@@ -153,7 +153,7 @@ function TermRow({ term, readOnly }: { term: Term; readOnly: boolean }) {
             aria-label={`${term.term} verwijderen`}
             loading={remove.isPending}
             onClick={async () => {
-              if (await confirm({ title: 'Begrip verwijderen', message: `"${term.term}" verwijderen?`, danger: true })) {
+              if (await confirm({ title: 'Begrip verwijderen', message: `"${term.term}" verwijderen?`, confirmLabel: 'Verwijderen', danger: true })) {
                 remove.mutate(term.uuid);
               }
             }}

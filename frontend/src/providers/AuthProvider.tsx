@@ -23,20 +23,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [queryClient]);
 
   // The session cookie is HttpOnly, so asking the backend is the only way to know whether someone is logged in
-  const loadUser = useCallback(async () => {
-    try {
-      setUser(await getMe());
-      setLoadError(null);
-    } catch (error) {
-      if (getHttpStatus(error) === 401) {
-        clearSession();
-      } else {
-        setLoadError(error);
-      }
-    } finally {
-      setLoading(false);
-    }
-  }, [clearSession]);
+  const loadUser = useCallback(
+    () =>
+      getMe()
+        .then((currentUser) => {
+          setUser(currentUser);
+          setLoadError(null);
+        })
+        .catch((error: unknown) => {
+          if (getHttpStatus(error) === 401) clearSession();
+          else setLoadError(error);
+        })
+        .finally(() => setLoading(false)),
+    [clearSession],
+  );
 
   useEffect(() => {
     loadUser();
