@@ -4,6 +4,7 @@ import (
 	"backend/courses/repositories"
 	"backend/shared/models"
 	"backend/shared/models/enums"
+	"context"
 	"errors"
 	"time"
 
@@ -75,7 +76,7 @@ func (s *CaseService) GetCase(userId uuid.UUID, moduleId uuid.UUID, id uuid.UUID
 	return CaseWithProgress{Case: foundCase, Progress: progress}, nil
 }
 
-func (s *CaseService) StartCase(userId uuid.UUID, moduleId uuid.UUID, id uuid.UUID) (models.UserCaseProgress, error) {
+func (s *CaseService) StartCase(ctx context.Context, userId uuid.UUID, moduleId uuid.UUID, id uuid.UUID) (models.UserCaseProgress, error) {
 	foundCase, err := s.Repo.GetCase(userId, moduleId, id)
 	if err != nil {
 		return models.UserCaseProgress{}, err
@@ -85,7 +86,7 @@ func (s *CaseService) StartCase(userId uuid.UUID, moduleId uuid.UUID, id uuid.UU
 		return models.UserCaseProgress{}, ErrCaseHasNoQuestions
 	}
 
-	if err := s.ProgressRepo.StartUserCaseProgress(userId, id, *foundCase.StartQuestionUUID, time.Now()); err != nil {
+	if err := s.ProgressRepo.StartUserCaseProgress(ctx, userId, id, *foundCase.StartQuestionUUID, time.Now()); err != nil {
 		return models.UserCaseProgress{}, err
 	}
 
@@ -99,6 +100,23 @@ func (s *CaseService) StartCase(userId uuid.UUID, moduleId uuid.UUID, id uuid.UU
 	}
 
 	return progress, nil
+}
+
+func (s *CaseService) ResetCase(ctx context.Context, userId uuid.UUID, moduleId uuid.UUID, id uuid.UUID) (models.UserCaseProgress, error) {
+	foundCase, err := s.Repo.GetCase(userId, moduleId, id)
+	if err != nil {
+		return models.UserCaseProgress{}, err
+	}
+
+	if foundCase.StartQuestionUUID == nil {
+		return models.UserCaseProgress{}, ErrCaseHasNoQuestions
+	}
+
+	if err := s.ProgressRepo.ResetUserCaseProgress(ctx, userId, id, *foundCase.StartQuestionUUID, time.Now()); err != nil {
+		return models.UserCaseProgress{}, err
+	}
+
+	return s.ProgressRepo.GetUserCaseProgress(userId, id)
 }
 
 func (s *CaseService) getProgress(userId uuid.UUID, caseId uuid.UUID) (models.UserCaseProgress, error) {

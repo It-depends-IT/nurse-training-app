@@ -2,6 +2,7 @@ package repositories
 
 import (
 	"backend/shared/models"
+	"context"
 	"time"
 
 	"github.com/google/uuid"
@@ -24,14 +25,14 @@ func (repo *SessionRepository) GetSessions(userId uuid.UUID, now time.Time) ([]m
 	err := repo.DB.Where("user_uuid = ?", userId).
 		Where("revoked_at IS NULL").
 		Where("expires_at > ?", now).
-		Order("created DESC").
+		Order("created_at DESC").
 		Find(&sessions).Error
 
 	return sessions, err
 }
 
-func (repo *SessionRepository) RevokeSession(userId uuid.UUID, id uuid.UUID, now time.Time) error {
-	res := repo.DB.Model(&models.Token{}).
+func (repo *SessionRepository) RevokeSession(ctx context.Context, userId uuid.UUID, id uuid.UUID, now time.Time) error {
+	res := repo.DB.WithContext(ctx).Model(&models.Token{}).
 		Where("user_uuid = ?", userId).
 		Where("uuid = ?", id).
 		Where("revoked_at IS NULL").

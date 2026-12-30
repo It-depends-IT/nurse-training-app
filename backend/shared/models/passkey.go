@@ -11,7 +11,7 @@ type Passkey struct {
 	UserUUID     uuid.UUID  `gorm:"type:uuid;not null;index" json:"user_uuid"`
 	Name         string     `gorm:"type:varchar(255);not null" json:"name"`
 	CredentialID []byte     `gorm:"type:bytea;not null;uniqueIndex" json:"-"`
-	Created      time.Time  `gorm:"type:timestamp;not null;default:now()" json:"created"`
+	CreatedAt    time.Time  `gorm:"type:timestamp;not null;default:now()" json:"created_at"`
 	LastUsed     *time.Time `gorm:"type:timestamp" json:"last_used"`
 
 	Credential []byte `gorm:"type:jsonb;not null" json:"-"`

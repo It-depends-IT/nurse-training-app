@@ -21,12 +21,14 @@ func AuthRoutes(
 	verifier *turnstile.Verifier,
 	publisher services.EmailVerificationPublisher,
 	allowedOrigins []string,
+	brandings *services.BrandingService,
 	logger *slog.Logger,
 ) {
 	userRepo := repositories.NewUserRepository(db)
 	passkeyRepo := repositories.NewPasskeyRepository(db)
+	auditLogRepo := repositories.NewAuditLogRepository(db)
 	emailVerificationService := newEmailVerificationService(db, publisher, allowedOrigins, logger)
-	authService := services.NewAuthService(userRepo, passkeyRepo, tokens, emailVerificationService)
+	authService := services.NewAuthService(userRepo, brandings, passkeyRepo, auditLogRepo, tokens, emailVerificationService)
 	authController := controllers.NewAuthController(authService)
 
 	public := huma.NewGroup(api)
@@ -61,8 +63,9 @@ func AuthRoutes(
 		Method:      http.MethodPost,
 		Path:        "/login",
 		Summary:     "Log in",
-		Description: "When the user has 2FA enabled, responds with two_factor_required and a challenge_token " +
-			"instead of a token; exchange it for a token at /login/2fa. Responds 403 when the user is inactive " +
+		Description: "Sets the HttpOnly session cookie that authenticates every other request. " +
+			"When the user has 2FA enabled, responds with two_factor_required and a challenge_token " +
+			"instead, and sets no cookie; exchange it for the cookie at /login/2fa. Responds 403 when the user is inactive " +
 			"or hasn't verified their email address yet.",
 		Errors: []int{http.StatusUnauthorized, http.StatusForbidden},
 	}, authController.Login)
@@ -72,7 +75,7 @@ func AuthRoutes(
 		Method:      http.MethodPost,
 		Path:        "/login/2fa",
 		Summary:     "Complete a 2FA login",
-		Description: "Exchanges the challenge_token from /login and a TOTP code for a token. " +
+		Description: "Exchanges the challenge_token from /login and a TOTP code for the session cookie. " +
 			"The challenge token expires after 5 minutes.",
 		Errors: []int{http.StatusUnauthorized, http.StatusForbidden},
 	}, authController.LoginTwoFactor)
@@ -82,7 +85,7 @@ func AuthRoutes(
 		Method:        http.MethodPost,
 		Path:          "/logout",
 		Summary:       "Log out",
-		Description:   "Revokes the token, so it is rejected before it expires.",
+		Description:   "Revokes the session, so its cookie is rejected before it expires, and deletes the cookie.",
 		DefaultStatus: http.StatusNoContent,
 	}, authController.Logout)
 

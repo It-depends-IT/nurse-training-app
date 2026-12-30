@@ -5,6 +5,7 @@ import (
 	"backend/shared/models"
 	"backend/shared/models/enums"
 	"backend/shared/rbac"
+	"context"
 	"errors"
 
 	"github.com/google/uuid"
@@ -43,7 +44,7 @@ func (s *RoleService) GetRole(permissions rbac.Permissions, companyId uuid.UUID,
 	return s.Repo.GetRole(companyId, id)
 }
 
-func (s *RoleService) CreateRole(permissions rbac.Permissions, role *models.Role) error {
+func (s *RoleService) CreateRole(ctx context.Context, permissions rbac.Permissions, role *models.Role) error {
 	companyId := *role.CompanyUUID
 
 	if !permissions.Can(companyId, enums.PermissionResourceRoles, enums.PermissionAccessWrite) {
@@ -56,10 +57,10 @@ func (s *RoleService) CreateRole(permissions rbac.Permissions, role *models.Role
 		return ErrPermissionEscalation
 	}
 
-	return s.Repo.CreateRole(role)
+	return s.Repo.CreateRole(ctx, role)
 }
 
-func (s *RoleService) UpdateRole(permissions rbac.Permissions, role *models.Role) error {
+func (s *RoleService) UpdateRole(ctx context.Context, permissions rbac.Permissions, role *models.Role) error {
 	companyId := *role.CompanyUUID
 
 	if !permissions.Can(companyId, enums.PermissionResourceRoles, enums.PermissionAccessWrite) {
@@ -81,10 +82,10 @@ func (s *RoleService) UpdateRole(permissions rbac.Permissions, role *models.Role
 		return ErrPermissionEscalation
 	}
 
-	return s.Repo.UpdateRole(role)
+	return s.Repo.UpdateRole(ctx, role)
 }
 
-func (s *RoleService) DeleteRole(permissions rbac.Permissions, companyId uuid.UUID, id uuid.UUID) error {
+func (s *RoleService) DeleteRole(ctx context.Context, permissions rbac.Permissions, companyId uuid.UUID, id uuid.UUID) error {
 	if !permissions.Can(companyId, enums.PermissionResourceRoles, enums.PermissionAccessWrite) {
 		return ErrForbidden
 	}
@@ -100,7 +101,7 @@ func (s *RoleService) DeleteRole(permissions rbac.Permissions, companyId uuid.UU
 		return ErrPermissionEscalation
 	}
 
-	return s.Repo.DeleteRole(companyId, id)
+	return s.Repo.DeleteRole(ctx, companyId, id)
 }
 
 func validatePermissions(permissions []models.RolePermission) error {

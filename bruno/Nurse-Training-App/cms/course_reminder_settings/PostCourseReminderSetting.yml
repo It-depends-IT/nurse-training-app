@@ -1,0 +1,27 @@
+info:
+  name: Post Course Reminder Setting
+  type: http
+  seq: 3
+
+http:
+  method: POST
+  url: "{{cms_base_url}}/course-reminder-settings"
+  body:
+    type: json
+    data: |-
+      {
+        "company_uuid": "00000000-0000-0000-0000-000000000000",
+        "enabled": true,
+        "send_hour": 9,
+        "inactivity_days": 7,
+        "interval_days": 7,
+        "max_reminders": 3
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

@@ -1,27 +1,13 @@
 package controllers
 
 import (
+	"backend/cms/dto"
 	"backend/cms/services"
 	"backend/shared/models"
 	"context"
 
 	"github.com/google/uuid"
 )
-
-type TermInput struct {
-	CaseUUID    uuid.UUID `json:"case_uuid"`
-	Term        *string   `json:"term,omitempty" nullable:"true" maxLength:"255"`
-	Description *string   `json:"description,omitempty" nullable:"true"`
-}
-
-func (in TermInput) model(id uuid.UUID) models.Term {
-	return models.Term{
-		UUID:        id,
-		CaseUUID:    in.CaseUUID,
-		Term:        in.Term,
-		Description: in.Description,
-	}
-}
 
 type TermController struct {
 	Service *services.TermService
@@ -33,8 +19,8 @@ func NewTermController(service *services.TermService) *TermController {
 	}
 }
 
-func (ctrl *TermController) GetTerms(ctx context.Context, _ *struct{}) (*Output[[]models.Term], error) {
-	terms, err := ctrl.Service.GetTerms(permissions(ctx))
+func (ctrl *TermController) GetTerms(ctx context.Context, in *dto.GetTermsParams) (*Output[[]models.Term], error) {
+	terms, err := ctrl.Service.GetTerms(permissions(ctx), in)
 	if err != nil {
 		return nil, dbError(err, "term")
 	}
@@ -51,28 +37,30 @@ func (ctrl *TermController) GetTerm(ctx context.Context, in *IDInput) (*Output[m
 	return output(term), nil
 }
 
-func (ctrl *TermController) PostTerm(ctx context.Context, in *BodyInput[TermInput]) (*Output[models.Term], error) {
-	term := in.Body.model(uuid.Nil)
+func (ctrl *TermController) PostTerm(ctx context.Context, in *BodyInput[dto.TermDto]) (*Output[models.Term], error) {
+	term := in.Body.ToModel(uuid.Nil)
 
-	if err := ctrl.Service.CreateTerm(permissions(ctx), &term); err != nil {
+	createdTerm, err := ctrl.Service.CreateTerm(ctx, permissions(ctx), &term)
+	if err != nil {
 		return nil, dbError(err, "term")
 	}
 
-	return output(term), nil
+	return output(createdTerm), nil
 }
 
-func (ctrl *TermController) UpdateTerm(ctx context.Context, in *IDBodyInput[TermInput]) (*Output[models.Term], error) {
-	term := in.Body.model(in.ID)
+func (ctrl *TermController) UpdateTerm(ctx context.Context, in *IDBodyInput[dto.TermDto]) (*Output[models.Term], error) {
+	term := in.Body.ToModel(in.ID)
 
-	if err := ctrl.Service.UpdateTerm(permissions(ctx), &term); err != nil {
+	updatedTerm, err := ctrl.Service.UpdateTerm(ctx, permissions(ctx), &term)
+	if err != nil {
 		return nil, dbError(err, "term")
 	}
 
-	return ctrl.GetTerm(ctx, &IDInput{ID: in.ID})
+	return output(updatedTerm), nil
 }
 
 func (ctrl *TermController) DeleteTerm(ctx context.Context, in *IDInput) (*struct{}, error) {
-	if err := ctrl.Service.DeleteTerm(permissions(ctx), in.ID); err != nil {
+	if err := ctrl.Service.DeleteTerm(ctx, permissions(ctx), in.ID); err != nil {
 		return nil, dbError(err, "term")
 	}
 

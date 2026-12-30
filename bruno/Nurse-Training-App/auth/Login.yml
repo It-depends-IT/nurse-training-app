@@ -21,10 +21,13 @@ runtime:
   scripts:
     - type: after-response
       code: |-
-        // Store the JWT so every request inheriting the collection's bearer auth uses it.
-        // With 2FA enabled the first response has no token; add "code" to the body and retry.
-        if (res.body && res.body.token) {
-          bru.setVar("token", res.body.token);
+        // Store the JWT from the session cookie, so every request inheriting the collection's auth sends it.
+        // With 2FA enabled the first response sets no cookie; continue with Login 2FA.
+        const session = [].concat(res.headers["set-cookie"] || [])
+          .map((cookie) => cookie.split(";")[0])
+          .find((cookie) => cookie.startsWith("__Host-session="));
+        if (session) {
+          bru.setVar("token", session.slice("__Host-session=".length));
         }
 
 settings:

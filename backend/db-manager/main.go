@@ -1,6 +1,8 @@
 package main
 
 import (
+	"backend/shared/audit"
+	"backend/shared/cache"
 	"backend/shared/config"
 	"backend/shared/database"
 	"backend/shared/logging"
@@ -36,6 +38,12 @@ func main() {
 	defer database.Close(db)
 	logger.Info("database connection established")
 
+	if err := audit.Register(db, serviceName); err != nil {
+		logger.Error("failed to register audit logs", "error", err)
+		database.Close(db)
+		os.Exit(1)
+	}
+
 	if err := migrate(db.WithContext(ctx), enums.All(), models.All(), logger); err != nil {
 		logger.Error("migration failed", "error", err)
 		database.Close(db)
@@ -44,15 +52,31 @@ func main() {
 
 	logger.Info("migration completed")
 
-	if !seedEnabled(logger) {
-		return
-	}
-
-	if err := seed(db.WithContext(ctx), logger); err != nil {
-		logger.Error("seeding failed", "error", err)
+	if err := database.SetRoleDefaults(ctx, db, database.ServiceOptions); err != nil {
+		logger.Error("failed to set role defaults", "error", err)
 		database.Close(db)
 		os.Exit(1)
 	}
+
+	if seedEnabled(logger) {
+		if err := seed(db.WithContext(ctx), logger); err != nil {
+			logger.Error("seeding failed", "error", err)
+			database.Close(db)
+			os.Exit(1)
+		}
+	}
+
+	invalidateCache(ctx, cfg.ValkeyURL, logger)
+}
+
+func invalidateCache(ctx context.Context, url string, logger *slog.Logger) {
+	shared, err := cache.New(url, logger)
+	if err != nil {
+		logger.Warn("failed to configure cache, cached data is used until it expires", "error", err)
+		return
+	}
+	defer shared.Close()
+	shared.Bump(ctx, cache.Global...)
 }
 
 func seedEnabled(logger *slog.Logger) bool {

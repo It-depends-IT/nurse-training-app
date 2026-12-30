@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"backend/shared/audit"
 	"backend/shared/authtoken"
 	"context"
 	"net"
@@ -12,13 +13,15 @@ import (
 type clientKey struct{}
 
 // TrackClient stores the client's IP address and User-Agent in the context of
-// every request on the group, so they can be saved with issued tokens.
+// every request on the group, so they can be saved with issued tokens and audit logs.
 func TrackClient(group *huma.Group) {
 	group.UseMiddleware(func(ctx huma.Context, next func(huma.Context)) {
-		next(huma.WithValue(ctx, clientKey{}, authtoken.Client{
+		client := authtoken.Client{
 			IPAddress: clientIP(ctx),
 			UserAgent: ctx.Header("User-Agent"),
-		}))
+		}
+		tracked := audit.WithRequest(ctx.Context(), ctx.Operation().OperationID, client.IPAddress, client.UserAgent)
+		next(huma.WithValue(huma.WithContext(ctx, tracked), clientKey{}, client))
 	})
 }
 

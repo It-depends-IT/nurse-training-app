@@ -68,14 +68,17 @@ func seed(db *gorm.DB, logger *slog.Logger) error {
 		}
 
 		module := models.Module{
-			UUID:               uuid.New(),
-			DepartmentUUID:     department.UUID,
-			Title:              ptr("Basic Life Support"),
-			Description:        ptr("Recognising and responding to cardiac arrest"),
-			EstimatedStudyTime: ptr(int32(45)),
-			CertificateEnabled: true,
+			Status:                    enums.ContentStatusPublished,
+			UUID:                      uuid.New(),
+			DepartmentUUID:            department.UUID,
+			Title:                     ptr("Basic Life Support"),
+			Description:               ptr("Recognising and responding to cardiac arrest"),
+			EstimatedStudyTime:        ptr(int32(45)),
+			CertificateEnabled:        true,
+			CertificateValidityMonths: ptr(int32(12)),
 		}
 		theory := models.Theory{
+			Status:             enums.ContentStatusPublished,
 			UUID:               uuid.New(),
 			ModuleUUID:         module.UUID,
 			Name:               ptr("The chain of survival"),
@@ -85,6 +88,7 @@ func seed(db *gorm.DB, logger *slog.Logger) error {
 		}
 
 		bls := models.Case{
+			Status:             enums.ContentStatusPublished,
 			UUID:               uuid.New(),
 			ModuleUUID:         module.UUID,
 			Name:               ptr("Unresponsive patient"),
@@ -117,12 +121,14 @@ func seed(db *gorm.DB, logger *slog.Logger) error {
 		}
 
 		options := []models.Option{
-			{UUID: uuid.New(), QuestionUUID: q1.UUID, NextQuestionUUID: &q2.UUID, IsCorrect: true, Text: ptr("Check responsiveness and breathing, call for help"), SortIndex: 0},
+			{UUID: uuid.New(), QuestionUUID: q1.UUID, NextQuestionUUID: &q2.UUID, IsCorrect: true, Text: ptr("Check responsiveness and breathing, call for help"), SortIndex: 0,
+				Explanation: ptr("Correct! Knowing whether the patient responds and breathes tells you what to do next, and help is already on its way.")},
 			{UUID: uuid.New(), QuestionUUID: q1.UUID, Text: ptr("Give the patient a glass of water"), SortIndex: 1,
 				Explanation: ptr("An unresponsive patient can't swallow safely and may choke. First check responsiveness and breathing, and call for help.")},
 			{UUID: uuid.New(), QuestionUUID: q1.UUID, Text: ptr("Wait for a doctor to arrive"), SortIndex: 2,
 				Explanation: ptr("Every minute without action lowers the chance of survival. Check responsiveness and breathing yourself and call for help.")},
-			{UUID: uuid.New(), QuestionUUID: q2.UUID, EndsCase: true, IsCorrect: true, Text: ptr("True"), SortIndex: 0},
+			{UUID: uuid.New(), QuestionUUID: q2.UUID, EndsCase: true, IsCorrect: true, Text: ptr("True"), SortIndex: 0,
+				Explanation: ptr("Correct! Starting chest compressions immediately gives the patient the best chance of survival.")},
 			{UUID: uuid.New(), QuestionUUID: q2.UUID, Text: ptr("False"), SortIndex: 1,
 				Explanation: ptr("A patient who is unresponsive and not breathing normally is in cardiac arrest. Start chest compressions immediately.")},
 		}
@@ -135,6 +141,7 @@ func seed(db *gorm.DB, logger *slog.Logger) error {
 			CompanyUUID: company.UUID,
 		}
 		onboarding := models.Module{
+			Status:             enums.ContentStatusPublished,
 			UUID:               uuid.New(),
 			DepartmentUUID:     maternity.UUID,
 			Title:              ptr("Inwerken kraamafdeling"),
@@ -143,6 +150,7 @@ func seed(db *gorm.DB, logger *slog.Logger) error {
 			CertificateEnabled: true,
 		}
 		pphTheory := models.Theory{
+			Status:             enums.ContentStatusPublished,
 			UUID:               uuid.New(),
 			ModuleUUID:         onboarding.UUID,
 			Name:               ptr("Haemorrhagia postpartum"),
@@ -152,6 +160,7 @@ func seed(db *gorm.DB, logger *slog.Logger) error {
 		}
 
 		pph := models.Case{
+			Status:             enums.ContentStatusPublished,
 			UUID:               uuid.New(),
 			ModuleUUID:         onboarding.UUID,
 			Name:               ptr("Haemorrhagia postpartum"),
@@ -193,7 +202,7 @@ func seed(db *gorm.DB, logger *slog.Logger) error {
 			UUID:           uuid.New(),
 			CaseUUID:       pph.UUID,
 			Description:    ptr("De uterusmassage heeft gewerkt! Het vloeien neemt wat af. De spanning is van de situatie af. Wat doe je nu? Let op: er zijn meerdere antwoorden juist."),
-			Type:           enums.QuestionTypeMultipleChoice,
+			Type:           enums.QuestionTypeMultipleAnswer,
 			OptionSortType: enums.OptionSortTypeIndex,
 		}
 		slowControls := models.Question{

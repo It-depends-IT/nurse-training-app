@@ -1,12 +1,15 @@
 package services
 
 import (
+	"backend/cms/dto"
 	"backend/cms/repositories"
 	"backend/shared/models"
 	"backend/shared/rbac"
+	"context"
 	"log/slog"
 
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 )
 
 type ModuleService struct {
@@ -27,36 +30,44 @@ func NewModuleService(
 	}
 }
 
-func (s *ModuleService) GetModules(permissions rbac.Permissions) ([]models.Module, error) {
-	return s.Repo.GetModules(permissions)
+func (s *ModuleService) GetModules(permissions rbac.Permissions, params *dto.GetModulesParams) ([]models.Module, error) {
+	return s.Repo.GetModules(permissions, params)
 }
 
 func (s *ModuleService) GetModule(permissions rbac.Permissions, id uuid.UUID) (models.Module, error) {
 	return s.Repo.GetModule(permissions, id)
 }
 
-func (s *ModuleService) CreateModule(permissions rbac.Permissions, module *models.Module) error {
-	return s.Repo.CreateModule(permissions, module)
+func (s *ModuleService) CreateModule(ctx context.Context, permissions rbac.Permissions, module *models.Module) (models.Module, error) {
+	if err := s.Repo.CreateModule(ctx, permissions, module); err != nil {
+		return models.Module{}, err
+	}
+
+	return s.Repo.GetModule(permissions, module.UUID)
 }
 
-func (s *ModuleService) UpdateModule(permissions rbac.Permissions, module *models.Module, issueExistingCertificates bool) error {
-	if err := s.Repo.UpdateModule(permissions, module); err != nil {
-		return err
+func (s *ModuleService) CreateModuleWithTx(tx *gorm.DB, permissions rbac.Permissions, module *models.Module) error {
+	return s.Repo.CreateModuleWithTx(tx, permissions, module)
+}
+
+func (s *ModuleService) UpdateModule(ctx context.Context, permissions rbac.Permissions, module *models.Module, issueExistingCertificates bool) (models.Module, error) {
+	if err := s.Repo.UpdateModule(ctx, permissions, module); err != nil {
+		return models.Module{}, err
 	}
 
 	if !issueExistingCertificates || !module.CertificateEnabled {
-		return nil
+		return s.Repo.GetModule(permissions, module.UUID)
 	}
 
-	issued, err := s.Certificates.IssueToCompletedUsers(module.UUID)
+	issued, err := s.Certificates.IssueToCompletedUsers(context.WithoutCancel(ctx), *module)
 	if err != nil {
 		s.Logger.Error("failed to issue certificates to users who completed the module",
 			"error", err, "module_uuid", module.UUID, "issued", issued)
 	}
 
-	return nil
+	return s.Repo.GetModule(permissions, module.UUID)
 }
 
-func (s *ModuleService) DeleteModule(permissions rbac.Permissions, id uuid.UUID) error {
-	return s.Repo.DeleteModule(permissions, id)
+func (s *ModuleService) DeleteModule(ctx context.Context, permissions rbac.Permissions, id uuid.UUID) error {
+	return s.Repo.DeleteModule(ctx, permissions, id)
 }

@@ -2,6 +2,8 @@ package services
 
 import (
 	"backend/auth/repositories"
+	"backend/shared/audit"
+	"backend/shared/cache"
 	"backend/shared/models"
 	"backend/shared/models/enums"
 	"backend/shared/queue"
@@ -85,7 +87,7 @@ func (s *PasswordResetService) ForgotPassword(ctx context.Context, email string,
 		UserUUID:  user.UUID,
 		Origin:    allowedOrigin(s.AllowedOrigins, origin),
 		ExpiresAt: now.Add(passwordResetTTL),
-		Created:   now,
+		CreatedAt: now,
 	}
 	if err := s.Repo.CreatePasswordReset(ctx, &reset); err != nil {
 		return fmt.Errorf("create password reset: %w", err)
@@ -132,6 +134,10 @@ func (s *PasswordResetService) ResetPassword(ctx context.Context, token, newPass
 		return err
 	}
 
+	if reset.User != nil {
+		ctx = audit.WithActor(ctx, *reset.User)
+	}
+
 	hash, err := util.HashPassword(newPassword)
 	if err != nil {
 		return err
@@ -145,5 +151,6 @@ func (s *PasswordResetService) ResetPassword(ctx context.Context, token, newPass
 		return fmt.Errorf("reset password: %w", err)
 	}
 
+	cache.Changed(ctx, cache.User(reset.UserUUID))
 	return nil
 }

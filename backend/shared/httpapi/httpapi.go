@@ -21,6 +21,7 @@ func Config(title, version, description, prefix string) huma.Config {
 	registry.RegisterTypeAlias(reflect.TypeFor[uuid.UUID](), reflect.TypeFor[uuidSchema]())
 	registerEnum[enums.CaseStatus](registry)
 	registerEnum[enums.CaseType](registry)
+	registerEnum[enums.ContentStatus](registry)
 	registerEnum[enums.OptionSortType](registry)
 	registerEnum[enums.QuestionType](registry)
 	registerEnum[enums.UserStatus](registry)
@@ -28,13 +29,15 @@ func Config(title, version, description, prefix string) huma.Config {
 	registerEnum[enums.PermissionResource](registry)
 	registerEnum[enums.PermissionAccess](registry)
 	registerEnum[enums.LoginMethod](registry)
+	registerEnum[enums.AuditAction](registry)
 	config.OnAddOperation = append(config.OnAddOperation, markPointersNullable(registry))
 
 	config.Components.SecuritySchemes = map[string]*huma.SecurityScheme{
-		BearerSecurityScheme: {
-			Type:         "http",
-			Scheme:       "bearer",
-			BearerFormat: "JWT",
+		SessionSecurityScheme: {
+			Type:        "apiKey",
+			In:          "cookie",
+			Name:        SessionCookie,
+			Description: "The session cookie that /login, /login/2fa and /passkey/complete-login set. It is HttpOnly, so a browser sends it by itself.",
 		},
 	}
 

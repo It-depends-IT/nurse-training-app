@@ -10,6 +10,7 @@ Each service is its own Go module inside the `backend/` workspace (`backend/go.w
 backend/
 ├── go.work                 # Workspace including every service + shared
 ├── shared/                 # Code shared between services
+│   ├── audit/              # Passes who is behind a change to the audit triggers
 │   ├── authtoken/          # JWT issuing, verification and revocation
 │   ├── config/             # Environment configuration loading
 │   ├── database/           # DB connection / teardown
@@ -28,6 +29,7 @@ backend/
 ├── queue-worker/           # Background jobs (see "Background jobs")
 ├── db-manager/             # Runs migrations and the optional seed, then exits
 ├── docs/                   # Swagger UI combining the OpenAPI specs of all services
+├── integration/            # Black-box tests against the whole stack (run.sh)
 └── <service>/
     ├── Dockerfile          # Production image
     ├── Dockerfile.dev      # Development image with hot reload (air)
@@ -134,9 +136,11 @@ func CaseRoutes(api huma.API, db *gorm.DB) {
 
 ### Authentication
 
-Protected operations are registered on a group that has `httpapi.RequireAuth` applied. It validates the bearer token, rejects revoked tokens and inactive users with `401`, and adds the security requirement to the OpenAPI spec.
+Protected operations are registered on a group that has `httpapi.RequireAuth` applied. It reads the access token from the `__Host-session` cookie (the `Authorization` header is ignored), rejects revoked tokens and inactive users with `401`, rejects state-changing requests that a browser marks as cross-origin with `403` (CSRF, see [ADR-013](./ADR/ADR-013.md)), and adds the security requirement to the OpenAPI spec.
 
-Every access token `authtoken.Manager` issues is recorded in the `tokens` table together with the login method (password or passkey) and the client's IP address and User-Agent, which `httpapi.TrackClient` puts in the request context. An access token is only accepted while its row exists and `revoked_at` is null, so logging out, ending a session and resetting a password all revoke by setting `revoked_at`. Expired rows are deleted when a new token is issued. The short-lived 2FA and passkey challenge tokens aren't stored; they are only checked by signature, purpose and expiry.
+The login endpoints set the cookie with `httpapi.NewSessionCookie` and never return the token in the body; `/logout` deletes it with `httpapi.ExpiredSessionCookie`. Return the cookie in a ``SetCookie []http.Cookie `header:"Set-Cookie"` `` output field: a slice, because huma writes an empty `http.Cookie` as an empty header.
+
+Every access token `authtoken.Manager` issues is recorded in the `tokens` table together with the login method (password or passkey) and the client's IP address and User-Agent, which `httpapi.TrackClient` puts in the request context. An access token is only accepted while its row exists and `revoked_at` is null, so logging out, ending a session, resetting a password and setting a user to `INACTIVE` all revoke by setting `revoked_at`; a reactivated user logs in again. Deleting a user (or their company) deletes their token rows. Expired rows are deleted when a new token is issued. The short-lived 2FA and passkey challenge tokens aren't stored; they are only checked by signature, purpose and expiry.
 
 - `cms` and `courses` protect their whole `/api/<service>` group in `main.go`.
 - `auth` creates a `public` and an `authenticated` group per route file and registers each operation on the right one.
@@ -168,6 +172,7 @@ httpapi.RequirePermission(modules, enums.PermissionResourceModules)
 - `rbac.Permissions.Can` always takes the company the access is for, so a company admin is never treated as an admin of another company. `RequirePermission` checks the user's own company.
 - `RequirePermission` doesn't know which company a row belongs to. CMS repositories take the user's `rbac.Permissions` and limit every query to their company with the helpers in `repositories/scope.go`: `inCompany` for reads, updates and deletes, and `checkInCompany` for every UUID a written row references. General admins aren't limited. `withoutProtectedUsers` keeps users from changing or deleting admins whose role they couldn't assign: general admins can only be changed by general admins, company admins only by company admins.
 - Users can't move to another company: `PUT /users/{id}` rejects a different `company_uuid` with `422`.
+- A user can only be in departments of their own company: `POST /user-departments` rejects another company's department with `422`, also for a general admin, who can reach both. Check such links explicitly, because the company scope doesn't.
 - Default roles (`is_default`) are assigned to users created in the CMS, and to self-registered users once they have verified their email address (see "Email verification"). Registering alone doesn't prove that they own the address.
 - Built-in roles: a **general admin** can do everything in every company, a **company admin** everything in their own company. Every other role is a custom role of one company and grants only its configured permissions.
 
@@ -217,6 +222,7 @@ func (ctrl *CaseController) GetCase(ctx context.Context, in *CaseIDInput) (*Outp
 ```
 
 - Get the current user from the context with `currentUserID(ctx)` / `currentAuth(ctx)`, which wrap `httpapi.CurrentAuth`. Never take a user ID from the request for "my" data.
+- In `cms`, `PostX` returns the result of `GetX` too, so it contains the same relations.
 - `UpdateX` writes the full row and then returns the result of `GetX`, so the response contains the stored state.
 - `DeleteX` returns `nil, nil` (with `DefaultStatus: 204`).
 
@@ -277,7 +283,10 @@ func (repo *CaseRepository) GetCase(userId uuid.UUID, moduleId uuid.UUID, id uui
 - Always use parameter placeholders (`"uuid = ?", id`); never build SQL with string concatenation or `fmt.Sprintf`. Break long query chains over several lines, one call per line.
 - Scope child lookups by their parent key (`module_uuid = ?`) so a child can't be fetched through the wrong parent.
 - In user-facing services (`courses`, `auth`) scope every query to the current user, e.g. with `userModuleIDs` for content of the user's departments, or `user_uuid = ?` for the user's own records. Data that isn't the user's is reported as not found.
-- In `cms`, updates use `updateAll` (replaces every column, returns `ErrRecordNotFound` instead of inserting like `Save`) and deletes use `deleteWhere` (returns `ErrRecordNotFound` when nothing was deleted).
+- In `cms`, reads embed the direct relations of a row (`module` in a case, but not the module's `department`) through the repository's `embedded` query. It uses `withRelations` (`repositories/scope.go`), which leaves out relations the user has no read permission for, so a plain `Preload` must not be used for them.
+- In `cms`, list filters are query parameters named after the column (`?module_uuid=`), declared in a `Get<Resources>Params` struct in `dto`. Filter on UUIDs with `filterUUID`, which ignores filters the client left out.
+- `PUT /cases/{id}/complete` updates questions, options and terms in place (`upsertAll`) and only deletes the ones that were left out. Never delete and recreate questions: it clears `current_question_uuid` of users who are answering them.
+- In `cms`, updates use `updateAll` (replaces every column, returns `ErrRecordNotFound` instead of inserting like `Save`) and deletes use `deleteWhere` (returns `ErrRecordNotFound` when nothing was deleted). See "Soft deletes" under Models.
 - Omit associations on writes (`Omit(clause.Associations)`) so nested structs are never inserted implicitly.
 - Make concurrent writes safe in the database rather than with read-then-write in Go: use `clause.OnConflict` for upserts and "create once" (`CreateCertificate` returns whether a row was created), conditional updates for state transitions, and `repo.DB.Transaction` when several writes must succeed together.
 
@@ -289,9 +298,42 @@ func (repo *CaseRepository) GetCase(userId uuid.UUID, moduleId uuid.UUID, id uui
 - Nullable columns are pointer types (`*string`, `*int32`, `*uuid.UUID`); required columns are value types with `not null`. Every column has an explicit `type:`.
 - JSON tags use `snake_case`; relation fields use `omitempty`. Fields that must never be serialized use `json:"-"`.
 - Add a `doc:` tag where the meaning of a field isn't obvious; it ends up in the OpenAPI spec. Pointer fields without `omitempty` are marked nullable in the spec automatically.
-- Named indexes follow `idx_<table>_<columns>` (`idx_module_certificates_user_module`).
+- New models get a `CreatedAt` (`created_at`), filled in by the database. `updateAll` never overwrites it. Models that can be edited also get an `UpdatedAt` (`updated_at`), which GORM sets on every `Update`/`Updates`. An `OnConflict` upsert has to set it itself. Use `UpdateColumn` in data migrations, so they don't change it.
+- Named indexes follow `idx_<table>_<columns>` (`idx_options_question`).
 - Each model defines `TableName()` explicitly and is registered in `models.All()`.
 - Each struct used in the controller to recieve or send data must be added under the dto folder with their respective `ToModel()` function.
+
+### Soft deletes
+
+Models managed in the CMS, and module certificates, have a `DeletedAt gorm.DeletedAt` column. Deleting such a row sets `deleted_at`, and GORM leaves it out of every query on the model. The `auth` models (roles, user roles, passkeys, tokens, password resets, email verifications) don't have it and are really deleted.
+
+- The database only applies `OnDelete` constraints when a row is really deleted. `deleteWhere` and `deleteOthers` (`cms/repositories/delete.go`) apply them instead, reading them from the models: `CASCADE` deletes the dependent rows, `SET NULL` clears the reference. Never call `Delete` directly on a soft-deleted model in `cms`.
+- GORM doesn't filter tables in a raw `Joins`. Add `AND <table>.deleted_at IS NULL` to the join condition.
+- Foreign keys accept references to deleted rows, so check every referenced UUID with `checkInCompany`, also for general admins.
+- Unique indexes need `where:deleted_at IS NULL`, so the value can be used again after a delete. Rows whose primary key consists of foreign keys are created with `createLink`, which first removes the deleted row with the same key.
+- Deleting an asset still removes its file from storage.
+
+### Content status
+
+Modules, cases and theories have a `status` (`enums.ContentStatus`):
+
+- `PUBLISHED`: visible to trainees.
+- `CONCEPT`: a draft, only visible in the CMS. This is the default for new content.
+- `ARCHIVED`: soft-deleted. `deleteWhere` sets it together with `deleted_at`, also on rows deleted by a cascade. Clients can't set it.
+
+`courses` must only return `PUBLISHED` content, and content in a module that isn't published is hidden too. Cases that aren't published don't count towards completing a module. CMS lists leave out archived rows unless `?status=ARCHIVED` asks for them (`filterStatus`); every other CMS endpoint treats them as not found. Apply `filterStatus` before the company scope (`inCompany`): the parents of an archived row can be deleted too, so the scope has to include deleted rows as well. Updates use `updateContent`, which keeps the stored status when the client leaves it out.
+
+### Audit logs
+
+`audit_logs` records who changed what, see [ADR-014](./ADR/ADR-014.md). Triggers write the entries, so a resource needs no logging code of its own:
+
+- `db-manager` adds the trigger to every table in `models.All()`. Exclude a table, or a column that changes without meaning, in `db-manager/audit.go`, with the reason.
+- Repository methods that write take a `ctx` first and use `repo.DB.WithContext(ctx)`. That is how the entry gets its actor, IP address and operation; without it they are null. `httpapi.TrackClient` and `httpapi.RequireAuth` fill the context. In a flow without a session, call `audit.WithActor` once the user has proven who they are.
+- A side effect that must still happen after the client disconnects (issuing a certificate) gets `context.WithoutCancel(ctx)`, which keeps the actor.
+- Columns with `json:"-"` are logged as `[REDACTED]`, except timestamps. Give every secret column that tag.
+- The company of an entry is found through `company_uuid`, `user_uuid`, `role_uuid`, `department_uuid`, `module_uuid`, `case_uuid` or `question_uuid` (`audit_company_uuid` in `db-manager/audit.sql`). Extend it for a table that has none of them, or only general admins see its entries.
+- Record events that don't change a row with `audit.Record`. Never put passwords, tokens or codes in it. Groups that check permissions use `httpapi.AuditDenials` after `httpapi.RequireAuth`.
+- Never add a way to change or delete entries. The only exception is `AuditLogRepository.PruneAuditLogs` in `queue-worker`, which deletes entries older than `AUDIT_LOG_RETENTION_MONTHS` (at least 1; empty keeps them forever). A trigger rejects everything else, also deleting entries younger than a month while pruning.
 
 ### Enums
 
@@ -408,7 +450,7 @@ Every endpoint has a matching request in the Bruno collection at `bruno/Nurse-Tr
 
 ```
 bruno/Nurse-Training-App/
-├── opencollection.yml          # Collection-wide bearer auth: {{token}}
+├── opencollection.yml          # Collection-wide auth: Cookie: __Host-session={{token}}
 ├── environments/               # local, testing, staging, production
 └── <service>/
     ├── folder.yml
@@ -452,7 +494,7 @@ Only add the requests for endpoints that exist; a read-only resource has just th
 - **Base URL:** always start from the service's environment variable (`{{auth_base_url}}`, `{{cms_base_url}}`, `{{courses_base_url}}`), which already includes `/api/<service>`. Never hard-code `localhost` URLs. Quote the URL, since it starts with `{{`. Add new variables to every file in `environments/`.
 - **Path parameters:** use Bruno's `:param` syntax with the same names as the route (`:id`, or `:moduleId`, `:caseId`, `:userId/:departmentId`), and declare every parameter under `params` with `type: path`, so it can be filled in from the Params tab.
 - **Body:** requests that send a body include an example JSON body (`body.type: json`) with every field the input accepts.
-- **Auth:** protected requests use `auth: inherit`; the collection sends `Bearer {{token}}`. Public endpoints (`Register`, `Login`, `LoginTwoFactor`) leave `auth` out. Requests that return a token store it with an after-response script (`bru.setVar("token", res.body.token)`).
+- **Auth:** protected requests use `auth: inherit`; the collection sends the header `Cookie: __Host-session={{token}}`. Public endpoints (`Register`, `Login`, `LoginTwoFactor`) leave `auth` out. Requests that log in read the token from the `__Host-session` cookie in the `Set-Cookie` response header with an after-response script and store it with `bru.setVar("token", ...)` (see `auth/Login.yml`).
 - **Turnstile:** `auth` requests that need a Turnstile token send the header `X-Turnstile-Token: "{{turnstile_token}}"`. Every environment sets `turnstile_token` to the dummy token, which only the test secret key accepts.
 - **Settings:** keep Bruno's default `settings` block.
 
@@ -481,7 +523,7 @@ settings:
 
 ## Background jobs (`queue-worker`)
 
-Work that shouldn't block a request, such as sending email, goes through RabbitMQ and is handled by the `queue-worker` service.
+Work that shouldn't block a request, such as sending email, goes through RabbitMQ and is handled by the `queue-worker` service. Work that runs on a schedule instead of after a request, such as course reminders, is started by `queue-worker` itself: it writes the rows and publishes their messages like an API service would, so the same outbox and consumer rules apply.
 
 - Queues, their arguments and message types are declared once in `backend/shared/queue`. Publishers and consumers both declare the topology, so neither depends on the other starting first. Queues are durable quorum queues; messages are persistent and published with confirms.
 - Messages are JSON and carry IDs, not data: the worker loads the current state from the database.
@@ -495,14 +537,16 @@ Work that shouldn't block a request, such as sending email, goes through RabbitM
 
   A message that is delivered 5 times is dead-lettered to `<queue>.dead`.
 
-- Files are stored in S3 through `backend/shared/storage` and recorded as an `Asset`, whose `path` is the object key. Object keys and asset paths are internal and are never returned to clients; serve files through an endpoint that checks ownership.
+- Files are stored in S3 through `backend/shared/storage` and recorded as an `Asset`, whose `path` is the object key. Object keys and asset paths are internal and are never returned to clients (`Path` has `json:"-"`); serve files through an endpoint that checks ownership.
+- Uploaded assets (logos, question and option images) are on the public CDN. A service that returns them calls `storage.Links.Register(db)` at startup, and every asset it loads, also as a preloaded relation, gets its CDN link in `url`. Generated assets, like certificates, are in the private bucket and get no `url`.
 
 ### Module certificates
 
-1. A module has `certificate_enabled` (CMS: `PUT /modules/{id}`). Enabling it only affects users who complete the module from then on, unless the request sets `issue_existing_certificates`: then `cms` also issues certificates (steps 2–3) to users who already completed it.
-2. A case is `COMPLETED` when it was passed and `FAILED` when a wrong answer ended it; a failed case is retried by starting it again. When a user completes the last case of such a module, `courses` creates a `module_certificates` row (at most one per user and module), publishes a `CertificateMessage` to the `certificates` queue and sets `queued_at`. If publishing fails, the certificate reconciler in `queue-worker` queues it later (see [resilience.md](./resilience.md)).
-3. `queue-worker` renders the PDF (in Dutch), stores it in S3, links it as the certificate's asset, emails it to the user and sets `sent_at`.
+1. A module has `certificate_enabled` (CMS: `PUT /modules/{id}`). Enabling it only affects users who complete the module from then on, unless the request sets `issue_existing_certificates`: then `cms` also issues certificates (steps 2–3) to users who already completed it. With `certificate_validity_months` (1–1200) its certificates expire that many months after they were issued; without it they don't. `expires_at` is fixed when the certificate is issued, so changing the module only affects later certificates. See step 5 for what happens then.
+2. Every answer, right or wrong, returns the `explanation` of the chosen option as feedback. A case is `COMPLETED` when it was passed and `FAILED` when a wrong answer ended it; a failed case is retried by starting it again. When a user completes the last case of such a module, `courses` creates a `module_certificates` row (at most one valid one per user and module), publishes a `CertificateMessage` to the `certificates` queue and sets `queued_at`. If publishing fails, the certificate reconciler in `queue-worker` queues it later (see [resilience.md](./resilience.md)).
+3. `queue-worker` renders the PDF (in Dutch) with the colors and logo of the user's company (`company_brandings`), stores it in S3, links it as the certificate's asset, emails it to the user and sets `sent_at`. The logo is read from the CDN bucket; without branding the default blue is used. The PDF is generated once, so later branding changes don't affect existing certificates.
 4. Users list their certificates through `GET /api/courses/certificates` and download the PDF through `GET /api/courses/certificates/{certificateId}/download`, which responds `409` while the PDF is still being generated.
+5. When a certificate expires, the trainee has to do every case of the module again. Every minute, the certificate expirer in `queue-worker` puts the cases they completed before the expiry date back to `NOT_STARTED`, so the module counts as unfinished everywhere, also for the course reminders. It skips trainees who can't do the module again: inactive users, users who left the department, and modules that aren't published or no longer give certificates. Passing every case again issues a new certificate (steps 2–3). Only cases passed after the expiry date count, so repeating the module early doesn't extend a certificate. The expired certificate is kept, with `renewed_at` set; the unique index `idx_module_certificates_current` only covers certificates that weren't renewed.
 
 ### Password reset
 
@@ -525,6 +569,21 @@ Work that shouldn't block a request, such as sending email, goes through RabbitM
 - Users created in the CMS are verified when they are created, because the admin vouches for the address. `cms` must never overwrite `email_verified_at` (it is omitted from `UpdateUser`).
 - `db-manager` marks every user that existed before the column was added as verified, once, in the migration that adds it.
 
+### Course reminders
+
+Trainees who stop working on their training get an email listing the modules they haven't finished.
+
+1. Each company has at most one course reminder setting (CMS: `/course-reminder-settings`, permission `COURSE_REMINDERS`): `enabled`, `send_hour` (0–23, Dutch time), `inactivity_days`, `interval_days` and `max_reminders`. Without a setting, or while it is disabled, the company's trainees get no reminders. There is no deploy or restart involved: the worker reads the settings on every run.
+2. A scheduler in `queue-worker` runs every `COURSE_REMINDER_CHECK_INTERVAL` (default 5 minutes). From `send_hour` on, it creates a `course_reminders` row for every trainee of an enabled company who:
+   - is active (not `INACTIVE`), verified and not deleted;
+   - has an unfinished module: a published module of one of their departments with a published case they haven't completed, which they have had for at least `inactivity_days` (counted from the later of the module's and the department membership's `created_at`), so a new module doesn't trigger a reminder at once;
+   - made no progress for `inactivity_days`: their last `user_case_progress.updated_at`, or their `created_at` when they have none;
+   - wasn't reminded in the last `interval_days`;
+   - got fewer than `max_reminders` reminders since their last progress, so progress starts the count again.
+
+   Days are calendar days in Dutch time, counted from midnight, so a trainee who is due is reminded in the first run after `send_hour`, however late in the day they were last active, and at most once a day. Scheduling holds a Postgres advisory lock, so worker replicas never schedule the same reminder twice. The scheduler publishes a `CourseReminderMessage` to the `course-reminders` queue for each row and sets `queued_at`. What fails to publish is queued later by the reconciler (see [resilience.md](./resilience.md)).
+3. The worker checks again when it sends: if the trainee can no longer be reminded (inactive, deleted, the setting disabled or deleted, every module finished since), it deletes the row instead, so it doesn't count towards the interval and maximum. Otherwise it emails the trainee their unfinished modules as they are at that moment, with how many cases of each they completed (in Dutch), and sets `sent_at`. With `FRONTEND_URL` set the email links to it.
+
 `queue-worker` consumes every queue in its own goroutine, so a slow job in one queue doesn't hold up the others.
 
 ## Resilience
@@ -539,6 +598,40 @@ Calls to anything outside the process go through `backend/shared/resilience` (fa
 - Retry only idempotent work, or make it idempotent first.
 - Don't let a failed publish lose work: keep the job's state on its row (`queued_at`, `sent_at`), set `queued_at` after the broker confirmed the message, and register the table with the worker's reconciler (`services.Watch` with an `Outbox`). The request then succeeds even while RabbitMQ is down.
 
+## Integration tests
+
+`backend/integration` holds black-box tests of the whole backend. `run.sh` builds the production images, starts the complete stack with docker compose and runs the tests against it over HTTP, like the frontend does. Next to the HTTP responses, the tests check the emails in Mailpit, the dead-letter queues in RabbitMQ and the rows in Postgres. The [README](../backend/integration/README.md) has the commands, the ports and the layout.
+
+```sh
+backend/integration/run.sh                     # start the stack, run every test, remove the stack
+backend/integration/run.sh -run TestPasskey    # extra arguments go to `go test`
+NTA_IT_KEEP=1 backend/integration/run.sh       # leave the stack running...
+NTA_IT_REUSE=1 backend/integration/run.sh      # ...and test against it again
+```
+
+- The stack is its own compose project (`nta-integration`) with its own ports and volumes (`compose.override.yml`), so it runs next to the development stack and never touches its data. It starts from empty volumes with `SEED_DATABASE=true`.
+- `run.sh` ignores `.env`. Settings the tests depend on (JWT secret, WebAuthn origin, Turnstile key, CDN URL) are pinned in the `x-test-env` block of `compose.override.yml`; pin a new setting there when a test depends on it.
+- The stack needs internet access: Turnstile tokens are checked by Cloudflare, with its test keys. Two extra `auth` instances cover the failure cases: one with the always-failing key, one that can't reach Cloudflare.
+- The `integration-tests` job in `.github/workflows/pr.yml` runs `run.sh` on every pull request and uploads the service logs when it fails. It doesn't build: it downloads the image artifacts of `build-images`, loads each as `nta-integration-<service>:<sha>` and sets `NTA_IT_IMAGE_TAG=<sha>`, so `run.sh` starts the stack with `--no-build` on the same images that are scanned. Locally the images are built and tagged `local`.
+- `backend/integration` is a Go module like the others (`backend/integration`, in `go.work`), so keep it tidy. It has no binary and no image.
+
+### Writing integration tests
+
+- Test the documented behaviour: this document, [resilience.md](./resilience.md) and the operation descriptions. Don't adjust an assertion to what the code happens to do; a test that fails because the code is wrong stays red until the code is fixed. Undocumented behaviour that a test pins down gets a comment saying so.
+- Every test calls `t.Parallel()` and creates its own data, starting with `env.NewCompany(t)`, so tests can't see each other's rows. Never change the seed data; only log in as the seed admin to set up other data.
+- Tests that stop containers or inspect shared queues (`resilience_test.go`, `worker_test.go`) don't call `t.Parallel()`. Go runs them before the parallel tests resume, so they have the stack to themselves.
+- Set up through the API, with the fixtures in `harness/fixtures.go` (`NewUser` with options like `AsCompanyAdmin()` or `WithPermissions(...)`, `NewRole`, `BuildCase`, `NewTraining`). Use the database only for what the API can't do: setting a password without the email flow, or backdating a row to make it expire.
+- Assert the status and, for errors, the `detail`: `res.ExpectProblem(http.StatusUnprocessableEntity, "the start question must be a question of this case")`. A bare `Expect(status)` is fine when the detail is a generic validation error.
+- Wait for asynchronous work (emails, queued jobs, certificates) with `harness.Eventually` or `env.Mail.WaitFor`. Use a fixed sleep only to show that something does *not* happen (`env.Mail.ExpectCount`), or to get past the one-second precision of timestamps.
+- For every endpoint, cover:
+  - the happy path, including what the response must not contain (secrets, object keys);
+  - every documented error, with its status and detail;
+  - permissions: no access, read access trying to write, and access to another resource;
+  - company isolation: other companies' rows are `404`, references to them `422`, and they are left unchanged;
+  - cache invalidation, when the response is cached: a change shows up at once in every service that caches it.
+- Name tests after the behaviour they check (`TestDeletingContentArchivesItAndEverythingBelow`), one file per area: `auth_*`, `cms_*`, `courses_test.go`, `worker_test.go`, `platform_test.go`, `resilience_test.go`.
+- Run `gofmt` and `go vet ./...` in `backend/integration`, and run the tests you changed with `NTA_IT_REUSE=1` against a stack started with `NTA_IT_KEEP=1`.
+
 ## Checklist: adding a new resource
 
 1. Add or update the model in `backend/shared/models` and register it in `models.All()`. For a new enum, add it to `enums.All()` and `httpapi.Config`.
@@ -548,12 +641,15 @@ Calls to anything outside the process go through `backend/shared/resilience` (fa
 5. Create `routes/<resource>_routes.go` wiring the layers, protecting the group with `httpapi.RequirePermission` and registering the operations with `OperationID`, `Summary` and `Errors`.
 6. Call `routes.<Resource>Routes(...)` in `newRouter` in `main.go`.
 7. Add Bruno requests for every new endpoint.
-8. Run `gofmt`, `go mod tidy` in each changed module, and make sure the service builds (`go build -o /dev/null ./...`, so no binary is written into the module directory).
+8. Check that changes show up in `GET /api/cms/audit-logs` with the right company, actor and without secrets (see [Audit logs](#audit-logs)).
+9. Add integration tests in `backend/integration` that cover what [Writing integration tests](#writing-integration-tests) lists, and add the resource to `cmsResources` in `cms_rbac_test.go` when it is a CMS collection.
+10. Run `gofmt`, `go mod tidy` in each changed module, and make sure the service builds (`go build -o /dev/null ./...`, so no binary is written into the module directory).
 
 ## Checklist: adding a new service
 
 1. Create `backend/<service>` with `go.mod` (`module backend/<service>`, `replace backend/shared => ../shared`) and add it to `backend/go.work`.
 2. Add `Dockerfile` (and `Dockerfile.dev` + `.air.toml` for long-running services).
-3. Add the service to `docker-compose.yml` and to both matrices in `.github/workflows/ci.yml`.
+3. Add the service to `docker-compose.yml`, to both matrices in `.github/workflows/ci.yml` and `.github/workflows/pr.yml`, and to the images the `integration-tests` job loads.
 4. For an HTTP API: serve it under `/api/<service>`, add a route in `haproxy/haproxy_dev.cfg`, add its spec to `DOCS_UPSTREAMS` for the `docs` service, and add a Bruno folder and `<service>_base_url` to every environment.
-5. Add `/backend/<service>/<service>` to `.gitignore` and `<service>/<service>` to `backend/.dockerignore`, so a binary from a plain `go build` is never committed or sent to Docker.
+5. Add it to `backend/integration/compose.override.yml` with its port and its image (`nta-integration-<service>:${NTA_IT_IMAGE_TAG:-local}`), its health and OpenAPI checks to `backend/integration/platform_test.go`, and tests for its endpoints.
+6. Add `/backend/<service>/<service>` to `.gitignore` and `<service>/<service>` to `backend/.dockerignore`, so a binary from a plain `go build` is never committed or sent to Docker.

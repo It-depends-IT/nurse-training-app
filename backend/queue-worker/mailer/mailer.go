@@ -29,13 +29,16 @@ type Attachment struct {
 	Name        string
 	ContentType string
 	Data        []byte
+	ContentID   string
 }
 
 type Message struct {
-	ToName      string
-	ToAddress   string
-	Subject     string
-	Body        string
+	ToName    string
+	ToAddress string
+	Subject   string
+	Body      string
+	// HTML is sent next to Body as an alternative, when set.
+	HTML        string
 	Attachments []Attachment
 }
 
@@ -81,24 +84,9 @@ func New(cfg config.SMTPConfig, logger *slog.Logger) (*Mailer, error) {
 }
 
 func (m *Mailer) Send(ctx context.Context, message Message) error {
-	msg := mail.NewMsg()
-
-	if err := msg.From(m.From); err != nil {
-		return fmt.Errorf("%w: invalid sender %q: %w", ErrPermanent, m.From, err)
-	}
-
-	if err := msg.AddToFormat(message.ToName, message.ToAddress); err != nil {
-		return fmt.Errorf("%w: invalid recipient %q: %w", ErrPermanent, message.ToAddress, err)
-	}
-
-	msg.Subject(message.Subject)
-	msg.SetDate()
-	msg.SetMessageID()
-	msg.SetBodyString(mail.TypeTextPlain, message.Body)
-
-	for _, attachment := range message.Attachments {
-		msg.AttachReadSeeker(attachment.Name, bytes.NewReader(attachment.Data),
-			mail.WithFileContentType(mail.ContentType(attachment.ContentType)))
+	msg, err := m.build(message)
+	if err != nil {
+		return err
 	}
 
 	return m.guard.Run(ctx, func(ctx context.Context) error {
@@ -107,6 +95,38 @@ func (m *Mailer) Send(ctx context.Context, message Message) error {
 		}
 		return nil
 	})
+}
+
+func (m *Mailer) build(message Message) (*mail.Msg, error) {
+	msg := mail.NewMsg()
+
+	if err := msg.From(m.From); err != nil {
+		return nil, fmt.Errorf("%w: invalid sender %q: %w", ErrPermanent, m.From, err)
+	}
+
+	if err := msg.AddToFormat(message.ToName, message.ToAddress); err != nil {
+		return nil, fmt.Errorf("%w: invalid recipient %q: %w", ErrPermanent, message.ToAddress, err)
+	}
+
+	msg.Subject(message.Subject)
+	msg.SetDate()
+	msg.SetMessageID()
+	msg.SetBodyString(mail.TypeTextPlain, message.Body)
+	if message.HTML != "" {
+		msg.AddAlternativeString(mail.TypeTextHTML, message.HTML)
+	}
+
+	for _, attachment := range message.Attachments {
+		reader := bytes.NewReader(attachment.Data)
+		contentType := mail.WithFileContentType(mail.ContentType(attachment.ContentType))
+		if attachment.ContentID != "" {
+			msg.EmbedReadSeeker(attachment.Name, reader, contentType, mail.WithFileContentID("<"+attachment.ContentID+">"))
+			continue
+		}
+		msg.AttachReadSeeker(attachment.Name, reader, contentType)
+	}
+
+	return msg, nil
 }
 
 func (m *Mailer) Available() bool {

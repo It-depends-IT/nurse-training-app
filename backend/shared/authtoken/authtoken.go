@@ -1,9 +1,12 @@
 package authtoken
 
 import (
+	"backend/shared/cache"
+	"backend/shared/database"
 	"backend/shared/models"
 	"backend/shared/models/enums"
 	"backend/shared/rbac"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -29,6 +32,8 @@ const (
 )
 
 const MinSecretLength = 32
+
+const authCacheTTL = 5 * time.Minute
 
 const (
 	maxIPAddressLength = 45
@@ -66,6 +71,7 @@ type Manager struct {
 	DB     *gorm.DB
 	Secret []byte
 	TTL    time.Duration
+	Cache  *cache.Cache
 }
 
 func NewManager(db *gorm.DB, secret string) (*Manager, error) {
@@ -79,7 +85,7 @@ func NewManager(db *gorm.DB, secret string) (*Manager, error) {
 	}, nil
 }
 
-func (m *Manager) Issue(userID uuid.UUID, method enums.LoginMethod, client Client) (string, Claims, error) {
+func (m *Manager) Issue(ctx context.Context, userID uuid.UUID, method enums.LoginMethod, client Client) (string, Claims, error) {
 	token, claims, err := m.sign(userID.String(), purposeAccess, nil, m.TTL)
 	if err != nil {
 		return "", Claims{}, err
@@ -90,7 +96,8 @@ func (m *Manager) Issue(userID uuid.UUID, method enums.LoginMethod, client Clien
 		return "", Claims{}, err
 	}
 
-	if err := m.DB.Where("expires_at <= ?", time.Now().UTC()).Delete(&models.Token{}).Error; err != nil {
+	db := m.DB.WithContext(ctx)
+	if err := db.Where("expires_at <= ?", time.Now().UTC()).Delete(&models.Token{}).Error; err != nil {
 		return "", Claims{}, err
 	}
 
@@ -100,10 +107,10 @@ func (m *Manager) Issue(userID uuid.UUID, method enums.LoginMethod, client Clien
 		LoginMethod: method,
 		IPAddress:   truncate(client.IPAddress, maxIPAddressLength),
 		UserAgent:   truncate(client.UserAgent, maxUserAgentLength),
-		Created:     claims.IssuedAt.Time.UTC(),
+		CreatedAt:   claims.IssuedAt.Time.UTC(),
 		ExpiresAt:   claims.ExpiresAt.Time.UTC(),
 	}
-	if err := m.DB.Omit(clause.Associations).Create(&record).Error; err != nil {
+	if err := db.Omit(clause.Associations).Create(&record).Error; err != nil {
 		return "", Claims{}, err
 	}
 
@@ -165,7 +172,7 @@ func (m *Manager) Verify(token string) (Claims, error) {
 	}
 
 	var active int64
-	if err := m.DB.Model(&models.Token{}).
+	if err := database.Primary(m.DB).Model(&models.Token{}).
 		Where("uuid = ?", jti).
 		Where("revoked_at IS NULL").
 		Count(&active).Error; err != nil {
@@ -209,29 +216,81 @@ func (m *Manager) verify(token, purpose string) (Claims, error) {
 	return claims, nil
 }
 
-func (m *Manager) Authenticate(token string) (Auth, error) {
-	claims, err := m.Verify(token)
+func (m *Manager) Authenticate(ctx context.Context, token string) (Auth, error) {
+	claims, err := m.verify(token, purposeAccess)
 	if err != nil {
 		return Auth{}, err
 	}
 
+	jti, err := uuid.Parse(claims.ID)
+	if err != nil {
+		return Auth{}, ErrInvalidToken
+	}
 	userID, err := claims.UserID()
 	if err != nil {
 		return Auth{}, ErrInvalidToken
 	}
 
-	var user models.User
-	if err := m.DB.First(&user, "uuid = ?", userID).Error; err != nil {
+	ttl := min(authCacheTTL, time.Until(claims.ExpiresAt.Time))
+	user, err := cache.Remember(ctx, m.Cache, sessionKey(jti), accountNamespaces(userID), ttl, func() (models.User, error) {
+		return m.loadSession(jti, userID, claims)
+	})
+	if err != nil {
 		return Auth{}, err
-	}
-	if user.Status == enums.UserStatusInactive {
-		return Auth{}, ErrInactiveUser
-	}
-	if IssuedBeforePasswordChange(claims, user) {
-		return Auth{}, ErrRevokedToken
 	}
 
 	return Auth{User: user, Claims: claims}, nil
+}
+
+func (m *Manager) loadSession(jti, userID uuid.UUID, claims Claims) (models.User, error) {
+	activeToken := m.DB.Session(&gorm.Session{NewDB: true}).Model(&models.Token{}).
+		Select("1").
+		Where("uuid = ?", jti).
+		Where("user_uuid = ?", userID).
+		Where("revoked_at IS NULL")
+
+	var user models.User
+	err := database.Primary(m.DB).
+		Where("uuid = ?", userID).
+		Where("EXISTS (?)", activeToken).
+		First(&user).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return models.User{}, ErrRevokedToken
+	}
+	if err != nil {
+		return models.User{}, err
+	}
+	if user.Status == enums.UserStatusInactive {
+		return models.User{}, ErrInactiveUser
+	}
+	if IssuedBeforePasswordChange(claims, user) {
+		return models.User{}, ErrRevokedToken
+	}
+
+	user.PasswordHash = nil
+	user.TOTPSecret = nil
+	return user, nil
+}
+
+const (
+	sessionKind     = "session"
+	permissionsKind = "permissions"
+)
+
+func init() {
+	cache.InitKind(sessionKind, permissionsKind)
+}
+
+func accountNamespaces(userID uuid.UUID) []string {
+	return []string{cache.User(userID), cache.Accounts}
+}
+
+func sessionKey(jti uuid.UUID) string {
+	return sessionKind + ":" + jti.String()
+}
+
+func (m *Manager) ForgetSession(ctx context.Context, jti uuid.UUID) {
+	m.Cache.Delete(ctx, sessionKey(jti))
 }
 
 func IssuedBeforePasswordChange(claims Claims, user models.User) bool {
@@ -244,17 +303,20 @@ func IssuedBeforePasswordChange(claims Claims, user models.User) bool {
 	return claims.IssuedAt.Before(user.PasswordChangedAt.Truncate(time.Second))
 }
 
-func (m *Manager) Permissions(user models.User) (rbac.Permissions, error) {
-	return rbac.Load(m.DB, user)
+func (m *Manager) Permissions(ctx context.Context, user models.User) (rbac.Permissions, error) {
+	key := permissionsKind + ":" + user.UUID.String()
+	return cache.Remember(ctx, m.Cache, key, accountNamespaces(user.UUID), authCacheTTL, func() (rbac.Permissions, error) {
+		return rbac.Load(m.DB, user)
+	})
 }
 
-func (m *Manager) Revoke(claims Claims) error {
+func (m *Manager) Revoke(ctx context.Context, claims Claims) error {
 	jti, err := uuid.Parse(claims.ID)
 	if err != nil {
 		return ErrInvalidToken
 	}
 
-	res := m.DB.Model(&models.Token{}).
+	res := m.DB.WithContext(ctx).Model(&models.Token{}).
 		Where("uuid = ?", jti).
 		Where("revoked_at IS NULL").
 		Update("revoked_at", time.Now().UTC())
@@ -264,5 +326,6 @@ func (m *Manager) Revoke(claims Claims) error {
 	if res.RowsAffected == 0 {
 		return ErrRevokedToken
 	}
+	m.ForgetSession(ctx, jti)
 	return nil
 }

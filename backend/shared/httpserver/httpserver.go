@@ -68,6 +68,7 @@ func NewRouter(logger *slog.Logger) *gin.Engine {
 	gin.SetMode(gin.ReleaseMode)
 	r := gin.New()
 	r.Use(
+		Metrics(),
 		Recovery(logger),
 		Timeout(RequestTimeout),
 	)

@@ -12,12 +12,21 @@ import (
 )
 
 const (
-	argon2Memory  = 64 * 1024 // KiB
-	argon2Time    = 3
-	argon2Threads = 4
-	argon2SaltLen = 16
-	argon2KeyLen  = 32
+	argon2Memory        = 64 * 1024 // KiB
+	argon2Time          = 3
+	argon2Threads       = 4
+	argon2SaltLen       = 16
+	argon2KeyLen        = 32
+	maxConcurrentHashes = 3
 )
+
+var hashSlots = make(chan struct{}, maxConcurrentHashes)
+
+func idKey(password, salt []byte, time, memory uint32, threads uint8, keyLen uint32) []byte {
+	hashSlots <- struct{}{}
+	defer func() { <-hashSlots }()
+	return argon2.IDKey(password, salt, time, memory, threads, keyLen)
+}
 
 var ErrInvalidPasswordHash = errors.New("invalid password hash")
 
@@ -29,7 +38,7 @@ func HashPassword(password string) (string, error) {
 		return "", err
 	}
 
-	key := argon2.IDKey([]byte(password), salt, argon2Time, argon2Memory, argon2Threads, argon2KeyLen)
+	key := idKey([]byte(password), salt, argon2Time, argon2Memory, argon2Threads, argon2KeyLen)
 
 	return fmt.Sprintf("$argon2id$v=%d$m=%d,t=%d,p=%d$%s$%s",
 		argon2.Version, argon2Memory, argon2Time, argon2Threads, b64.EncodeToString(salt), b64.EncodeToString(key)), nil
@@ -61,7 +70,7 @@ func VerifyPassword(password, hash string) (bool, error) {
 		return false, ErrInvalidPasswordHash
 	}
 
-	got := argon2.IDKey([]byte(password), salt, t, m, p, uint32(len(want)))
+	got := idKey([]byte(password), salt, t, m, p, uint32(len(want)))
 
 	return subtle.ConstantTimeCompare(got, want) == 1, nil
 }

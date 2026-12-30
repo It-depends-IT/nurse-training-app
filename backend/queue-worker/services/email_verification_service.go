@@ -9,7 +9,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -31,20 +30,23 @@ type EmailVerificationMailer interface {
 }
 
 type EmailVerificationService struct {
-	Repo   *repositories.EmailVerificationRepository
-	Mailer EmailVerificationMailer
-	db     *resilience.Guard
+	Repo     *repositories.EmailVerificationRepository
+	Mailer   EmailVerificationMailer
+	Branding *BrandingLoader
+	db       *resilience.Guard
 }
 
 func NewEmailVerificationService(
 	repo *repositories.EmailVerificationRepository,
 	mailer EmailVerificationMailer,
+	branding *BrandingLoader,
 	db *resilience.Guard,
 ) *EmailVerificationService {
 	return &EmailVerificationService{
-		Repo:   repo,
-		Mailer: mailer,
-		db:     db,
+		Repo:     repo,
+		Mailer:   mailer,
+		Branding: branding,
+		db:       db,
 	}
 }
 
@@ -89,7 +91,12 @@ func (s *EmailVerificationService) SendEmailVerification(ctx context.Context, id
 		return false, fmt.Errorf("store email verification token: %w", err)
 	}
 
-	if err := s.Mailer.Send(ctx, emailVerificationEmail(verification, token)); err != nil {
+	branding := s.Branding.ForEmail(ctx, verification.User.CompanyUUID)
+	message, err := emailVerificationEmail(verification, token, branding)
+	if err != nil {
+		return false, err
+	}
+	if err := s.Mailer.Send(ctx, message); err != nil {
 		return false, err
 	}
 
@@ -103,46 +110,35 @@ func (s *EmailVerificationService) SendEmailVerification(ctx context.Context, id
 	return true, nil
 }
 
-func emailVerificationEmail(verification models.EmailVerification, token string) mailer.Message {
+func emailVerificationEmail(verification models.EmailVerification, token string, branding companyBranding) (mailer.Message, error) {
 	user := *verification.User
 
-	greeting := "Beste gebruiker"
-	if user.NameFirst != nil {
-		greeting = "Beste " + *user.NameFirst
-	}
-
-	lines := []string{
-		greeting + ",",
-		"",
-		"Bedankt voor uw registratie. Bevestig uw e-mailadres en kies een wachtwoord om in te kunnen loggen.",
+	blocks := []emailBlock{
+		paragraph("Bedankt voor uw registratie. Bevestig uw e-mailadres en kies een wachtwoord om in te kunnen loggen."),
 	}
 	if link, ok := tokenLink(verification.Origin, emailVerificationPath, token); ok {
-		lines = append(lines,
-			"Klik op de onderstaande link om uw e-mailadres te bevestigen en een wachtwoord te kiezen:",
-			"",
-			link,
-			"",
-			"Werkt de link niet? Gebruik dan deze code: "+token,
+		blocks = append(blocks,
+			paragraph("Klik op de onderstaande link om uw e-mailadres te bevestigen en een wachtwoord te kiezen:"),
+			button("E-mailadres bevestigen", link),
+			paragraph("Werkt de link niet? Gebruik dan deze code:"),
 		)
 	} else {
-		lines = append(lines,
-			"Gebruik de onderstaande code om uw e-mailadres te bevestigen en een wachtwoord te kiezen:",
-			"",
-			token,
+		blocks = append(blocks,
+			paragraph("Gebruik de onderstaande code om uw e-mailadres te bevestigen en een wachtwoord te kiezen:"),
 		)
 	}
+	blocks = append(blocks,
+		code(token),
+		paragraph("De code is geldig tot "+util.DutchDateTime(verification.ExpiresAt)+" en kan één keer worden gebruikt."),
+		note("Heeft u zich niet geregistreerd? Dan kunt u deze e-mail negeren."),
+	)
 
-	body := strings.Join(append(lines,
-		"",
-		"De code is geldig tot "+util.DutchDateTime(verification.ExpiresAt)+" en kan één keer worden gebruikt.",
-		"",
-		"Heeft u zich niet geregistreerd? Dan kunt u deze e-mail negeren.",
-	), "\n")
-
-	return mailer.Message{
-		ToName:    recipientName(user),
-		ToAddress: user.Email,
-		Subject:   "E-mailadres bevestigen",
-		Body:      body,
-	}
+	return brandedEmail{
+		To:       user,
+		Subject:  "E-mailadres bevestigen",
+		Title:    "Bevestig uw e-mailadres",
+		Greeting: greeting(user, "Beste gebruiker"),
+		Blocks:   blocks,
+		Branding: branding,
+	}.message()
 }

@@ -2,6 +2,7 @@ package repositories
 
 import (
 	"backend/shared/models"
+	"context"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -18,7 +19,7 @@ func NewCompanyRepository(db *gorm.DB) *CompanyRepository {
 }
 
 func (repo *CompanyRepository) GetCompanies() ([]models.Company, error) {
-	companies := []models.Company{}
+	companies := make([]models.Company, 0)
 
 	err := repo.DB.Find(&companies).Error
 
@@ -33,14 +34,28 @@ func (repo *CompanyRepository) GetCompany(id uuid.UUID) (models.Company, error) 
 	return company, err
 }
 
-func (repo *CompanyRepository) CreateCompany(company *models.Company) error {
-	return repo.DB.Create(company).Error
+func (repo *CompanyRepository) DomainTaken(company *models.Company) (bool, error) {
+	if company.Domain == nil || *company.Domain == "" {
+		return false, nil
+	}
+
+	var count int64
+	err := repo.DB.Model(&models.Company{}).
+		Where("lower(domain) = lower(?)", *company.Domain).
+		Where("uuid <> ?", company.UUID).
+		Count(&count).Error
+
+	return count > 0, err
 }
 
-func (repo *CompanyRepository) UpdateCompany(company *models.Company) error {
-	return updateAll(repo.DB, company)
+func (repo *CompanyRepository) CreateCompany(ctx context.Context, company *models.Company) error {
+	return repo.DB.WithContext(ctx).Create(company).Error
 }
 
-func (repo *CompanyRepository) DeleteCompany(id uuid.UUID) error {
-	return deleteWhere(repo.DB, &models.Company{}, "uuid = ?", id)
+func (repo *CompanyRepository) UpdateCompany(ctx context.Context, company *models.Company) error {
+	return updateAll(repo.DB.WithContext(ctx), company)
+}
+
+func (repo *CompanyRepository) DeleteCompany(ctx context.Context, id uuid.UUID) error {
+	return deleteWhere(repo.DB.WithContext(ctx), &models.Company{}, "uuid = ?", id)
 }

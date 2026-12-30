@@ -14,6 +14,7 @@ func All() []any {
 		&RolePermission{},
 		&UserRole{},
 		&Asset{},
+		&CompanyBranding{},
 		&Module{},
 		&Theory{},
 		&Case{},
@@ -22,5 +23,8 @@ func All() []any {
 		&Option{},
 		&UserCaseProgress{},
 		&ModuleCertificate{},
+		&CourseReminderSetting{},
+		&CourseReminder{},
+		&AuditLog{},
 	}
 }

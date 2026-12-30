@@ -13,10 +13,11 @@ import (
 	"gorm.io/gorm"
 )
 
-func PasskeyRoutes(api huma.API, db *gorm.DB, tokens *authtoken.Manager, webAuthn *webauthn.WebAuthn) {
+func PasskeyRoutes(api huma.API, db *gorm.DB, tokens *authtoken.Manager, webAuthn *webauthn.WebAuthn, brandings *services.BrandingService) {
 	passkeyRepo := repositories.NewPasskeyRepository(db)
 	userRepo := repositories.NewUserRepository(db)
-	passkeyService := services.NewPasskeyService(passkeyRepo, userRepo, tokens, webAuthn)
+	auditLogRepo := repositories.NewAuditLogRepository(db)
+	passkeyService := services.NewPasskeyService(passkeyRepo, userRepo, auditLogRepo, brandings, tokens, webAuthn)
 	passkeyController := controllers.NewPasskeyController(passkeyService)
 
 	public := huma.NewGroup(api)
@@ -40,7 +41,7 @@ func PasskeyRoutes(api huma.API, db *gorm.DB, tokens *authtoken.Manager, webAuth
 		Method:      http.MethodPost,
 		Path:        "/passkey/complete-login",
 		Summary:     "Complete a passkey login",
-		Description: "Verifies the passkey and responds with a token. A passkey replaces both the password and 2FA. " +
+		Description: "Verifies the passkey and sets the session cookie. A passkey replaces both the password and 2FA. " +
 			"The challenge token expires after 5 minutes.",
 		Errors: []int{http.StatusUnauthorized, http.StatusForbidden},
 	}, passkeyController.FinishPasskeyLogin)

@@ -3,13 +3,15 @@ package services
 import (
 	"backend/queue-worker/mailer"
 	"backend/queue-worker/repositories"
+	"backend/shared/cache"
 	"backend/shared/models"
 	"backend/shared/resilience"
 	"backend/shared/storage"
+	"backend/shared/util"
 	"context"
 	"errors"
 	"fmt"
-	"strings"
+	"log/slog"
 	"time"
 
 	"github.com/google/uuid"
@@ -37,35 +39,49 @@ type CertificateStorage interface {
 	WaitUntilAvailable(ctx context.Context) error
 }
 
+type LogoStorage interface {
+	Get(ctx context.Context, key string) ([]byte, error)
+	Available() bool
+	WaitUntilAvailable(ctx context.Context) error
+}
+
 type CertificateService struct {
-	Repo    *repositories.CertificateRepository
-	Storage CertificateStorage
-	Mailer  CertificateMailer
-	db      *resilience.Guard
+	Repo     *repositories.CertificateRepository
+	Branding *BrandingLoader
+	Storage  CertificateStorage
+	Mailer   CertificateMailer
+	Logger   *slog.Logger
+	Cache    *cache.Cache
+	db       *resilience.Guard
 }
 
 func NewCertificateService(
 	repo *repositories.CertificateRepository,
+	branding *BrandingLoader,
 	storage CertificateStorage,
 	mailer CertificateMailer,
+	logger *slog.Logger,
 	db *resilience.Guard,
 ) *CertificateService {
 	return &CertificateService{
-		Repo:    repo,
-		Storage: storage,
-		Mailer:  mailer,
-		db:      db,
+		Repo:     repo,
+		Branding: branding,
+		Storage:  storage,
+		Mailer:   mailer,
+		Logger:   logger,
+		db:       db,
 	}
 }
 
 func (s *CertificateService) Ready() bool {
-	return s.db.Available() && s.Storage.Available() && s.Mailer.Available()
+	return s.db.Available() && s.Storage.Available() && s.Branding.Logos.Available() && s.Mailer.Available()
 }
 
 func (s *CertificateService) WaitUntilReady(ctx context.Context) error {
 	for _, wait := range []func(context.Context) error{
 		s.db.WaitUntilAvailable,
 		s.Storage.WaitUntilAvailable,
+		s.Branding.Logos.WaitUntilAvailable,
 		s.Mailer.WaitUntilAvailable,
 	} {
 		if err := wait(ctx); err != nil {
@@ -95,7 +111,12 @@ func (s *CertificateService) SendCertificate(ctx context.Context, id uuid.UUID) 
 		return false, err
 	}
 
-	if err := s.Mailer.Send(ctx, certificateEmail(certificate, pdf)); err != nil {
+	branding := s.Branding.ForEmail(ctx, certificate.User.CompanyUUID)
+	message, err := certificateEmail(certificate, pdf, branding)
+	if err != nil {
+		return false, err
+	}
+	if err := s.Mailer.Send(ctx, message); err != nil {
 		return false, err
 	}
 
@@ -123,7 +144,12 @@ func (s *CertificateService) storedPDF(ctx context.Context, certificate models.M
 		}
 	}
 
-	pdf, err := renderCertificate(certificate)
+	branding, err := s.Branding.Load(ctx, certificate.User.CompanyUUID)
+	if err != nil {
+		return nil, err
+	}
+
+	pdf, err := renderCertificate(certificate, branding)
 	if err != nil {
 		return nil, err
 	}
@@ -154,39 +180,42 @@ func (s *CertificateService) storedPDF(ctx context.Context, certificate models.M
 	if err != nil {
 		return nil, fmt.Errorf("save certificate asset: %w", err)
 	}
+	s.Cache.Bump(ctx, cache.User(certificate.UserUUID), cache.Activity)
 
 	return pdf, nil
 }
 
 func ptr[T any](v T) *T { return &v }
 
-func certificateEmail(certificate models.ModuleCertificate, pdf []byte) mailer.Message {
+func certificateEmail(certificate models.ModuleCertificate, pdf []byte, branding companyBranding) (mailer.Message, error) {
 	user := *certificate.User
 	title := moduleTitle(*certificate.Module)
 
-	greeting := "Beste cursist"
-	if user.NameFirst != nil {
-		greeting = "Beste " + *user.NameFirst
+	blocks := []emailBlock{
+		paragraph(fmt.Sprintf("Gefeliciteerd met het afronden van de module \"%s\".", title)),
+		paragraph("Uw certificaat vindt u in de bijlage van deze e-mail. U kunt het ook terugvinden in uw account."),
+	}
+	if certificate.ExpiresAt != nil {
+		blocks = append(blocks, detail("Geldig tot", util.DutchDate(*certificate.ExpiresAt)))
+	}
+	blocks = append(blocks, detail("Certificaatnummer", certificate.UUID.String()))
+
+	message, err := brandedEmail{
+		To:       user,
+		Subject:  "Uw certificaat voor " + title,
+		Title:    "Gefeliciteerd!",
+		Greeting: greeting(user, "Beste cursist"),
+		Blocks:   blocks,
+		Branding: branding,
+	}.message()
+	if err != nil {
+		return mailer.Message{}, err
 	}
 
-	body := strings.Join([]string{
-		greeting + ",",
-		"",
-		fmt.Sprintf("Gefeliciteerd met het afronden van de module \"%s\".", title),
-		"Uw certificaat vindt u in de bijlage van deze e-mail. U kunt het ook terugvinden in uw account.",
-		"",
-		"Certificaatnummer: " + certificate.UUID.String(),
-	}, "\n")
-
-	return mailer.Message{
-		ToName:    recipientName(user),
-		ToAddress: user.Email,
-		Subject:   "Uw certificaat voor " + title,
-		Body:      body,
-		Attachments: []mailer.Attachment{{
-			Name:        certificateFilename,
-			ContentType: certificateContentType,
-			Data:        pdf,
-		}},
-	}
+	message.Attachments = append(message.Attachments, mailer.Attachment{
+		Name:        certificateFilename,
+		ContentType: certificateContentType,
+		Data:        pdf,
+	})
+	return message, nil
 }

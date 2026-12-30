@@ -14,6 +14,10 @@ const (
 	PermissionResourceOptions          PermissionResource = "OPTIONS"
 	PermissionResourceUserCaseProgress PermissionResource = "USER_CASE_PROGRESS"
 	PermissionResourceRoles            PermissionResource = "ROLES"
+	PermissionResourceAssets           PermissionResource = "ASSETS"
+	PermissionResourceCompanyBranding  PermissionResource = "COMPANY_BRANDING"
+	PermissionResourceCourseReminders  PermissionResource = "COURSE_REMINDERS"
+	PermissionResourceAuditLogs        PermissionResource = "AUDIT_LOGS"
 )
 
 var PermissionResourceEnum = Enum{
@@ -30,6 +34,10 @@ var PermissionResourceEnum = Enum{
 		string(PermissionResourceOptions),
 		string(PermissionResourceUserCaseProgress),
 		string(PermissionResourceRoles),
+		string(PermissionResourceAssets),
+		string(PermissionResourceCompanyBranding),
+		string(PermissionResourceCourseReminders),
+		string(PermissionResourceAuditLogs),
 	},
 }
 

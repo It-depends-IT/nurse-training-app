@@ -1,11 +1,19 @@
 info:
   name: Post User Case Progress
   type: http
-  seq: 3
+  seq: 1
 
 http:
   method: POST
   url: "{{cms_base_url}}/user-case-progress"
+  body:
+    type: json
+    data: |-
+      {
+        "user_uuid": "00000000-0000-0000-0000-000000000000",
+        "case_uuid": "00000000-0000-0000-0000-000000000000",
+        "status": "NOT_STARTED"
+      }
   auth: inherit
 
 settings:

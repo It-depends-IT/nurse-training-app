@@ -4,7 +4,6 @@ on:
   push:
     branches:
       - main
-      - develop
     tags:
       - "release-*"
 
@@ -16,19 +15,19 @@ permissions:
 
 jobs:
   check-go-mod:
-    uses: it-depends-it/pipelines/.github/workflows/check-go-mod.yml@60256e502a854356bb01ae87d1ad9b888f3132ef
+    uses: it-depends-it/pipelines/.github/workflows/check-go-mod.yml@a8e44c45cb59ddec8626fd7555550b4dee6cf4e2
     with:
       directory: backend
 
   trivy-fs:
-    uses: it-depends-it/pipelines/.github/workflows/trivy-fs.yml@60256e502a854356bb01ae87d1ad9b888f3132ef
+    uses: it-depends-it/pipelines/.github/workflows/trivy-fs.yml@a8e44c45cb59ddec8626fd7555550b4dee6cf4e2
 
   image-tags:
-    uses: it-depends-it/pipelines/.github/workflows/image-tags.yml@60256e502a854356bb01ae87d1ad9b888f3132ef
+    uses: it-depends-it/pipelines/.github/workflows/image-tags.yml@a8e44c45cb59ddec8626fd7555550b4dee6cf4e2
 
   build-images:
     needs: [check-go-mod]
-    uses: it-depends-it/pipelines/.github/workflows/build-image.yml@60256e502a854356bb01ae87d1ad9b888f3132ef
+    uses: it-depends-it/pipelines/.github/workflows/build-image.yml@a8e44c45cb59ddec8626fd7555550b4dee6cf4e2
     strategy:
       matrix:
         project:
@@ -44,7 +43,7 @@ jobs:
 
   trivy-images:
     needs: [build-images]
-    uses: it-depends-it/pipelines/.github/workflows/trivy-image.yml@60256e502a854356bb01ae87d1ad9b888f3132ef
+    uses: it-depends-it/pipelines/.github/workflows/trivy-image.yml@a8e44c45cb59ddec8626fd7555550b4dee6cf4e2
     strategy:
       fail-fast: false
       matrix:
@@ -60,7 +59,7 @@ jobs:
 
   push-images:
     needs: [check-go-mod, image-tags, build-images, trivy-fs, trivy-images]
-    uses: it-depends-it/pipelines/.github/workflows/push-image.yml@60256e502a854356bb01ae87d1ad9b888f3132ef
+    uses: it-depends-it/pipelines/.github/workflows/push-image.yml@a8e44c45cb59ddec8626fd7555550b4dee6cf4e2
     strategy:
       matrix:
         project:

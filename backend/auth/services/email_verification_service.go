@@ -2,6 +2,8 @@ package services
 
 import (
 	"backend/auth/repositories"
+	"backend/shared/audit"
+	"backend/shared/cache"
 	"backend/shared/models"
 	"backend/shared/models/enums"
 	"backend/shared/queue"
@@ -56,7 +58,7 @@ func (s *EmailVerificationService) newEmailVerification(origin string, now time.
 		UUID:      uuid.New(),
 		Origin:    allowedOrigin(s.AllowedOrigins, origin),
 		ExpiresAt: now.Add(emailVerificationTTL),
-		Created:   now,
+		CreatedAt: now,
 	}
 }
 
@@ -130,6 +132,8 @@ func (s *EmailVerificationService) VerifyEmail(ctx context.Context, token, passw
 		return ErrInactiveUser
 	}
 
+	ctx = audit.WithActor(ctx, *verification.User)
+
 	hash, err := util.HashPassword(password)
 	if err != nil {
 		return err
@@ -143,5 +147,6 @@ func (s *EmailVerificationService) VerifyEmail(ctx context.Context, token, passw
 		return fmt.Errorf("verify email: %w", err)
 	}
 
+	cache.Changed(ctx, cache.User(verification.UserUUID))
 	return nil
 }

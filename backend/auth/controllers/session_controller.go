@@ -39,7 +39,7 @@ func (ctrl *SessionController) GetSessions(ctx context.Context, _ *struct{}) (*d
 }
 
 func (ctrl *SessionController) DeleteSession(ctx context.Context, in *dto.IDInput) (*struct{}, error) {
-	if err := ctrl.Service.DeleteSession(currentAuth(ctx).User.UUID, in.ID); err != nil {
+	if err := ctrl.Service.DeleteSession(ctx, currentAuth(ctx).User.UUID, in.ID); err != nil {
 		return nil, sessionError(err)
 	}
 

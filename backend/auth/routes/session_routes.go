@@ -14,7 +14,7 @@ import (
 
 func SessionRoutes(api huma.API, db *gorm.DB, tokens *authtoken.Manager) {
 	sessionRepo := repositories.NewSessionRepository(db)
-	sessionService := services.NewSessionService(sessionRepo)
+	sessionService := services.NewSessionService(sessionRepo, tokens)
 	sessionController := controllers.NewSessionController(sessionService)
 
 	sessions := huma.NewGroup(api, "/sessions")

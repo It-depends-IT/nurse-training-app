@@ -1,16 +1,24 @@
 info:
   name: Update Term
   type: http
-  seq: 4
+  seq: 3
 
 http:
   method: PUT
   url: "{{cms_base_url}}/terms/:id"
+  body:
+    type: json
+    data: |-
+      {
+        "case_uuid": "00000000-0000-0000-0000-000000000000",
+        "term": "Updated Term",
+        "description": "Updated description"
+      }
+  auth: inherit
   params:
     - name: id
-      value: ""
+      value: "00000000-0000-0000-0000-000000000000"
       type: path
-  auth: inherit
 
 settings:
   encodeUrl: true

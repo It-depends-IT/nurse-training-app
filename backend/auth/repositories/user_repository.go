@@ -1,6 +1,7 @@
 package repositories
 
 import (
+	"backend/shared/database"
 	"backend/shared/models"
 	"context"
 
@@ -27,6 +28,14 @@ func (repo *UserRepository) GetUser(id uuid.UUID) (models.User, error) {
 	return user, err
 }
 
+func (repo *UserRepository) GetUserWithSecrets(id uuid.UUID) (models.User, error) {
+	var user models.User
+
+	err := database.Primary(repo.DB).First(&user, "uuid = ?", id).Error
+
+	return user, err
+}
+
 func (repo *UserRepository) GetUserByEmail(email string) (models.User, error) {
 	var user models.User
 
@@ -46,8 +55,8 @@ func (repo *UserRepository) CreateUser(ctx context.Context, user *models.User, v
 	})
 }
 
-func (repo *UserRepository) UpdateTOTP(id uuid.UUID, secret *string, enabled bool) error {
-	res := repo.DB.Model(&models.User{}).Where("uuid = ?", id).Updates(map[string]any{
+func (repo *UserRepository) UpdateTOTP(ctx context.Context, id uuid.UUID, secret *string, enabled bool) error {
+	res := repo.DB.WithContext(ctx).Model(&models.User{}).Where("uuid = ?", id).Updates(map[string]any{
 		"totp_secret":  secret,
 		"totp_enabled": enabled,
 	})

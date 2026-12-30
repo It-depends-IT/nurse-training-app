@@ -1,0 +1,29 @@
+info:
+  name: Post Asset
+  type: http
+  seq: 5
+
+http:
+  method: POST
+  url: "{{cms_base_url}}/assets"
+  body:
+    type: multipart-form
+    data:
+      - name: file
+        type: file
+        value: files/sample-logo.png
+        contentType: image/png
+      - name: company_uuid
+        type: text
+        value: "00000000-0000-0000-0000-000000000000"
+      - name: collection
+        type: text
+        value: logos
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

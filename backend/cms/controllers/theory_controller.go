@@ -1,31 +1,13 @@
 package controllers
 
 import (
+	"backend/cms/dto"
 	"backend/cms/services"
 	"backend/shared/models"
 	"context"
 
 	"github.com/google/uuid"
 )
-
-type TheoryInput struct {
-	ModuleUUID         uuid.UUID `json:"module_uuid"`
-	Name               *string   `json:"name,omitempty" nullable:"true" maxLength:"255"`
-	Description        *string   `json:"description,omitempty" nullable:"true"`
-	EstimatedStudyTime *int32    `json:"estimated_study_time,omitempty" nullable:"true" minimum:"0"`
-	SortIndex          int32     `json:"sort_index"`
-}
-
-func (in TheoryInput) model(id uuid.UUID) models.Theory {
-	return models.Theory{
-		UUID:               id,
-		ModuleUUID:         in.ModuleUUID,
-		Name:               in.Name,
-		Description:        in.Description,
-		EstimatedStudyTime: in.EstimatedStudyTime,
-		SortIndex:          in.SortIndex,
-	}
-}
 
 type TheoryController struct {
 	Service *services.TheoryService
@@ -37,8 +19,8 @@ func NewTheoryController(service *services.TheoryService) *TheoryController {
 	}
 }
 
-func (ctrl *TheoryController) GetTheories(ctx context.Context, _ *struct{}) (*Output[[]models.Theory], error) {
-	theories, err := ctrl.Service.GetTheories(permissions(ctx))
+func (ctrl *TheoryController) GetTheories(ctx context.Context, in *dto.GetTheoriesParams) (*Output[[]models.Theory], error) {
+	theories, err := ctrl.Service.GetTheories(permissions(ctx), in)
 	if err != nil {
 		return nil, dbError(err, "theory")
 	}
@@ -55,28 +37,30 @@ func (ctrl *TheoryController) GetTheory(ctx context.Context, in *IDInput) (*Outp
 	return output(theory), nil
 }
 
-func (ctrl *TheoryController) PostTheory(ctx context.Context, in *BodyInput[TheoryInput]) (*Output[models.Theory], error) {
-	theory := in.Body.model(uuid.Nil)
+func (ctrl *TheoryController) PostTheory(ctx context.Context, in *BodyInput[dto.TheoryDto]) (*Output[models.Theory], error) {
+	theory := in.Body.ToModel(uuid.Nil)
 
-	if err := ctrl.Service.CreateTheory(permissions(ctx), &theory); err != nil {
+	createdTheory, err := ctrl.Service.CreateTheory(ctx, permissions(ctx), &theory)
+	if err != nil {
 		return nil, dbError(err, "theory")
 	}
 
-	return output(theory), nil
+	return output(createdTheory), nil
 }
 
-func (ctrl *TheoryController) UpdateTheory(ctx context.Context, in *IDBodyInput[TheoryInput]) (*Output[models.Theory], error) {
-	theory := in.Body.model(in.ID)
+func (ctrl *TheoryController) UpdateTheory(ctx context.Context, in *IDBodyInput[dto.TheoryDto]) (*Output[models.Theory], error) {
+	theory := in.Body.ToModel(in.ID)
 
-	if err := ctrl.Service.UpdateTheory(permissions(ctx), &theory); err != nil {
+	updatedTheory, err := ctrl.Service.UpdateTheory(ctx, permissions(ctx), &theory)
+	if err != nil {
 		return nil, dbError(err, "theory")
 	}
 
-	return ctrl.GetTheory(ctx, &IDInput{ID: in.ID})
+	return output(updatedTheory), nil
 }
 
 func (ctrl *TheoryController) DeleteTheory(ctx context.Context, in *IDInput) (*struct{}, error) {
-	if err := ctrl.Service.DeleteTheory(permissions(ctx), in.ID); err != nil {
+	if err := ctrl.Service.DeleteTheory(ctx, permissions(ctx), in.ID); err != nil {
 		return nil, dbError(err, "theory")
 	}
 

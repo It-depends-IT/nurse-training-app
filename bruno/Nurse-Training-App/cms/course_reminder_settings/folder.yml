@@ -1,0 +1,7 @@
+info:
+  name: course_reminder_settings
+  type: folder
+  seq: 1
+
+request:
+  auth: inherit

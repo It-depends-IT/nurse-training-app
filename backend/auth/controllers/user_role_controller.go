@@ -29,7 +29,7 @@ func (ctrl *UserRoleController) GetUserRoles(ctx context.Context, in *dto.UserID
 func (ctrl *UserRoleController) PostUserRole(ctx context.Context, in *dto.PostUserRoleInput) (*dto.Output[models.UserRole], error) {
 	userRole := in.Body.ToModel(in.UserID)
 
-	if err := ctrl.Service.CreateUserRole(currentAuth(ctx).Permissions, in.CompanyID, &userRole); err != nil {
+	if err := ctrl.Service.CreateUserRole(ctx, currentAuth(ctx).Permissions, in.CompanyID, &userRole); err != nil {
 		return nil, rbacError(err, "user role")
 	}
 
@@ -37,7 +37,7 @@ func (ctrl *UserRoleController) PostUserRole(ctx context.Context, in *dto.PostUs
 }
 
 func (ctrl *UserRoleController) DeleteUserRole(ctx context.Context, in *dto.UserRoleIDInput) (*struct{}, error) {
-	if err := ctrl.Service.DeleteUserRole(currentAuth(ctx).Permissions, in.CompanyID, in.UserID, in.RoleID); err != nil {
+	if err := ctrl.Service.DeleteUserRole(ctx, currentAuth(ctx).Permissions, in.CompanyID, in.UserID, in.RoleID); err != nil {
 		return nil, rbacError(err, "user role")
 	}
 

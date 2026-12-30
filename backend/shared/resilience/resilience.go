@@ -52,6 +52,7 @@ func NewGuard(name string, logger *slog.Logger, opts Options) *Guard {
 
 	var policies []failsafe.Policy[any]
 	guard := &Guard{name: name}
+	initCalls(name)
 
 	if opts.MaxRetries > 0 {
 		builder := retrypolicy.NewBuilder[any]().
@@ -75,16 +76,20 @@ func NewGuard(name string, logger *slog.Logger, opts Options) *Guard {
 			WithSuccessThreshold(1).
 			WithDelay(opts.OpenDelay).
 			OnOpen(func(circuitbreaker.StateChangedEvent) {
+				setBreakerState(name, stateOpen, "open")
 				logger.Error("circuit breaker opened, failing fast", "retry_in", opts.OpenDelay)
 			}).
 			OnHalfOpen(func(circuitbreaker.StateChangedEvent) {
+				setBreakerState(name, stateHalfOpen, "half_open")
 				logger.Info("circuit breaker half-open, trying a call")
 			}).
 			OnClose(func(circuitbreaker.StateChangedEvent) {
+				setBreakerState(name, stateClosed, "closed")
 				logger.Info("circuit breaker closed, dependency recovered")
 			}).
 			Build()
 		policies = append(policies, guard.breaker)
+		initBreaker(name)
 	}
 
 	if opts.Timeout > 0 {
@@ -96,9 +101,11 @@ func NewGuard(name string, logger *slog.Logger, opts Options) *Guard {
 }
 
 func (g *Guard) Run(ctx context.Context, fn func(ctx context.Context) error) error {
+	started := time.Now()
 	err := g.executor.WithContext(ctx).RunWithExecution(func(exec failsafe.Execution[any]) error {
 		return fn(exec.Context())
 	})
+	observeCall(g.name, started, err)
 	if errors.Is(err, circuitbreaker.ErrOpen) {
 		return fmt.Errorf("%s: %w", g.name, ErrUnavailable)
 	}
